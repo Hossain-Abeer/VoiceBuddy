@@ -1,0 +1,77 @@
+================================================================================
+STREAMLINED designTracker INCONSISTENCY RESOLUTIONS
+(agreed; apply to all future projects)
+================================================================================
+
+inC1 — FIELD SCHEMA PER SUBSEC
+  RESOLVED. Unified schema.
+  designTracker subsec (in tracker, short):
+      [x] X.Y  TITLE
+          What  : <what this subsec decides — component/decision, one line>
+          Why   : <why it is needed — the demand/constraint forcing a decision>
+          How   : <how it works — plain-language mechanism, non-code>
+          Where : <position — pipeline stage/component index>
+          Writeup: <path to companion .txt>
+  Companion .txt writeup (expanded):
+      Expanded What/Why/How/Where in prose
+      [C2 PURPOSE BLOCK]   Input / Processing / Output / Software-libraries /
+                           Pipeline position
+      [C6 DECISION RECORD] Condition/Situation-demands -> Suggestions ->
+                           Recommendation -> Decision + reason ->
+                           Contribution to pipeline -> Expected output
+  Replaces: IAI Action/Verify; IPO Decision/Why/Params;
+            IPO-2 Decision/Why/Params/Evidence.
+
+inC2 — NUMBERING DEPTH
+  RESOLVED by C3. 2-level X.Y only; sub-items as bullet text (no X.Y.Z).
+
+inC3 — PHASE COUNT / NUMBERING
+  RESOLVED: option B — free phase count/numbering per project.
+  Phase 0 fixed per C4. Phase 1..N follow the project's pipeline stages.
+  Terminology: layers (Frontend / App logic / Backend + optional Storage /
+  Integration / AI-Inference; DevOps/deploy not a designTracker phase).
+  Example (VoiceBuddy):
+    Phase 0 — Setup/Scope (8 subsecs, per C4)
+    Phase 1 — Frontend layer
+    Phase 2 — App Logic layer
+    Phase 3 — Backend layer
+    Phase 4+ — optional layers as project demands
+
+inC4 — PHASE -0 (OBJECTIVES RE-CLARIFIED)
+  RESOLVED by C4 (objectives merged into Phase 0, subsec 0.1).
+
+inC5 — KEY DECISIONS SUMMARY + STATUS + CHANGES APPLIED
+  RESOLVED: option A + placement:
+    CHANGES APPLIED       -> merged into C5 (tracker-level change log).
+    Key Decisions Summary -> C7 (closing block).
+    Status                -> C7 (closing block).
+
+inC6 — STYLE (task-list vs decision-log)
+  RESOLVED. designTracker = task-list form (short pointer to the decision log).
+  Companion .txt writeup = decision log (design detail).
+  devTracker = implementation of designTracker + its writeups.
+
+inC9 — PARALLEL-TICK CONTRACT IN devTracker HEADER ONLY
+  RESOLVED by C1 + C5 (declared in both headers).
+
+inC10 — VERSION TAG IN TITLE
+  RESOLVED: option A — version tag in title (e.g. "VoiceBuddy —
+  designTracker v1.0"), bumped on structural change; edits tracked in
+  CHANGES APPLIED (C5).
+
+inC11 — EXPLICIT PURPOSE LINE
+  RESOLVED by C2 (Purpose Block in header).
+
+inC12 — EVIDENCE FIELD NAMING
+  RESOLVED/absorbed: no Evidence/Verify field in tracker; evidence/reference
+  lives in the writeup's Decision + reason (if present).
+
+inC13 — DEFERRED / OPTIONAL TAGGING
+  RESOLVED: option A — formal inline tags on subsecs:
+  (optional) / (deferred) / (self-standing) / (decision-only).
+  Declared once in Conventions (Phase 0.6). Deferred items also visible in
+  Status (C7).
+
+inC16 — SUB-BULLET BREAKDOWN
+  RESOLVED by C3 — bullet text inside subsecs, no numbered children.
+================================================================================

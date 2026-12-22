@@ -1,0 +1,147 @@
+Throughout this entire chat, Always respond in short yet precise manner, with as few words as possible - for token efficiency & to help me retain focus.
+
+this chat will be related to the design, development & deployment of a webApp. this will be on Github, which also serves as my portfolio as an engineer/developer.
+Name: VoiceBuddy
+Type: WebApp, native app possible if seen growth when released commercially. 
+
+Objectives:
+1. host the most suitable local AI model, as per functionality & hardware specs, efficiency must be optimal - biggest model in the scope of available hardware. 
+2. calibration, takes in samples which trains the AI. per user profile
+3. clones user voice, then provides TTS audio; export audio in open-source/non-proprietary formats.
+4. TTS language - only English for now. Scope for more later possible if seen growth when released commercially.
+5. GUI & navigation as simple & user-friendly as possible. 
+6. Aesthetics: minimalistic, modern, dark-tone/muted-colors, smooth animation. 
+
+I have 3 work devices: 
+1. Legion Y530 -> core i7, GTX 1050, 16GB RAM (2666MT/s), disk 0 (D:) SSD SATA 932GB, disk 1 (C:) SSD NVMe 954GB, Windows 11. My main workstation, preferrably not mobile. Primary machine. for development only, then ported to either of the other two.
+2. Thinkpad T460s -> core i5, 20GB RAM (2132MT/s), 256 NVMe SSD having (C:) & (D: of 10GB for temporary storing of data) virtual partitions, Windows 10. Secondary, mobile machine. for hosting local AI models and AI-based webApps. need each AI model to be sandboxed, as this device could be hosting multiple different models serving multiple different webApps for self-consumption. 
+3. EliteBook 8570p (solely for testing) -> dual boot (windows 10, kali linux), dual SATA SSD 500GB for each OS, one via caddy; 12GB (666MT/s) RAM; core-i5. intended to  serve (for self) as a cyber security lab: hosting docker instances, VMs, windows AD instances, databases for cyber security purposes. could also be sanctioned/sandboxed and serve as a database server.
+
+Work will need to be synced across devices, since we be cloning Github repo locally. and so all development-related software, "C:\dev", and repo files,"D:\DevApps", path must be consistent across devices. for this particular project, we have the repo files at "D:\DevApps\VoiceBuddy". "C:\dev" are synced via USB drive (external NVMe M.2 drive via an USB adapter).
+
+for this particular project, design for T460s, assume no usage for GPU. 
+
+
+about-me:
+Electrical & Electronics (B.Eng) {HAN University of Applied Sciences}, with certified specialization in 'Robotics & Automation'; Jr Cyber Security Analyst {Hack the Box}; Linux & Windows admin enthusiast {self}; PLC Electrical Engineer at HortiWorld; Music Composer {FL Studio, Audacity, Magix Music Maker}; Videography {MS Climpchamp, DaVinci Resolve}, 2D Graphics design {Canva, Photoshop, snapseed}, web dev {MERN stack, servers, flutter}; local AI dev (python, c++); hardware & kernel/firmware  (c++, rust).
+
+
+
+express your understanding. if valid, I'll prompt with task/data
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+How we work on a project could be understood by the roadmap-designTrackers & roadmap-devTrackers of other projects of mine, which are of course unrelated & entirely different. but you could see the nature of my way of working. 
+in short, we do the different roadmaps in sequence:
+1. designTracker
+2. devTrackers
+3. deployTracker
+but they are just different types of roadmaps. and a roadmap is what we use to guide our way throughout the project. 
+
+desginTracker is where we decide on all aspects that could be decided before starting off. of course, we might come across those which only arise as we proceed with devTracker. in such instances, we decide on them on-demand and update both devTracker & designTracker aptly. and of course, we might also face aspects that we might skip for now and decide on later, but it's only when you suggest & I confirm you to do so.
+
+devTracker (development Tracker) is where implement all those on designTracker. like i said, there could be stuff we might not have on designTracker but need to develop. we do so and then update the designTracker aptly.
+
+deployTracker is where we port & deploy the project to another machine. it could be the target device, and the target device is project-dependent.
+
+since our project is a webApp, we need 3 or more phases in 'designTracker' & 'devTracker' roadmaps, not 'deployTracker' - Frontend, WebApp logic, Backend, depending on the project's need/nature.
+
+designTracker always starts with its "Section 0" as the re-clarification/listing out of the objectives of the project in focus & where we decide on the layout of the repo. 
+
+devTracker always starts with its "Section 0" as the environment setup & validation of existing data/repo & environment/binaries path. 
+
+
+express, wait for validation. if valid, expect uploads of those roadmaps as examples
+
+
+
+these roadmaps will serve you as an example & understanding how I intend them to work as a guide for the projects. due to possibility of them getting truncated, I will upload them in batches. each batch is a different project. for each batch express in short and then prompt for the next batch. after the last batch, I will start to assign tasks. ready?
+
+
+1. HAN-S7-IAI
+"D:\HAN\Semester 7 Minor\HAN-S7Minor-EmbeddedVision-AI\IAI\GPT\devTracker3\IAI-gpt-roadmap-devTracker3.txt" 
+"D:\HAN\Semester 7 Minor\HAN-S7Minor-EmbeddedVision-AI\IAI\GPT\IAI-gpt-designTracker\IAI-gpt-roadmap-designtracker.txt" 
+"D:\HAN\Semester 7 Minor\HAN-S7Minor-EmbeddedVision-AI\IAI\GPT\IAI-gpt-devTracker2\IAI-gpt-roadmap-devTracker2.txt" 
+"D:\HAN\Semester 7 Minor\HAN-S7Minor-EmbeddedVision-AI\IAI\GPT\IAI-gpt-devTracker\IAI-gpt-roadmap-devtracker.txt"
+
+note, there have been multiple devTrackers as the project comprised of 3 different components. and also the designTracker wasn't exactly mirrored, due to short of time for duration of the project. also that data wasn't stored in the repo directory, as per the instructions of the project. but for our 'VoiceBuddy project', we store data in repo too.
+
+
+
+2. IPO
+"D:\HAN\Semester 7 Minor\HAN-S7Minor-EmbeddedVision-AI\IPO\gpt\IPO-gpt-devTracker\IPO-gpt-roadmap-devTracker.txt" 
+"D:\HAN\Semester 7 Minor\HAN-S7Minor-EmbeddedVision-AI\IPO\gpt\IPO-gpt-designTracker\IPO-gpt-roadmap-designTacker.txt"
+"D:\HAN\Semester 7 Minor\HAN-S7Minor-EmbeddedVision-AI\IPO\gpt\IPO-gpt-designTracker\IPO-gpt-roadmap-designTracker-2.0.txt"
+
+once again, I'll iterate you not to mind the inconsistencies
+
+
+
+3. IPO-2
+"D:\HAN\Semester 7 Minor\HAN-S7Minor-EmbeddedVision-AI\IPO-2\IPO2-gpt\IPO-2-gpt-devTracker\IPO2-gpt-roadmap-devTracker.txt" 
+"D:\HAN\Semester 7 Minor\HAN-S7Minor-EmbeddedVision-AI\IPO-2\IPO2-gpt\IPO2-gpt-designTracker\IPO2-gpt-roadmap-designTracker.txt"
+
+you'll again notice, inconsistencies. don't mind them for now. that was the last batch. ready for task?
+
+
+
+
+
+
+now let's streamline the two types of roadmaps. as you can see, there's part which are consistant across different projects and parts that aren't. this happened because different projects required different achievements, and hence I adapted with different versions of the two types of roadmaps - different approach, rulesets, definitions and many other aspect. But as a whole, you do see them each type of the roadmap being consistent across different projects.  
+we need to agree on, and hence streamline, one. first let's focus on the roadmap-designTracker type. 
+list out all the consistencies, then all the inconsistencies. then wait for prompt
+
+
+ok. now, in order to have a streamlined designTracker for this project,  we need to merge the re-affirm the consistencies & decide on the inconsistencies. you'll go through each of the item on both the list. one at a time, suggesting possible options & recommending one. start with the consistencies
+
+
+
+
+
+
+Purpose: decide WHAT/ WHY/ HOW/ WHERE (contribution in a component of its corresponding pipeline) / Input-Processing-Output brief/ software, libraries involved/  
+Pipeline is not the whole figured in one go, but explored sequentially as we go up the designTracker. for instance, each of the secs/subsecs contributes to one particular component of a stage in the pipeline, and the stage of the pipeline is as the same order as or corresponds to the position of the subsec/sec of designTracker. 
+Now, we are both aware that modern webApps (or native apps) could have multiple pipeline working in parallel. but to keep development simple & streamlined & efficient, we will keep one pipeline by offering branches instead of separate pipelines which eventually connect & complete dataflow.
+
+
+
+
+
+
+
+for each subsec, we have a .txt writeup. there, we explain - Condition/Situation-demands; Suggestions (if available); Recommendation; Decision with reason. this writeup also includes the 'contribution to the pipeline', which is basically the subsec's index of the component it is component of the pipeline; basically serving as the pipeline's building block.  
+
+
+
+
+
+
+
+
+
+
+
+
+ok now generate our VoiceBuddy-gpt-roadmap-designTracker.txt with the 'AI-ruleset' inside it being its first part. 
+here's how we work through the roadmap-designTracker:
+1. on reaching a subsec, we consult, then wait for my decision. with my decision, you generate a .txt writeup. this serves as the decision log. and the subsec gets ticked off, and we proceed to the next subsec.
+note no paths of files/environment/software is decided/assumed yet. we decide things as we proceed through designTracker by consultation/discussion. 
+
+print the designTracker & then wait for my vaidatioon

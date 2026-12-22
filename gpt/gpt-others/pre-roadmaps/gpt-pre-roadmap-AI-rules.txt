@@ -1,0 +1,175 @@
+================================================================================
+PRE-ROADMAP RULESET — STREAMLINED designTracker
+(unified; agreed; apply to all future projects)
+================================================================================
+
+--------------------------------------------------------------------------------
+1. PURPOSE & SCOPE
+--------------------------------------------------------------------------------
+The designTracker decides WHAT / WHY / HOW / WHERE for every component of the
+project's pipeline. It is written before and alongside development.
+
+- Every section/subsection contributes one component of a pipeline stage.
+- The pipeline is not laid out in one go; it is revealed sequentially as the
+  designTracker progresses upward. Section/subsection order corresponds to
+  pipeline stage order.
+- One pipeline only, with branches. Branches — not parallel pipelines — are how
+  multiple flows are expressed; branches reconnect to complete the dataflow.
+- Each subsection carries a companion .txt writeup that holds the design detail
+  (the decision log). The tracker entry itself is a short task-list pointer to
+  that writeup.
+
+--------------------------------------------------------------------------------
+2. CORRESPONDENCE WITH devTracker
+--------------------------------------------------------------------------------
+- Phases correspond 1:1. Subsections may differ. No mapping table is kept;
+  situations are unpredictable and flexibility is deliberate.
+- Either tracker may lead; both may be progressed in parallel.
+- A devTracker step with no design counterpart is tagged (self-standing).
+- A designTracker subsection with no dev counterpart is tagged (decision-only).
+- Correspondence is declared in the headers of BOTH trackers.
+- A designTracker subsection ticks when its devTracker step passes Verify.
+- Appendium rule: any update in either tracker (new subsection, decision
+  change, correction) is mirrored in the other tracker as an appendium under
+  the relevant subsection. Both trackers stay updated in correspondence.
+
+--------------------------------------------------------------------------------
+3. TRACKING FORMAT, NUMBERING & TAGS
+--------------------------------------------------------------------------------
+- Checkboxes: [x] only. No status legend.
+- Numerals only, two levels: X.Y. No third-level numbering.
+- Sub-items are bullet text, never numbered children.
+- Strictly top-down, sequential.
+- Inline tags used on subsections:
+    (optional)        — may be skipped
+    (deferred)        — postponed; revisit trigger recorded
+    (self-standing)   — dev step with no design counterpart
+    (decision-only)   — design subsection with no dev counterpart
+  Tags are declared once in the Conventions subsection (Phase 0.6).
+- Deferred items are additionally visible in the Status block.
+
+--------------------------------------------------------------------------------
+4. PHASE 0 — FIXED, EIGHT SUBSECTIONS
+--------------------------------------------------------------------------------
+Phase 0 is fixed across projects and contains exactly:
+
+  0.1 Project objectives (re-clarified)
+      Identity of the project, core task, products/deliverables, goals,
+      and any AI-usage rules.
+  0.2 Toolchain & environment
+      OS, runtimes, libraries, versions.
+  0.3 Machines involved
+      Each device's role and the specs relevant to this project
+      (CPU / GPU / RAM / disk / OS).
+  0.4 Repo layout
+      Directories, files, .gitignore, portfolio-mirror note.
+  0.5 Data locations & sync
+      Data root, read/write paths, cross-device sync. Data inside the repo is
+      allowed when the project needs it; the policy is stated explicitly here,
+      not assumed.
+  0.6 Conventions
+      Naming, paths, numbering, encoding; declaration of the inline tags above.
+  0.7 Constants & config policy
+      Centralization, no magic numbers, evidence recorded when a constant is
+      amended.
+  0.8 Appendium mechanism
+      How and where later decision-changes are logged and back-referenced to
+      their origin subsection.
+
+No scope lock is used: the project stays dynamic and adapts to unforeseen
+conditions. Scope is expressed through objectives and through (optional) /
+(deferred) tags, not through a lock.
+
+--------------------------------------------------------------------------------
+5. SUBSECTION SCHEMA — IN THE TRACKER (SHORT)
+--------------------------------------------------------------------------------
+Each designTracker subsection is a short task-list entry:
+
+    [x] X.Y  TITLE
+        What  : what this subsection decides — the component/decision, one line
+        Why   : why it is needed — the demand/constraint forcing a decision
+        How   : how it works — plain-language mechanism, non-code
+        Where : position — the pipeline stage/component it contributes to
+        Writeup: path to the companion .txt
+
+- These four fields are the only fields in the tracker entry.
+- The Where value is the same pipeline-contribution index recorded in the
+  writeup's Decision Record; it is recorded once, not duplicated.
+- The Writeup field points to the companion .txt.
+
+--------------------------------------------------------------------------------
+6. COMPANION .TXT WRITEUP
+--------------------------------------------------------------------------------
+One companion .txt per subsection. It holds the design detail and expands the
+four fields in prose, followed by two blocks.
+
+Expanded fields:
+    What  / Why / How / Where — as above, in prose.
+
+Purpose Block:
+    Input                : what enters this component
+    Processing           : the transformation or decision performed
+    Output               : what leaves; format / units
+    Software / libraries : named tools
+    Pipeline position    : sequential order; branch note if the component is
+                           part of a branched path
+
+Decision Record:
+    Condition / Situation-demands : the condition that arose and what it
+                                    demands
+    Suggestions (if any)          : alternatives considered
+    Recommendation                : preferred option, with brief rationale
+    Decision + reason             : the settled choice and why it was chosen
+                                    over alternatives
+    Contribution to pipeline      : this subsection's index of its pipeline
+                                    component
+    Expected output               : outcome / behaviour / projection; ties to
+                                    project goals and portfolio value
+
+Evidence or reference, where it exists, is written inside Decision + reason.
+There is no separate Evidence or Verify field.
+
+--------------------------------------------------------------------------------
+7. VERSIONING & CHANGE LOG
+--------------------------------------------------------------------------------
+- The designTracker title carries a version tag, e.g.
+  "VoiceBuddy — designTracker v1.0".
+- The version is bumped on structural change.
+- Edits are tracked in a CHANGES APPLIED header block at the top of the
+  tracker: a tracker-level change log of versioned edits.
+- Git history alone is not relied on; the CHANGES APPLIED block is visible to
+  any reader of the file.
+
+--------------------------------------------------------------------------------
+8. CLOSING BLOCKS
+--------------------------------------------------------------------------------
+At the end of the designTracker:
+
+- Key Decisions Summary — a fast-reference bullet list of the settled
+  decisions.
+- Status — the current state of the tracker and the next step.
+
+--------------------------------------------------------------------------------
+9. NOT APPLICABLE / DROPPED
+--------------------------------------------------------------------------------
+The following are deliberately not part of this ruleset, because the project is
+self-initiated rather than a graded assignment:
+
+- External authority citation (rubric / study guide / weekly sheets).
+- Ties to grading, oral assessment, defence, or submission.
+- A separate per-decision Evidence field in the tracker.
+- Logbook-doubling by the devTracker.
+- A hard rule that data must live outside the repo (the policy is stated in
+  Phase 0.5 instead).
+- A complexity-claim subsection.
+- Robustness and defence-prep as fixed phases (robustness, if needed, is a
+  normal subsection or a project-defined phase).
+- Defence or demo artefacts as fixed documents (project-specific; normal
+  subsections if wanted).
+- External-source citation format (no external authority to cite).
+- Cross-machine sync as a separate item (already covered by Phase 0.5).
+- AI-usage rules (deferred; may return in a later version).
+
+================================================================================
+END OF AI-RULESET
+================================================================================

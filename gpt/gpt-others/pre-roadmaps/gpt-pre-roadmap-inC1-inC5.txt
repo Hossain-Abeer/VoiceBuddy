@@ -1,0 +1,149 @@
+================================================================================
+PRE-ROADMAP CHECKPOINT — STREAMLINED designTracker
+Consistencies (C1–C7) + Inconsistency Resolutions so far
+================================================================================
+
+--------------------------------------------------------------------------------
+C1 — CORRESPONDENCE (designTracker <-> devTracker)
+--------------------------------------------------------------------------------
+  - Phases correspond 1:1. Subsecs may differ (no mapping table).
+  - Either tracker may lead; both may run in parallel.
+  - dev step with no design counterpart       -> tag (self-standing).
+  - design subsec with no dev counterpart     -> tag (decision-only).
+  - Correspondence declared in BOTH headers.
+
+--------------------------------------------------------------------------------
+C2 — PURPOSE BLOCK (header)
+--------------------------------------------------------------------------------
+  - Purpose: decide WHAT / WHY / HOW / WHERE
+    (WHERE = contribution as a component of its pipeline stage; value recorded
+     once under C6).
+  - Per subsec: Input -> Processing -> Output brief; software/libraries named.
+  - Pipeline is revealed sequentially; sec/subsec order = pipeline stage order.
+  - Single pipeline, branched: branches (not parallel pipelines) reconnect to
+    complete dataflow.
+
+--------------------------------------------------------------------------------
+C3 — TRACKING FORMAT
+--------------------------------------------------------------------------------
+  - Checkboxes: [x] only. No status legend.
+  - Numerals only: X.Y (2-level; no X.Y.Z).
+  - Sub-items as bullet text, not numbered children.
+  - Strict top-down, sequential.
+
+--------------------------------------------------------------------------------
+C4 — PHASE 0 (merged, fixed, 8 subsecs)
+--------------------------------------------------------------------------------
+  0.1 Project objectives (re-clarified)
+  0.2 Toolchain & environment
+  0.3 Machines involved (role + relevant specs)
+  0.4 Repo layout
+  0.5 Data locations & sync (repo-internal allowed if project needs it)
+  0.6 Conventions
+  0.7 Constants & config policy
+  0.8 Appendium mechanism
+
+--------------------------------------------------------------------------------
+C5 — CORRESPONDENCE + TICKING RULE + CHANGES APPLIED
+--------------------------------------------------------------------------------
+  - design subsec ticks when its dev step passes Verify.
+  - Appendium rule: any update (new subsec, decision change, correction) in
+    either tracker is mirrored in the other as an appendium under the relevant
+    subsec. Keeps both trackers updated in correspondence.
+  - CHANGES APPLIED header block (tracker-level change log; versioned edits).
+
+--------------------------------------------------------------------------------
+C6 — DECISION RECORDING
+--------------------------------------------------------------------------------
+  - designTracker subsec = short decision line(s) only.
+  - Companion .txt writeup per subsec, fixed structure:
+      Condition/Situation-demands
+      -> Suggestions (if any)
+      -> Recommendation
+      -> Decision + reason
+      -> Contribution to pipeline (subsec's index of its pipeline component)
+      -> Expected output (outcome / behavior / projection; ties to goals
+         / portfolio)
+
+--------------------------------------------------------------------------------
+C7 — TRACKER CLOSING BLOCKS
+--------------------------------------------------------------------------------
+  - Key Decisions Summary (end-of-file fast-reference bullets).
+  - Status (current state + next step).
+
+================================================================================
+INCONSISTENCY RESOLUTIONS SO FAR
+================================================================================
+
+InC 1 — Field schema per subsec
+  RESOLVED. Unified schema:
+    designTracker subsec (in tracker, short):
+        [x] X.Y  TITLE
+            What  : <what this subsec decides — component/decision, one line>
+            Why   : <why it is needed — the demand/constraint forcing a decision>
+            How   : <how it works — plain-language mechanism, non-code>
+            Where : <position — pipeline stage/component index>
+            Writeup: <path to companion .txt>
+    Companion .txt writeup (expanded):
+        Expanded What/Why/How/Where in prose
+        [C2 PURPOSE BLOCK]  Input / Processing / Output / Software-libraries /
+                            Pipeline position
+        [C6 DECISION RECORD] Condition-demands -> Suggestions -> Recommendation
+                            -> Decision + reason -> Contribution to pipeline
+                            -> Expected output
+    Replaces: IAI Action/Verify; IPO Decision/Why/Params; IPO-2
+              Decision/Why/Params/Evidence.
+
+InC 2 — Numbering depth
+  RESOLVED by C3. 2-level X.Y only; sub-items as bullet text.
+
+InC 3 — Phase count / numbering
+  RESOLVED: option B — free phase count/numbering per project.
+  Phase 0 fixed per C4. Phase 1..N follow the project's pipeline stages.
+  Terminology: layers (e.g. Frontend / App logic / Backend + optional
+  Storage / Integration / AI-Inference; DevOps/deploy not a designTracker phase).
+  Example (VoiceBuddy):
+    Phase 0 — Setup/Scope (8 subsecs)
+    Phase 1 — Frontend layer
+    Phase 2 — App Logic layer
+    Phase 3 — Backend layer
+    Phase 4+ — optional layers as project demands
+
+InC 4 — Phase -0 (objectives re-clarified)
+  RESOLVED by C4 (objectives merged into Phase 0, subsec 0.1).
+
+InC 5 — Key Decisions Summary + Status + CHANGES APPLIED
+  RESOLVED: option A + merge placement:
+    CHANGES APPLIED        -> merged into C5.
+    Key Decisions Summary  -> C7.
+    Status                 -> C7.
+
+InC 9 — Parallel-tick contract in devTracker header only
+  RESOLVED by C1 / C5 (declared in both headers).
+
+InC 11 — Explicit Purpose line
+  RESOLVED by C2 (Purpose Block in header).
+
+================================================================================
+DROPPED (not applicable; self-initiated project)
+================================================================================
+  - External authority citation (rubric / study guide / weekly sheets)
+  - Grading / oral / defence / submission ties
+  - Per-decision Evidence field in tracker / writeup
+  - Logbook-doubling
+  - Data-outside-repo hard rule (folded into Phase 0.5)
+
+================================================================================
+REMAINING INCONSISTENCIES TO DECIDE
+================================================================================
+  InC 6  — Style (task-list vs decision-log)
+  InC 7  — Complexity-claim subsec (IPO only)
+  InC 8  — Robustness + Defence-Prep as phases (IPO v2 only)
+  InC 10 — Version tag in title
+  InC 12 — Evidence field naming
+  InC 13 — Deferred / optional tagging
+  InC 14 — External-source citation style
+  InC 15 — Cross-machine sync / AI-rules / logbook-as-devTracker
+  InC 16 — Sub-bullet breakdown
+  InC 17 — Defence/demo artefacts as docs
+================================================================================ 

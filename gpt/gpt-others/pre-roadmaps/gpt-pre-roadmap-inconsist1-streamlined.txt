@@ -1,0 +1,79 @@
+================================================================================
+STREAMLINED designTracker — INCONSISTENCY 1 RESOLUTION
+(Field schema per subsec)
+================================================================================
+
+ORIGINAL PROBLEM
+  Each project used a different field schema per designTracker subsec:
+    IAI   : Action / Verify
+    IPO   : Decision / Why / Params
+    IPO-2 : Decision / Why / Params / Evidence
+
+RESOLUTION
+  One fixed schema, applied uniformly. Two artifacts per subsec:
+    (A) tracker entry (short)
+    (B) companion .txt writeup (expanded)
+
+--------------------------------------------------------------------------------
+A. designTracker subsec — in tracker (short)
+--------------------------------------------------------------------------------
+
+[x] X.Y  TITLE
+    What  : <what this subsec decides — the component/decision, one line>
+    Why   : <why it is needed — the demand/constraint forcing a decision>
+    How   : <how it works — plain-language mechanism, non-code>
+    Where : <position — pipeline stage/component index it contributes to>
+    Writeup: <path to companion .txt>
+
+  - Four fields only. No Params/Evidence/Action/Verify in tracker.
+  - Where = same value as C6's "Contribution to pipeline" (recorded once).
+  - Writeup points to the companion file.
+
+--------------------------------------------------------------------------------
+B. Companion .txt writeup — structure
+--------------------------------------------------------------------------------
+
+Subsec X.Y — TITLE
+================================================================================
+
+[Expanded field schema — same four, in prose]
+  What  : ...
+  Why   : ...
+  How   : ...
+  Where : ...
+
+[C2 PURPOSE BLOCK]
+  Input               : <what enters this component>
+  Processing          : <transformation/decision performed>
+  Output              : <what leaves; format/units>
+  Software / libraries: <named tools>
+  Pipeline position   : <sequential order; branch note if applicable>
+
+[C6 DECISION RECORD]
+  Condition / Situation-demands : <the condition; what it demands>
+  Suggestions (if any)          : <alternatives considered>
+  Recommendation                : <preferred option + rationale>
+  Decision + reason             : <settled choice; why>
+  Contribution to pipeline      : <subsec's index of its pipeline component>
+  Expected output               : <outcome/behavior/projection; ties to goals/portfolio>
+================================================================================
+
+--------------------------------------------------------------------------------
+C. ALIGNMENT CHECK AGAINST gpt-pre-roadmap-list-consistencies.txt
+--------------------------------------------------------------------------------
+
+  C2 (Purpose Block)
+    Input -> Processing -> Output + Software/libraries + Pipeline position.
+    (Contribution-to-pipeline value NOT duplicated here — lives in C6.)
+
+  C6 (Decision Recording)
+    Condition/Situation-demands -> Suggestions -> Recommendation ->
+    Decision + reason -> Contribution to pipeline -> Expected output.
+
+  C3 (numerals X.Y, [x] only, sequential)          : satisfied.
+  C1/C5 (correspondence; appendium rule)           : satisfied.
+
+WHAT CHANGED vs OLD PROJECTS
+  IAI's Action/Verify and IPO/IPO-2's Decision/Why/Params/Evidence are all
+  replaced by the unified What/Why/How/Where in tracker + expanded writeup.
+================================================================================

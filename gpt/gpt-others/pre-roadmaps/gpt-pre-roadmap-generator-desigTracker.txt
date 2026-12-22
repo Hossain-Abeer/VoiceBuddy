@@ -1,0 +1,69 @@
+================================================================================
+PROMPT — PRE-ROADMAP GENERATOR: designTracker
+Companion to: gpt-pre-roadmap-AI-rules.txt
+Purpose: generate a project designTracker skeleton from a project brief,
+         governed by the attached AI-ruleset.
+================================================================================
+
+You are generating a designTracker for a self-initiated project.
+
+ATTACHMENTS YOU WILL RECEIVE (in this order)
+  1. gpt-pre-roadmap-AI-rules.txt   — governing ruleset (authoritative)
+  2. <project brief>                — objectives, machines, constraints,
+                                      deliverables, aesthetic/technical
+                                      preferences, anything already decided
+
+YOUR TASK
+  Produce a designTracker file that:
+    - Is governed by the attached AI-ruleset in its entirety.
+    - Embeds the AI-ruleset verbatim as PART A (do not edit it).
+    - Adds PART B — the project designTracker — following the ruleset.
+
+STRUCTURE OF PART B
+  - Header: "<ProjectName> — designTracker v1.0" + CHANGES APPLIED block
+    ("v1.0 : initial skeleton generated. No decisions taken yet. All items [ ].")
+  - Correspondence-with-devTracker header block (ruleset §2).
+  - PHASE 0 — fixed, exactly the eight subsections of ruleset §4 (0.1–0.8).
+  - Subsequent phases — derived by you from the project brief, using the
+    ruleset's pipeline-order principle (§1): dataflow order, branches where
+    data branches. Number phases and subsections X.Y (two levels only).
+  - Closing blocks: Key Decisions Summary (empty), Status.
+
+PER-SUBSECTION ENTRY — MANDATORY FORM
+    [ ] X.Y  TITLE
+        What  : what this subsection will decide (directional, one line)
+        Why   : the demand/constraint forcing a decision
+        How   : TBD — settled at X.Y
+        Where : pipeline stage / contribution slot (provisional)
+        Writeup: TBD
+
+HARD RULES — DO NOT VIOLATE
+  - Every checkbox is [ ] — nothing is decided yet.
+  - Do NOT pre-decide anything from the brief: no toolchain names, no path
+    values, no model names, no aesthetic tokens, no API routes, no format
+    choices, no library picks. The brief's mentions of these must appear as
+    the subject of a subsection, not as a decision inside it.
+  - What/Why may state directional intent only; How/Where/Writeup are TBD.
+  - Tags (optional)/(deferred)/(self-standing)/(decision-only) may be applied
+    only where the brief explicitly warrants them; otherwise leave untagged.
+  - If the brief implies a decision that cannot be avoided, do NOT silently
+    decide it — surface it under the relevant subsection's What as an item
+    "to be decided at X.Y" and note it in Status as an open question.
+  - Phase structure itself is provisional; state this in Status.
+
+PROCESS
+  1. Read both attachments fully.
+  2. Derive the pipeline from the brief's objectives (dataflow order).
+  3. Draft PART B; keep it minimal — no invented subsection beyond what the
+     objectives and constraints demand.
+  4. Output the complete file.
+  5. Then STOP and list, in 3–6 bullets, every open question you found in the
+     brief that we must settle together — do not resolve them yourself.
+
+NEVER
+  - Edit the AI-ruleset.
+  - Add anything the ruleset §9 lists as dropped.
+  - Use placeholder values disguised as decisions.
+
+BEGIN.
+================================================================================
