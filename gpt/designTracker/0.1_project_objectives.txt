@@ -1,0 +1,136 @@
+================================================================================
+0.1 — PROJECT OBJECTIVES (RE-CLARIFIED)
+companion writeup to designTracker 0.1
+================================================================================
+
+WHAT
+  Re-state VoiceBuddy's identity, core task, objectives, deliverables, and
+  boundaries — the anchor every downstream decision is measured against.
+
+WHY
+  A designTracker that does not begin from a fixed statement of purpose drifts.
+  Every later subsection (model, pipeline, API, UI) will cite this one. The
+  commercial-service posture must be captured here, not assumed, so that
+  architecture decisions downstream are made knowingly rather than by accident.
+
+HOW
+  Seven objectives captured verbatim from the project brief. Non-objectives
+  listed explicitly so the self-consumption scope stays narrow. The
+  commercial-release path is stated as a gated appendium: self-consumption
+  first; commercial phase appended to design/dev/deploy trackers only if
+  self-use satisfies.
+
+WHERE
+  Project-level anchor. Contributes no pipeline component. Cited by every
+  subsequent subsection.
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : project brief from owner (objectives 1-6, machine
+                         list, work patterns, prior roadmap examples).
+  Processing           : re-clarification into objectives + non-objectives +
+                         release posture; no design choice is made here.
+  Output               : a fixed objective set against which downstream
+                         subsections are checked.
+  Software / libraries : none (documentation-only).
+  Pipeline position    : none — anchor for all phases.
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  The project is self-initiated, not graded. It is modelled as a commercial
+  webApp service from the outset but initially released for self-consumption
+  only. The designTracker must record this posture explicitly so that later
+  decisions (data model, boundaries, file layout) honour it without every
+  subsection having to re-justify itself.
+
+Suggestions (if any)
+  - Model the project purely as a self-consumption tool; add commercial
+    concerns later only if interest arises.
+  - Model the project purely as a commercial service; design fully for
+    multi-user from day one.
+  - Model it as commercial-service-shaped but self-consumption-gated
+    (chosen).
+
+Recommendation
+  Commercial-service shape, self-consumption release gate. It preserves the
+  architectural posture the project was requested to have while keeping the
+  first release small and verifiable by the owner alone.
+
+Decision + reason
+  ADOPTED — commercial-service posture, self-consumption release gate.
+  Reason: the brief explicitly requires the project to be modelled as a
+  commercial webApp service; the brief also explicitly requires initial
+  development for self-consumption. These are not in tension when the
+  commercial phase is appended later rather than built now.
+  Consequence: a single phrase — "commercial phase" — is reserved in all
+  three trackers (design/dev/deploy) as a gated appendium. No commercial
+  work is written into the initial plan.
+
+Contribution to pipeline
+  None. Project-level anchor.
+
+Expected output
+  A single source of truth for VoiceBuddy's purpose. Cited by every
+  downstream subsection. Enables a future commercial-phase appendium to be
+  added without rewriting Phase 0.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Identity
+  - Name         : VoiceBuddy
+  - Type         : WebApp (native app deferred — possible later)
+  - Repo         : GitHub; doubles as portfolio
+  - Nature       : modelled as a commercial webApp service; initially for
+                   self-consumption only; commercial phase appended to all
+                   three trackers if self-use satisfies
+
+Core task
+  - Local AI voice-cloning + TTS webapp. English-only now; extensible later.
+
+Objectives
+  1. Host most suitable local AI model for available hardware — largest
+     efficient model in scope; optimal efficiency.
+  2. Calibration: intake samples; train AI per user profile.
+  3. Clone user voice; TTS audio; export in open / non-proprietary formats.
+  4. TTS language: English only for now; more later if growth.
+  5. GUI & navigation: simplest, most user-friendly possible.
+  6. Aesthetics: minimalistic, modern, dark-tone / muted-colors, smooth
+     animations.
+  7. Commercial-service posture — architecture, data model, and boundaries
+     designed as if for commercial multi-user service. Release gated:
+     self-consumption first; if satisfied, append commercial phase to
+     design/dev/deploy trackers.
+
+Non-objectives (deferred to commercial phase)
+  - Multi-user authentication, billing, cloud hosting, marketing.
+  - Portfolio-grade README / demo artefact.
+  - Native application.
+
+AI-usage rules
+  - GPT is used as an aide/companion throughout design, development, and
+    deployment (see ruleset §0 AI-ROLE).
+  - AI allowed as development aid throughout.
+  - Substantive AI-generated code/design logged (prompt intent, output
+    kept/rejected, rationale).
+  - Engineer retains responsibility; unexplained code = not owned.
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - Writeup path convention — TBD. Settled at 0.4 (repo layout).
+  - "Commercial phase" boundary — intentionally undefined; shape settled
+    only when the phase is actually appended.
+
+================================================================================
+END OF 0.1 PROJECT OBJECTIVES
+================================================================================

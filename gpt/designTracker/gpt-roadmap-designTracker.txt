@@ -19,6 +19,16 @@ PRE-ROADMAP RULESET — STREAMLINED designTracker
 ================================================================================
 
 --------------------------------------------------------------------------------
+0. AI-ROLE (cross-cutting; applies to all roadmap types)
+--------------------------------------------------------------------------------
+GPT is used as an aide/companion throughout every VoiceBuddy roadmap —
+designTracker, devTracker, deployTracker — aiding, guiding, and consulting on
+design, development, and deployment alike.
+
+- GPT output is advisory. The engineer retains ownership and final say.
+- Substantive AI-generated material is logged per-project (see 0.1).
+
+--------------------------------------------------------------------------------
 1. PURPOSE & SCOPE
 --------------------------------------------------------------------------------
 The designTracker decides WHAT / WHY / HOW / WHERE for every component of the
@@ -33,6 +43,10 @@ project's pipeline. It is written before and alongside development.
 - Each subsection carries a companion .txt writeup that holds the design detail
   (the decision log). The tracker entry itself is a short task-list pointer to
   that writeup.
+
+- AI-aide note: GPT is used as a development aide/companion throughout —
+  drafting, review, and critique. All AI input is advisory; the engineer
+  retains ownership and logs substantive AI-generated material per 0.1.
 
 --------------------------------------------------------------------------------
 2. CORRESPONDENCE WITH devTracker
@@ -144,6 +158,16 @@ Decision Record:
 Evidence or reference, where it exists, is written inside Decision + reason.
 There is no separate Evidence or Verify field.
 
+Working protocol per subsection
+  - On entering a new subsection X.Y, the AI first TEACHES the decision
+    space — options, trade-offs, recommendations — in prose. No companion
+    .txt is written yet.
+  - The engineer studies, questions, and reaches a conclusion, then informs
+    the AI of the decision.
+  - If the AI then has enough data, it produces the companion .txt (per
+    §5/§6 schema). If not, it asks for the missing data.
+  - Only then is the subsection ticked.
+
 --------------------------------------------------------------------------------
 7. VERSIONING & CHANGE LOG
 --------------------------------------------------------------------------------
@@ -183,7 +207,7 @@ self-initiated rather than a graded assignment:
   subsections if wanted).
 - External-source citation format (no external authority to cite).
 - Cross-machine sync as a separate item (already covered by Phase 0.5).
-- AI-usage rules (deferred; may return in a later version).
+- (AI-usage rules moved to §0 as cross-cutting AI-ROLE.)
 
 ================================================================================
 END OF AI-RULESET
@@ -209,7 +233,7 @@ PHASE 0 — FIXED (eight subsections)
 ================================================================================
 
 [ ] 0.1  PROJECT OBJECTIVES (RE-CLARIFIED)
-    What  : Re-state VoiceBuddy identity, objectives, deliverables.
+    What  : Re-state VoiceBuddy identity, objectives, deliverables, AI-usage rules.
     Why   : Anchor for every downstream decision.
     How   : TBD — settled at 0.1.
     Where : project-level anchor (no pipeline contribution).
@@ -428,6 +452,7 @@ KEY DECISIONS SUMMARY (fast reference)
 STATUS
 ================================================================================
 - v1.0 skeleton generated. No decisions taken. All subsections [ ].
+- AI-usage rules reinstated as a field in 0.1 (per user decision).
 - Phase structure (Parts B, Phases 1–4) provisional; amendable via appendium
   when reached.
 - Open question for 0.x/1.x: whether Model Environment/Runtime should be its

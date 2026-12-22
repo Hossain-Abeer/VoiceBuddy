@@ -145,3 +145,20 @@ here's how we work through the roadmap-designTracker:
 note no paths of files/environment/software is decided/assumed yet. we decide things as we proceed through designTracker by consultation/discussion. 
 
 print the designTracker & then wait for my vaidatioon
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[0.1]
+if you have enough data, we had sufficient discussion. do the .txt writeup. if not, ask for data to help decide.
