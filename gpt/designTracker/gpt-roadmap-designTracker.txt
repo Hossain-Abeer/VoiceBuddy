@@ -166,6 +166,8 @@ Working protocol per subsection
     the AI of the decision.
   - If the AI then has enough data, it produces the companion .txt (per
     §5/§6 schema). If not, it asks for the missing data.
+  - The teaching turn ends with an explicit decisions list — one line per
+    item — for the engineer to confirm/amend/reject.
   - Only then is the subsection ticked.
 
 --------------------------------------------------------------------------------
