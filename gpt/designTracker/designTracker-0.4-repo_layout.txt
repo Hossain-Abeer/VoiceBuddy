@@ -1,0 +1,526 @@
+================================================================================
+0.4 — REPO LAYOUT
+companion writeup to designTracker 0.4
+================================================================================
+
+WHAT
+  IDENTITY
+    The internal shape of the VoiceBuddy repository — its top-level
+    directories and files, the backend and frontend package structure,
+    the creds/data/gpt placement, the .gitignore policy, and the
+    portfolio-mirror posture.
+  SCOPE
+    Includes: repo scope (monorepo), name, visibility, top-level dirs,
+    backend/frontend structure, creds placement, src/ helper dir,
+    .gitignore categories, LICENSE, branch strategy, portfolio-mirror
+    treatment, tracker location.
+    Excludes: naming conventions (0.6); absolute paths, data policy,
+    sync (0.5); tech stack (0.2); pipeline content (1.x+); the actual
+    code that will fill these dirs.
+  QUESTION
+    What does the VoiceBuddy repo look like internally so it stays
+    portfolio-legible, multi-machine reproducible, secrets-safe, and
+    structurally ready for the backend (FastAPI + DB), frontend
+    (core/web split), trackers, and credentials?
+  SETTLED FORM
+    Monorepo `VoiceBuddy`, public from start, MIT licence, main-only
+    branch. Top-level: backend/ frontend/ docs/ gpt/ src/ creds/ data/
+    + README.md LICENSE .gitignore .editorconfig. Backend
+    app/{api,services,database,core} + main.py + tests + requirements.txt
+    + pyproject.toml. Frontend core/{api,state,models} + web/ + package
+    files. `gpt/` holds the trackers; `docs/` optional prose. `creds/`
+    holds all secrets incl. `.env`; ignored except README + .gitkeep.
+    `data/` placeholder exists; policy → 0.5. `models/` NOT in repo.
+    No separate top-level web-logic/networking/API/server — those map
+    inside backend/app/ and frontend/core/.
+
+
+WHY
+  DEMAND
+    Objective 7 requires the project be modelled as a commercial webApp
+    service with the repo doubling as portfolio. Multi-machine work
+    (Y530 Kali dev → T460s Ubuntu target) needs a clean, reproducible
+    layout that doesn't leak secrets on a public repo. The DB layer,
+    frontend core/web split, and tracker location are all decided;
+    they need a home. Several items raised during 0.4 consultation
+    (backend/database, creds/, src/, web-logic mapping, gpt/ trackers)
+    pushed the layout beyond a naive two-folder skeleton.
+  OBJECTIVE TIE
+    0.1 obj.5 (simple GUI → clean UI code structure); obj.7
+    (commercial-service posture + public portfolio repo).
+  IF UNDECIDED
+    Repo layout drifts as code lands; secrets and data leak into git
+    on a public repo; the frontend core/web split (0.2) has nowhere to
+    land; the trackers have no agreed home; deployTracker paths would
+    be made up on the spot.
+  FILTERS
+    (a) portfolio-legibility, (b) multi-machine reproducibility,
+    (c) secrets safety on a public repo, (d) structural readiness for
+    the 0.2 stack (FastAPI, React core/web), (e) minimal ceremony for
+    a solo project.
+
+
+HOW
+
+  ── Repo scope: monorepo ────────────────────────────────────────────────
+  WHAT it is    : one GitHub repo (`VoiceBuddy`) containing backend,
+                  frontend, docs, trackers, creds, scripts.
+  HOW it works  : one clone per machine puts the whole project in one
+                  tree; commits can span API + UI atomically; the
+                  portfolio links to one repo.
+  WHAT it does  : single source of truth; single portfolio target.
+  TRADE-OFFS    : monorepo (chosen) — one clone, one README, one link,
+                  simplest for a solo project. Split repos (rejected)
+                  — independent release cadence for backend/frontend
+                  (not needed solo), two clones, two READMEs, two
+                  portfolio links, cross-cutting commits span repos.
+  WHY CHOSEN    : solo project; portfolio-legibility; atomic commits.
+
+  ── Repo name & visibility ──────────────────────────────────────────────
+  NAME          : `VoiceBuddy` — matches the project; GitHub URL
+                  /<user>/VoiceBuddy.
+  VISIBILITY    : public from start. Portfolio is a stated objective
+                  (0.1); a public process signal (trackers visible in
+                  gpt/) is a portfolio asset. `.gitignore` protects
+                  secrets (below).
+  TRADE-OFFS    : public from start (chosen) vs private until v1
+                  (polished reveal; portfolio deferred). The chosen
+                  posture pushes secrets discipline into .gitignore
+                  and creds/README, which is where it belongs.
+
+  ── Top-level directory structure (settled) ────────────────────────────
+  VoiceBuddy/
+  ├── backend/
+  │   ├── app/
+  │   │   ├── main.py           # FastAPI app + Uvicorn entry
+  │   │   ├── api/              # HTTP routes (routers)
+  │   │   ├── services/         # business logic: voice pipeline, queue
+  │   │   │   └── queue/
+  │   │   ├── database/         # DB code (NOT user data)
+  │   │   │   ├── migrations/
+  │   │   │   ├── models.py
+  │   │   │   └── connection.py
+  │   │   └── core/             # config, security
+  │   ├── tests/
+  │   ├── requirements.txt
+  │   └── pyproject.toml        # ruff config, project metadata
+  ├── frontend/
+  │   ├── core/                 # platform-agnostic TS (0.2)
+  │   │   ├── api/              # fetch / WebSocket client (bridge)
+  │   │   ├── state/            # Zustand stores
+  │   │   └── models/           # shared TS types
+  │   ├── web/                  # React DOM UI
+  │   ├── package.json
+  │   ├── pnpm-lock.yaml
+  │   ├── tsconfig.json
+  │   └── vite.config.ts
+  ├── docs/                     # optional prose docs (G1)
+  ├── gpt/
+  │   ├── designTracker/
+  │   │   ├── roadmap-designTracker.txt
+  │   │   └── designTracker-X.Y-name.txt
+  │   ├── devTracker/           # when generated
+  │   └── deployTracker/        # when generated
+  ├── src/                      # helper scripts (dev/build/deploy)
+  ├── creds/                    # secrets — ignored except README + .gitkeep
+  ├── data/                     # placeholder; policy → 0.5
+  ├── .gitignore
+  ├── .editorconfig
+  ├── README.md
+  └── LICENSE
+
+  ── Backend structure (settled) ─────────────────────────────────────────
+  PACKAGE NAME : `backend/app/` — matches the FastAPI idiom
+                 (`from app.main import app`), avoids a second layer.
+                 `backend/voicebuddy/` considered but rejected: no need
+                 to install this as a standalone package yet.
+  SUBDIRS      :
+    api/        — HTTP routes (routers). Houses the "API" concept
+                  (roadmap 3.1).
+    services/   — business logic: voice pipeline, job queue; the
+                  `queue/` subdir houses async job handling (roadmap 3.4).
+    database/   — DB *code* (not user data): migrations/, models.py,
+                  connection.py, optional seeds/. Added per user
+                  instruction — the backend *will* have a DB layer.
+    core/       — config, security helpers (settings load, creds read).
+    main.py     — FastAPI app + Uvicorn entry point. The "server"
+                  concept — no separate top-level `server/` dir needed.
+  TESTS        : backend/tests/ mirrors app/ structure.
+  MANIFESTS    : backend/requirements.txt (Python pins);
+                 backend/pyproject.toml (ruff config, project metadata).
+
+  ── Frontend structure (settled) ────────────────────────────────────────
+  CORE SUBDIRS :
+    api/        — fetch / WebSocket client (the bridge, roadmap 3.2)
+    state/      — Zustand stores (roadmap 3.3)
+    models/     — shared TypeScript types
+  WEB          : React DOM UI (components, routes, styles).
+  PACKAGE FILES: package.json, pnpm-lock.yaml (pnpm per 0.2 appendium
+                 A1), tsconfig.json, vite.config.ts.
+  LAYERING RULE (from 0.2): core must not import DOM APIs; dependency
+                 flows one way: web → core. The repo layout honours this
+                 by placing them as siblings under frontend/.
+
+  ── Creds (settled) ─────────────────────────────────────────────────────
+  WHAT it is    : top-level `creds/` holding all secret material — DB
+                  passwords, session/signing secrets, API keys, TLS
+                  certs if any, and `.env`.
+  GIT POSTURE   : `creds/` ignored entirely except two committed files:
+                    creds/.gitkeep   — keeps the dir in git
+                    creds/README.md  — describes expected file names,
+                                       NO values
+  WHY TOP-LEVEL : secrets are cross-cutting — frontend `.env` values
+                  may be derived, deploy config may read from here, not
+                  only backend. One dir, one ignore rule, one README.
+  CREDENTIALS LOCATION — C1 (chosen): all secrets including `.env` in
+                  `creds/`; top-level only carries `.env.example`
+                  (committed template, no values).
+                  C2 (rejected): `.env` at top-level + `creds/` for
+                  other keys — two locations to remember.
+  TRADE-OFFS    : C1 = one dir to reason about; C2 = closer to Python
+                  convention but scattered.
+
+  ── src/ — cross-cutting helper scripts (settled) ──────────────────────
+  WHAT it is    : helper scripts for dev/build/deploy (not application
+                  code; not the backend package).
+  WHY `src/`    : user preference — replaces the earlier "scripts/"
+                  proposal. `src/` holds cross-cutting scripts only;
+                  backend/app/ and frontend/ are their own code roots.
+  WHAT IT DOES  : keeps one directory for scripts that don't belong to
+                  either the backend or the frontend.
+
+  ── No separate top-level web-logic / networking / API / server ────────
+  WHY NOT       : roadmap phases are *process chapters*; the repo is
+                  *code structure* — they need not mirror each other.
+                  Every one of those four concepts is accounted for:
+    API          → backend/app/api/
+    server       → backend/app/main.py (FastAPI app + Uvicorn entry)
+    networking   → frontend/core/api/ (client bridge) +
+                   backend/app/api/ (server side)
+    web-logic    → split by concern:
+                   3.1 backend API      → backend/app/api/
+                   3.2 bridge           → frontend/core/api/
+                   3.3 session/state    → frontend/core/state/
+                   3.4 job queue        → backend/app/services/queue/
+  TRADE-OFFS    : separate top-level dirs (rejected) — would duplicate
+                  or leave files orphaned; would break the standard
+                  FastAPI / React shape. Chosen: mapping into the
+                  existing structure.
+
+  ── Top-level files (settled) ──────────────────────────────────────────
+  MANDATORY     : README.md, LICENSE, .gitignore.
+  OPTIONAL      : .editorconfig (cross-editor consistency); committed.
+  NOT TOP-LEVEL : requirements.txt lives in backend/; package.json
+                  lives in frontend/.
+  DEFERRED      : .github/ (CI workflows) — deferred; not needed at
+                  self-consumption phase. Can return later.
+  README.md     : front door — project overview, stack badges,
+                  screenshots/demo placeholder, status, links to
+                  gpt/ trackers.
+  LICENSE       : MIT — permissive, standard portfolio signal, minimal
+                  text. Alternatives considered: Apache 2.0 (extra
+                  patent grant; more formal), GPL v3 (copyleft),
+                  no licence (not portfolio-friendly). MIT chosen.
+
+  ── .gitignore categories (settled) ─────────────────────────────────────
+  PYTHON   : __pycache__/, *.pyc, *.pyo, venv/, .venv/, env/,
+             .pytest_cache/, .ruff_cache/, .mypy_cache/, *.egg-info/,
+             build/, dist/
+  NODE     : node_modules/, dist/, build/, .vite/, .turbo/, .next/
+  ENV/SECRET: .env, .env.* — except .env.example (committed)
+  IDE      : .vscode/ (settings.json may be selectively committed if
+             wanted), .idea/
+  OS       : .DS_Store, Thumbs.db
+  LOGS     : *.log, logs/
+  MODELS   : *.bin, *.safetensors, *.pt, *.onnx, models/ — per 0.3
+             (model weights are unsynced per-machine)
+  CREDS    : creds/ ignored except creds/.gitkeep + creds/README.md
+  DATA     : data/ ignored for now — privacy default on a public repo;
+             policy confirmed in 0.5
+
+  ── Branch strategy (settled) ───────────────────────────────────────────
+  MAIN ONLY     : commits straight to main; short-lived feature
+                  branches when a large refactor needs isolation.
+  WHY           : solo self-consumption; PR ceremony unnecessary.
+                  Short-lived branches preserve atomic refactors.
+
+  ── Portfolio-mirror note (settled) ─────────────────────────────────────
+  Conveyed via:
+    - README front door (overview, badges, demo placeholder, status)
+    - GitHub repo description + topics (voice-cloning, tts, local-ai,
+      fastapi, react, typescript, self-hosted)
+    - Trackers visible in gpt/ (process signal)
+  No separate PORTFOLIO.md.
+
+  ── Trackers location (settled, per user correction) ────────────────────
+  gpt/designTracker/roadmap-designTracker.txt
+  gpt/designTracker/designTracker-X.Y-name.txt   (per-subsection writeups)
+  gpt/devTracker/roadmap-devTracker.txt          (when generated)
+  gpt/devTracker/devTracker-X.Y-name.txt         (when generated)
+  gpt/deployTracker/roadmap-deployTracker.txt    (when generated)
+  gpt/deployTracker/deployTracker-X.Y-name.txt   (when generated)
+  docs/ exists optionally (G1) for future prose docs — not for trackers.
+  G1 chosen over G2 (no docs/) — keeps gpt/ trackers-only and lets docs/
+  grow or stay absent.
+
+  ── Given / carried from 0.1–0.3 ───────────────────────────────────────
+  - Data-in-repo allowed per 0.1; 0.5 sets the policy. `data/` dir
+    placeholder exists; ignored for now.
+  - Model weights per 0.3 are unsynced per-machine → `models/` is NOT in
+    the repo.
+  - Backend stack per 0.2: Python 3.12, FastAPI, uv, requirements.txt.
+  - Frontend stack per 0.2: React + Vite + TS, layered core/web,
+    Zustand, Node 20 LTS, pnpm.
+  - Secrets per 0.3 E16: service users read shared caches via a group;
+    the group's path placement is 0.5's call.
+
+  ── Hidden catches — things 0.4 deliberately deferred ───────────────────
+  - Naming conventions (snake_case / kebab-case / X.Y numbering) → 0.6.
+  - `.gitignore` for `data/` will need revisiting if 0.5 allows
+    committed sample data.
+  - `.github/` workflows (CI) deferred; can return later.
+  - `.vscode/settings.json` — selective commit possible if wanted; not
+    a 0.4 call.
+
+WHERE
+  STAGE
+    Phase 0. Not a pipeline component. Cited whenever a code path is
+    referenced downstream.
+  POSITION
+    Phase 0, after 0.3; before 0.5 (data locations & sync), 0.6
+    (conventions), and all pipeline work (1.x+).
+  PREDECESSOR
+    0.2 (toolchain stack), 0.3 (multi-project host concepts, creds
+    concepts, gpt/ tracker location), 0.1 (commercial-service posture,
+    public portfolio).
+  SUCCESSOR
+    0.5 (data locations & sync — reads the data/ and creds/ decisions
+    made here); 0.6 (conventions — names files and directories);
+    1.x+ (code lands inside this structure); deployTracker (paths to
+    clone, repo layout on target).
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : 0.1 objectives; 0.2 stack; 0.3 concepts
+                         (multi-project host, gpt/ trackers, creds
+                         concept); user-raised items during 0.4
+                         consultation (database/, creds/, src/,
+                         web-logic mapping, gpt/).
+  Processing           : choose repo shape, name, visibility; lay out
+                         top-level and per-package structure; place
+                         secrets, data, trackers; decide .gitignore,
+                         licence, branch strategy, portfolio posture.
+  Output               : a settled repository layout; the .gitignore
+                         policy; the creds placement; the tracker
+                         location; the mapping from roadmap phases to
+                         code dirs.
+  Software / libraries : none — design decision record only.
+  Pipeline position    : none — Phase 0 infrastructure. Cited by 0.5,
+                         0.6, 1.x+, deployTracker.
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  The VoiceBuddy repo must (a) serve the FastAPI backend + DB layer +
+  frontend core/web split, (b) hold the trackers, secrets, data
+  placeholder, and helper scripts, (c) stay safe on a public repo
+  despite being the portfolio target, (d) be reproducible across Y530
+  Kali dev and T460s Ubuntu target. During 0.4 consultation the user
+  added four requirements: backend/database must exist; creds/ must be
+  a top-level dir; src/ replaces scripts/; the web-logic / networking /
+  API / server concepts must be accounted for; and gpt/ is where the
+  trackers live (correcting an initial docs/<trackerType> proposal).
+
+Suggestions (if any)
+  Per component, small comparison set (teaching content in HOW above):
+
+  Repo scope            : monorepo (chosen) / split repos
+  Repo name             : VoiceBuddy (chosen)
+  Visibility            : public from start (chosen) / private until v1
+  Backend package name  : backend/app/ (chosen) / backend/voicebuddy/
+  Top-level dirs        : backend/ frontend/ docs/ gpt/ src/ creds/
+                          data/ (chosen) — all confirmed
+  docs/ vs gpt/         : docs/ optional prose (G1 chosen) / no docs/
+                          (G2) / docs/ holds trackers (rejected —
+                          user corrected to gpt/)
+  models/ in repo       : NO (chosen, per 0.3) / yes
+  Creds location        : C1 all secrets incl. .env in creds/ (chosen)
+                          / C2 .env at top-level + creds/ for other
+  Scripts dir           : src/ (chosen, per user) / scripts/ (earlier
+                          proposal)
+  web-logic/networking/API/server as separate top-level dirs :
+                          NO — map inside backend/app/ and
+                          frontend/core/ (chosen) / yes — separate
+                          top-level dirs (would break FastAPI/React
+                          shape)
+  LICENSE               : MIT (chosen) / Apache 2.0 / GPL v3 / none
+  Branch strategy       : main only + short-lived feature branches
+                          (chosen) / main+dev / feature-per-PR
+  .github/ CI           : deferred (chosen)
+  .gitignore            : categories per HOW (chosen)
+  Portfolio-mirror      : README front door + repo description +
+                          topics (chosen) / separate PORTFOLIO.md
+
+Recommendation
+  Adopt the chosen items above. The layout is internally consistent
+  with 0.2 (FastAPI + React core/web split + uv/pnpm manifests) and
+  0.3 (model weights unsynced → no models/ dir; multi-project host
+  concepts → creds/ top-level; trackers → gpt/). The mapping from
+  roadmap phases to code dirs is explicit so pipeline work does not
+  invent a new structure on the spot.
+
+Decision + reason
+  ADOPTED — user confirmed all 0.4 items ("Confirm all") after
+  consultation. All four user-raised additions (backend/database/,
+  creds/, src/, web-logic mapping) and the gpt/ tracker-location
+  correction are honoured.
+  Reason: the layout satisfies the filters (portfolio-legibility,
+  multi-machine reproducibility, secrets safety, structural readiness
+  for the 0.2 stack, minimal ceremony).
+
+Contribution to pipeline
+  None — Phase 0 infrastructure.
+
+Expected output
+  A settled repository layout; .gitignore policy; creds placement;
+  tracker location; mapping from roadmap phases to code dirs; basis
+  for 0.5 (data paths, sync carrier) and 0.6 (naming conventions).
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Repo
+  - Scope     : monorepo
+  - Name      : VoiceBuddy
+  - Visibility: public from start
+  - Licence   : MIT
+  - Branch    : main only + short-lived feature branches when needed
+  - Top-level : backend/ frontend/ docs/ gpt/ src/ creds/ data/
+                + README.md LICENSE .gitignore .editorconfig
+  - Deferred  : .github/ (CI)
+
+Backend (Python, FastAPI, uv, Python 3.12)
+  backend/
+  ├── app/
+  │   ├── main.py                # FastAPI app + Uvicorn entry
+  │   ├── api/                   # HTTP routes (routers)
+  │   ├── services/              # business logic
+  │   │   └── queue/             # async job handling
+  │   ├── database/              # DB code (NOT user data)
+  │   │   ├── migrations/
+  │   │   ├── models.py
+  │   │   └── connection.py
+  │   └── core/                  # config, security
+  ├── tests/
+  ├── requirements.txt
+  └── pyproject.toml             # ruff config, project metadata
+
+Frontend (React + Vite + TS, layered core/web, Zustand, pnpm)
+  frontend/
+  ├── core/                      # platform-agnostic TS
+  │   ├── api/                   # fetch / WebSocket client (bridge)
+  │   ├── state/                 # Zustand stores
+  │   └── models/                # shared TS types
+  ├── web/                       # React DOM UI
+  ├── package.json
+  ├── pnpm-lock.yaml
+  ├── tsconfig.json
+  └── vite.config.ts
+  Layering rule: core has no DOM imports; web → core only.
+
+Creds
+  - `creds/` top-level
+  - `.gitignore` entry ignores `creds/` except:
+      creds/.gitkeep   (keeps the dir)
+      creds/README.md  (names of expected files, no values)
+  - Location choice: C1 — all secrets incl. `.env` live in `creds/`;
+    top-level carries only `.env.example` (committed template).
+  - `creds/README.md` also documents the expected file names so a
+    reader knows what to drop in.
+
+Scripts
+  - `src/` — cross-cutting helper scripts (dev/build/deploy).
+  - Not the backend package; not the frontend.
+
+Roadmap-phase-to-code-dir mapping
+  - 3.1 backend API    → backend/app/api/
+  - 3.2 bridge         → frontend/core/api/
+  - 3.3 state          → frontend/core/state/
+  - 3.4 queue          → backend/app/services/queue/
+  - server / entry     → backend/app/main.py
+  - networking (client)→ frontend/core/api/
+  No separate top-level web-logic/networking/API/server dirs.
+
+Top-level files
+  - README.md          : front door (overview, badges, demo placeholder,
+                         status, links to gpt/ trackers)
+  - LICENSE            : MIT
+  - .gitignore         : categories per below
+  - .editorconfig      : cross-editor consistency
+  - .env.example       : committed template (values in creds/.env)
+
+.gitignore policy
+  - Python   : __pycache__/, *.pyc, *.pyo, venv/, .venv/, env/,
+               .pytest_cache/, .ruff_cache/, .mypy_cache/, *.egg-info/,
+               build/, dist/
+  - Node     : node_modules/, dist/, build/, .vite/, .turbo/, .next/
+  - Env/secrets : .env, .env.* (except .env.example)
+  - IDE      : .vscode/ (settings.json selectively committable if
+               wanted), .idea/
+  - OS       : .DS_Store, Thumbs.db
+  - Logs     : *.log, logs/
+  - Models   : *.bin, *.safetensors, *.pt, *.onnx, models/ — per 0.3
+               (unsynced per-machine weights)
+  - creds    : creds/ ignored except creds/.gitkeep + creds/README.md
+  - data     : data/ ignored for now — privacy default on a public repo;
+               policy confirmed in 0.5
+
+Data
+  - `data/` dir placeholder exists in repo.
+  - Ignored for now (privacy). Policy → 0.5.
+  - Model weights are NOT in repo (per 0.3 — unsynced per-machine).
+
+Docs
+  - `docs/` optional prose-docs dir (G1 chosen over G2 no-docs/).
+  - Trackers are NOT in docs/ — they live in gpt/.
+
+Trackers
+  - gpt/designTracker/roadmap-designTracker.txt
+  - gpt/designTracker/designTracker-X.Y-name.txt   (per-subsection)
+  - gpt/devTracker/    (when generated)
+  - gpt/deployTracker/ (when generated)
+
+Portfolio-mirror
+  - README front door + GitHub repo description + topics
+    (voice-cloning, tts, local-ai, fastapi, react, typescript,
+    self-hosted)
+  - Trackers visible in gpt/ (process signal)
+  - No separate PORTFOLIO.md
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - Naming conventions (snake_case / kebab-case / X.Y numbering) — 0.6
+  - Data policy + data/ .gitignore status — 0.5
+  - Sync carrier + paths — 0.5
+  - Model cache path — 0.5
+  - Per-project data dir path — 0.5
+  - Group name — 0.4/0.5 (now 0.5)
+  - Port (recommendation: 8000) — 0.5
+  - .github/ CI workflows — deferred; can return in a later phase
+  - .vscode/settings.json selective commit — not a 0.4 call; user's
+    discretion later
+  - Tick state — 0.1, 0.2, 0.3, 0.4 remain [ ] pending confirmation of
+    tick after writeup acceptance (Phase 0 items are decision-only)
+
+================================================================================
+END OF 0.4 REPO LAYOUT
+================================================================================
