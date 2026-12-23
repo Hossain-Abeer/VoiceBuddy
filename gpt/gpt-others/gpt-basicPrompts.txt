@@ -13,7 +13,7 @@ Objectives:
 6. Aesthetics: minimalistic, modern, dark-tone/muted-colors, smooth animation. 
 
 I have 3 work devices: 
-1. Legion Y530 -> core i7, GTX 1050, 16GB RAM (2666MT/s), disk 0 (D:) SSD SATA 932GB, disk 1 (C:) SSD NVMe 954GB, Windows 11. My main workstation, preferrably not mobile. Primary machine. for development only, then ported to either of the other two.
+1. Legion Y530 -> core i7, GTX 1050, 16GB RAM (2666MT/s), disk 0 (D:) SSD SATA 932GB, disk 1 (C:) SSD NVMe 954GB, Windows 11 (dual boot with Kali Linux on the same drive). My main workstation, preferrably not mobile. Primary machine. for development only, then ported to either of the other two.
 2. Thinkpad T460s -> core i5, 20GB RAM (2132MT/s), 256 NVMe SSD having (C:) & (D: of 10GB for temporary storing of data) virtual partitions, Windows 10. Secondary, mobile machine. for hosting local AI models and AI-based webApps. need each AI model to be sandboxed, as this device could be hosting multiple different models serving multiple different webApps for self-consumption. 
 3. EliteBook 8570p (solely for testing) -> dual boot (windows 10, kali linux), dual SATA SSD 500GB for each OS, one via caddy; 12GB (666MT/s) RAM; core-i5. intended to  serve (for self) as a cyber security lab: hosting docker instances, VMs, windows AD instances, databases for cyber security purposes. could also be sanctioned/sandboxed and serve as a database server.
 
@@ -162,3 +162,19 @@ print the designTracker & then wait for my vaidatioon
 
 [0.1]
 if you have enough data, we had sufficient discussion. do the .txt writeup. if not, ask for data to help decide.
+
+
+
+
+[0.2]
+agree - 'all of recommendations'. 
+disagree - []. 
+now proceed to do its .txt writeup, make sure to include everything we've discussed and everything you taught me.
+
+
+
+
+
+[0.3] 
+confirm all your recommendations. 
+express what you have deemed decided so far so I validate before .txt writeup

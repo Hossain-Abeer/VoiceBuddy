@@ -1,0 +1,431 @@
+================================================================================
+0.3 — MACHINES INVOLVED
+companion writeup to designTracker 0.3
+================================================================================
+
+WHAT
+  IDENTITY
+    The three machines in the VoiceBuddy project — their roles, the specs
+    that bear on project decisions, the Linux identity/permission model on
+    the T460s multi-project host, and the follow-up concepts raised by
+    appendium A1 to 0.2 (uv, pnpm, one toolchain directory, model cache,
+    per-project deps, service-user access).
+  SCOPE
+    Includes: per-machine role and specs; Y530 dev environment choice;
+    Y530 GPU path; T460s identity model (service user, shared group,
+    non-root dev); concept-level resolutions of the 0.2 appendium items.
+    Excludes: any concrete paths (0.4/0.5); sync mechanism, data locations,
+    model-cache path, toolchain-dir path, group name, port, username
+    uniformity (0.4/0.5); pipeline components (1.x+).
+  QUESTION
+    Which machines participate in VoiceBuddy, doing what, on which specs —
+    under what Linux identity model, given that the T460s is a
+    multi-project self-hosting server — and how does the toolchain-cache
+    concept from 0.2 appendium A1 reconcile with a single shared toolchain
+    directory?
+  SETTLED FORM
+    Y530 = dev-only workstation (Win11 + Kali on same C: drive; dev env =
+    Kali; GPU path = native Kali CUDA; native-Ubuntu-partition idea
+    withdrawn). T460s = target server, Ubuntu 24.04, 20GB, CPU-only,
+    multi-project host; per-project service user; a group spanning them
+    (name deferred); dev identity = non-root + sudo. EliteBook = out of
+    VoiceBuddy, for now. Toolchain caches live in one shared toolchain
+    directory; per-project deps stay local to each project and are
+    recreated per machine from manifests; model weights are not synced —
+    downloaded and cached per machine; service users read shared caches
+    via the group. Paths for all of this → 0.5.
+
+
+WHY
+  DEMAND
+    Objective 1 requires the T460s's CPU/RAM/disk to be a fixed yardstick
+    for model selection (1.1). Roles must be unambiguous so dev-time work
+    (Y530) and deploy-time setup (T460s) do not conflate. T460s's role as
+    a multi-project host means identity/permission conventions set here
+    outlive VoiceBuddy. Finally, 0.2's appendium A1 raised an unresolved
+    tension between the default per-user caches and the user's preference
+    for a single shared toolchain directory synced across machines — that
+    tension had to be resolved at concept level before 0.5 can pin paths.
+  OBJECTIVE TIE
+    0.1 obj.1 (model for hardware); obj.7 (commercial-service posture —
+    service-per-project is what a commercial SaaS host would use).
+  IF UNDECIDED
+    Model choice (1.1) has no fixed hardware yardstick; multi-project host
+    identity conventions drift between projects; the toolchain-cache
+    model is undefined so 0.5 cannot pin paths; deployTracker setup
+    repeats ad hoc.
+  FILTERS
+    (a) hardware accuracy for 1.1, (b) dev/target parity, (c) least
+    privilege, (d) multi-project maintainability, (e) minimal install
+    cost, (f) single-toolchain-dir preference.
+
+
+HOW
+
+  ── Machine roles overview ──────────────────────────────────────────────
+  Y530    — dev only. Not target, not host.
+  T460s   — target server. Hosts VoiceBuddy's FastAPI backend + model(s);
+            multi-project host (hosts future projects too).
+  EliteBook — security lab. Out of VoiceBuddy, for now (commercial-phase
+              DB candidate only).
+
+  ── Y530 — dev workstation (primary, not mobile) ────────────────────────
+  SPECS
+    - i7; GTX 1050; 16GB RAM @ 2666 MT/s
+    - C: NVMe 954GB — Windows 11 + Kali Linux dual-boot on this same drive
+    - D: SATA 932GB — data disk
+  ROLE
+    Develop VoiceBuddy here; port to T460s afterwards.
+
+  DEV ENVIRONMENT (B5) — DECIDED: D1 Kali
+    What it is    : Kali Linux — a Debian-testing-based, cyber-sec-
+                    focused distro, but functionally similar to Ubuntu
+                    for dev: apt, systemd, /home/<user> conventions apply.
+    HOW it works  : apt for system packages (ffmpeg, node, git); uv
+                    installs Python 3.12 itself (`uv python install 3.12`)
+                    → the distro's default Python no longer constrains the
+                    3.12 pin; venv per project; systemd runs services
+                    natively; the GTX 1050 is driven natively.
+    WHAT it does  : the dev environment for the VoiceBuddy build.
+    TRADE-OFFS    :
+      D1 Kali   — zero install cost; native GTX 1050 CUDA; bare-metal
+                  kernel/systemd; already installed. Con: Debian-testing
+                  repo tilt — some system-package versions differ from
+                  Ubuntu 24.04.
+      D2 WSL2 Ubuntu 24.04 — exact identity parity with target. Con: VM
+                  overhead; RAM capped ~50% of 16GB; CUDA passthrough
+                  constrained; a second Linux env to keep in sync with
+                  Kali.
+      D3 both   — duplicates D2's overhead; no benefit for the self-
+                  consumption scope.
+    WHY CHOSEN    : uv dissolves the Python-version objection (Kali's
+                    newer default Python is bypassed by `uv python install
+                    3.12`); native CUDA fits the GPU-capable-path
+                    objective; bare-metal ≈ target more than a VM does;
+                    zero install. If a parity gap ever bites, WSL2 Ubuntu
+                    can be added later (D3) — nothing is foreclosed.
+
+  GPU PATH (B6) — DECIDED: native Kali CUDA
+    - GTX 1050 is not used for VoiceBuddy self-consumption (T460s has
+      no GPU).
+    - The dev path must remain GPU-capable for future benchmarking —
+      native Kali CUDA gives full access with no overhead.
+    - Commercial phase: dedicated GPU SaaS server, or a self-built server
+      with real IP + dedicated bandwidth (learning opportunity).
+
+  WITHDRAWN (B7)
+    - The earlier idea "native Ubuntu partition on Y530" assumed Y530 had
+      an Ubuntu boot. It does not — Win11 + Kali on one C: drive.
+      Withdrawn.
+
+  ── T460s — target server (mobile, multi-project host) ──────────────────
+  SPECS
+    - i5; 20GB RAM @ 2132 MT/s (updated from 12GB); CPU-only
+    - NVMe-A → Ubuntu 24.04 (target, per 0.2)
+    - NVMe-B → Windows 10 (C:) + 10GB D: logical temp partition (manual
+      toolchain/env sync carrier — 0.5 concern)
+    - OS switching by physical drive swap (manual dual boot); swap is not
+      relevant to VoiceBuddy runtime.
+
+  ROLE
+    Self-consumption server: hosts VoiceBuddy's FastAPI backend + the
+    local AI model(s); also hosts future projects. All identity/
+    permission conventions set here apply server-wide.
+
+  IDENTITY MODEL — DECIDED
+    E15 — per-project service user
+      What it is   : a system account with no login shell
+                     (`/usr/sbin/nologin`) and no sudo; exists to run one
+                     project's systemd unit. `voicebuddy` for VoiceBuddy;
+                     one per future project.
+      HOW it works : systemd unit uses User=<project>; the service runs
+                     only as that UID; it can read/write only paths where
+                     that UID (or its groups) has permissions.
+      WHAT it does : least privilege — a bug in one service cannot read
+                     or write another project's files.
+      TRADE-OFFS   : per-project (chosen) — proper isolation, matches the
+                     commercial SaaS posture; one shared service user
+                     (rejected) — simpler, but one bug touches all.
+      WHY CHOSEN   : least privilege + commercial posture.
+
+    E16 — shared group spanning UIDs (concept; name deferred)
+      What it is   : a Unix group containing the login user + all
+                     service users.
+      HOW it works : shared dirs owned root:<group>, mode 775/750, so
+                     group members can read (and write where intended).
+      WHAT it does : grants *shared path access* — nothing more. It is
+                     NOT:
+                       - equal rights (rights come from owner+group+bits
+                         or ACLs; group membership only means group-bit
+                         access where set)
+                       - privilege (no sudo; service users stay
+                         unprivileged)
+                       - sharing itself (sharing comes from apt / uv /
+                         pnpm hardlinks — group merely permits reading
+                         shared dirs like a cache)
+      TRADE-OFFS   : group (chosen) vs per-file ACLs (fiddly, more tools)
+                     vs single shared service user (contradicts E15).
+      WHY CHOSEN   : the correct coarse-grained access handle for a
+                     multi-project host.
+
+    E21 — dev identity = non-root + sudo
+      What it is   : the login user is a normal user; `sudo` is used for
+                     privileged commands only.
+      HOW it works : apt/systemd/`/etc` edits via sudo; files created by
+                     the user stay owned by the user; services run as
+                     their own UIDs.
+      WHAT it does : standard Linux administration.
+      TRADE-OFFS   : non-root + sudo (chosen) vs root login (rejected —
+                     root-owned files break normal-user workflows; one
+                     typo is destructive; Ubuntu locks root by default).
+      WHY CHOSEN   : standard posture; keeps file ownership sane.
+
+  CARRIED FORWARD (paths → 0.4/0.5; nothing pinned here)
+    - Path conventions on Linux (0.4)
+    - Login username uniformity (0.4)
+    - Sync mechanism (0.5)
+    - Shared model cache path (0.5)
+    - Per-project data dir (0.5)
+    - Group name (0.4/0.5)
+    - Port (0.5; recommendation: 8000)
+
+  ── EliteBook — testing/security lab (out of VoiceBuddy, for now) ───────
+    - i5, 12GB RAM @ 666 MT/s, dual SATA SSD 500GB ×2 (Win10 + Kali, one
+      via caddy), dual-boot.
+    - Security lab: Docker, VMs, Windows AD, databases.
+    - Not a VoiceBuddy dependency in the self-consumption phase.
+    - Commercial-phase DB candidate only. Confirmed out, for now.
+
+  ── External USB NVMe adapter ───────────────────────────────────────────
+    - Now free — the drive it carried became the T460s Ubuntu NVMe.
+    - Sync-medium question reopened; carried to 0.5.
+
+  ── 0.2 appendium A1 follow-up (concepts; paths deferred to 0.5) ────────
+
+  Toolchain caches: uv & pnpm — CONFIRMED (0.2 A1)
+    What it is    : uv = pip-compatible Python installer/runner written in
+                    Rust. pnpm = Node package manager with a content-
+                    addressed store.
+    HOW they work : each maintains a global cache; installing a package
+                    into any number of venvs / node_modules hardlinks the
+                    same bytes (same inode) into each. `uv pip install -r`
+                    and `pnpm install` are drop-in; uv is also 10-100×
+                    faster than pip.
+    WHAT they do  : N projects on T460s ≈ 1× disk cost for shared
+                    dependencies; identical semantics to pip/npm.
+    WHY CHOSEN    : directly serves the multi-project storage goal; no
+                    migration cost from pip/npm commands.
+    AMENDIUM      : 0.2's "venv + requirements.txt" stands — installer is
+                    uv, not pip; 0.2's "Node 20 LTS" stands — package
+                    manager is pnpm, not npm.
+
+  One toolchain directory — CONFIRMED (concept; path → 0.5)
+    What it is    : a single directory, holding toolchain content for all
+                    future projects, synced across machines via USB.
+    HOW it works  : uv cache, pnpm store, uv-managed Python installs,
+                    Node, ffmpeg, standalone tools all live inside it.
+                    Hardlink dedup still works — same filesystem on each
+                    machine.
+    WHAT it does  : one place to sync; one place to reason about.
+    TRADE-OFFS    : one dir (chosen — matches user preference) vs default
+                    per-user caches (defaults; scattered).
+    WHY CHOSEN    : user preference for a single synced toolchain dir;
+                    consolidation; simplified cross-machine sync.
+
+  Per-project dependencies — CONFIRMED (concept; path → 0.5)
+    What they are : each project's own installed deps (venv / node_modules).
+    HOW they work : live with each project; recreated per machine from
+                    manifests (requirements.txt / package-lock.json); NOT
+                    synced via USB; hardlinked into the shared cache.
+    WHY CHOSEN    : reproducibility from manifests; USB stays for
+                    toolchain cache only; per-project state doesn't
+                    pollute the shared dir.
+
+  Service-user read access to shared caches — CONFIRMED (concept; path → 0.5)
+    WHAT it does  : service users read shared caches so their builds/runs
+                    don't re-download.
+    HOW it works  : group permissions on the shared toolchain/cache dirs
+                    (E16 group).
+    WHY CHOSEN    : avoids duplicate downloads under service UIDs; keeps
+                    the single-source-of-truth property.
+
+  Model weights cache — CONFIRMED (concept; path → 0.5)
+    What they are : the large model files (hundreds of MB–GBs each).
+    HOW they work : NOT synced via USB (too large, too repetitive).
+                    Downloaded and cached per machine. Tools that consume
+                    them read from the cache via env vars.
+    WHY CHOSEN    : USB transfer cost of GBs is prohibitive; per-machine
+                    download is one-time.
+    Consequence   : model weights are the one category excluded from the
+                    USB-synced toolchain content — "one toolchain dir"
+                    applies to tooling/caches, not to model files.
+
+  ── Summary of how the 0.2 appendium tension resolved ──────────────────
+    The original A1 draft used default cache locations (~/.cache/uv, etc.).
+    The user's preference is ONE toolchain dir synced via USB. Reconciled:
+    caches live inside the single toolchain dir; the whole dir syncs via
+    USB; per-project deps are recreated per machine from manifests; model
+    weights are the one category excluded from sync. Paths for all of the
+    above are 0.5's call.
+
+
+WHERE
+  STAGE
+    Phase 0. Not a pipeline component. Cited whenever a machine or identity
+    is referenced downstream.
+  POSITION
+    Phase 0, after 0.2 (toolchain & environment) and its appendium A1;
+    before 0.4 (repo layout) and 0.5 (data locations & sync).
+  PREDECESSOR
+    0.1 objectives; 0.2 toolchain + appendium A1; the updated machine list.
+  SUCCESSOR
+    0.4 (path convention references the login user); 0.5 (paths for
+    toolchain dir, model cache, per-project data dir, sync carrier, port,
+    group name); 1.1 (model choice measured against T460s CPU/RAM);
+    deployTracker (identity/setup on target); commercial-phase appendium.
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : updated machine list; 0.1 objectives; 0.2 toolchain
+                         + appendium A1; 0.3 consultation outcomes; user's
+                         single-toolchain-dir preference.
+  Processing           : assign roles per machine; choose Y530 dev
+                         environment; choose Y530 GPU path; settle the
+                         T460s identity model (service user, group,
+                         non-root dev); resolve the 0.2 appendium tension
+                         at concept level (one toolchain dir, model cache
+                         excluded from sync, per-project deps local).
+  Output               : per-machine role + specs record; dev-environment
+                         choice (Kali); identity model for the multi-
+                         project host; concept-level resolutions for the
+                         0.2 appendium follow-up (paths deferred to 0.5).
+  Software / libraries : none (design decision record only).
+  Pipeline position    : none — Phase 0 infrastructure. Cited by 1.1, 0.4,
+                         0.5, deployTracker.
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  Three machines exist. T460s was updated to 20GB RAM and confirmed as a
+  multi-project host. Y530's second boot is Kali (not Ubuntu) on the same
+  C: drive. Objective 1 requires T460s hardware specs to be a fixed
+  yardstick for model choice. The multi-project host role forces a
+  deliberate identity/permission model outliving VoiceBuddy. 0.2's
+  appendium A1 left open how default per-user caches reconcile with the
+  user's preference for a single shared toolchain directory synced across
+  machines — resolved at concept level here; paths deferred to 0.5.
+
+Suggestions (if any)
+  Per component, small comparison set (teaching content in HOW above):
+
+  Y530 dev env       : D1 Kali (chosen) / D2 WSL2 Ubuntu 24.04 / D3 both
+  Y530 GPU path      : native Kali CUDA (chosen) / WSL2 CUDA / both
+  Withdraw the Ubuntu-partition idea : yes (chosen)
+  Service user       : per-project (chosen) / one shared service user
+  Group of users     : group spanning UIDs (chosen) / ACLs only / single
+                       shared service user (contradicts E15)
+  Dev identity       : non-root + sudo (chosen) / root login
+  Toolchain caches   : uv + pnpm (chosen) / pip + npm
+  Toolchain dir      : one shared dir synced via USB (chosen) / per-user
+                       default caches
+  Per-project deps   : local to project, recreated from manifests
+                       (chosen) / in toolchain dir, synced
+  Model cache        : unsynced, per-machine (chosen) / inside toolchain
+                       dir synced via USB
+  Service-user read  : via E16 group on shared caches (chosen) / per-file
+                       ACLs
+
+Recommendation
+  Adopt the chosen items. Kali for dev is cheap and legitimate — uv
+  dissolves the Python-version concern; native CUDA suits the GPU-capable-
+  path objective; per-project service users + a shared group is the
+  correct least-privilege posture for a multi-project host and matches the
+  commercial shape; non-root + sudo is the standard Linux administration
+  model; one shared toolchain dir + per-machine model cache resolves the
+  0.2 appendium tension while respecting the single-dir preference.
+
+Decision + reason
+  ADOPTED — user confirmed each item across the 0.3 consultation.
+  B5 = D1 Kali; B6 = native Kali CUDA; B7 = withdraw Ubuntu-partition
+  idea; E15 = per-project service user; E16 = shared group concept (name
+  deferred); E21 = non-root + sudo; plus all 0.2-appendium-follow-up
+  concepts (uv, pnpm, one toolchain dir, per-project deps local, model
+  cache unsynced, service-user read access).
+  Reason: lowest-friction options consistent with the filters (hardware
+  accuracy for 1.1, dev/target parity, least privilege, multi-project
+  maintainability, minimal install cost, single-toolchain-dir preference).
+
+Contribution to pipeline
+  None — Phase 0 infrastructure.
+
+Expected output
+  A per-machine role + specs record; a settled Y530 dev environment
+  (Kali); a settled identity/permission model for the T460s host; resolved
+  concepts for the 0.2 appendium follow-up (paths pinned later in 0.4/0.5).
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Y530 (dev workstation, primary)
+  - Role         : dev only; not the target
+  - Specs        : i7, GTX 1050, 16GB @ 2666, C: 954GB NVMe (Win11 + Kali
+                   dual-boot same drive), D: 932GB SATA
+  - Dev env      : Kali (D1) — bare metal
+  - GPU path     : native Kali CUDA (unused for self-consumption;
+                   preserved for future benchmarking)
+  - Withdrawn    : native Ubuntu partition on Y530
+
+T460s (target server, multi-project host)
+  - Role         : self-consumption server — FastAPI + local AI model(s);
+                   hosts future projects too
+  - Specs        : i5, 20GB @ 2132, CPU-only, NVMe-A Ubuntu 24.04 target,
+                   NVMe-B Win10 (C:) + 10GB D: temp partition; OS switch
+                   by physical drive swap (not relevant to runtime)
+  - Service user : per-project (`voicebuddy`, one per future project)
+  - Group        : spanning UIDs — concept agreed; name deferred (0.4/0.5)
+  - Dev identity : non-root + sudo (never root login)
+
+EliteBook
+  - Role         : out of VoiceBuddy, for now (security lab;
+                   commercial-phase DB candidate only)
+
+External USB NVMe adapter
+  - Free now; sync-medium question carried to 0.5
+
+Toolchain & caches (concepts — paths to 0.5)
+  - uv           : Python installer (replaces pip); venv + requirements.txt
+                   stand; global cache + hardlinks → N projects ≈ 1× disk.
+  - pnpm         : Node pm (replaces npm); same hardlink dedup.
+  - One dir      : single shared toolchain directory for all future
+                   projects; synced via USB; caches inside it.
+  - Per-project  : deps live with each project, recreated per machine from
+                   manifests; hardlinked into the shared cache.
+  - Service read : service users read shared caches via the E16 group.
+  - Model cache  : NOT synced; downloaded & cached per machine — the one
+                   category excluded from the USB-synced toolchain content.
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - Path conventions (Linux, Windows) — 0.4
+  - Login username uniformity — 0.4
+  - Group name — 0.4/0.5
+  - Sync mechanism — 0.5
+  - Toolchain dir path — 0.5
+  - Shared model cache path — 0.5
+  - Per-project data dir — 0.5
+  - Port (recommendation: 8000) — 0.5
+  - Tick state — 0.1, 0.2, 0.3 remain [ ] pending confirmation of tick
+    after writeup acceptance (Phase 0 items are decision-only).
+
+================================================================================
+END OF 0.3 MACHINES INVOLVED
+================================================================================

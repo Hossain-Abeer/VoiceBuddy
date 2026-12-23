@@ -1,0 +1,553 @@
+================================================================================
+0.2 — TOOLCHAIN & ENVIRONMENT
+companion writeup to designTracker 0.2
+================================================================================
+
+WHAT
+  IDENTITY
+    The pinned toolchain for VoiceBuddy's self-consumed web release, plus
+    the frontend architectural constraint that keeps a future native branch
+    cheap.
+  SCOPE
+    Includes: target OS & distro, Python version, backend runtime &
+    framework, frontend stack & layering, state management, audio I/O,
+    linting, shell, WSL2 posture, container posture.
+    Excludes: model choice (1.1), sandboxing (1.2), exact version pins
+    (written to manifests at 0.4), aesthetic/styling (4.2), motion (4.3),
+    physical drive configuration of T460s (0.3).
+  QUESTION
+    With what tools, and under what frontend architecture, does VoiceBuddy
+    get built so it is (a) reproducible across Y530 and T460s, (b) CPU-only
+    at the target, (c) running on a Linux server target, and (d) capable of
+    a future React Native branch without a rewrite?
+  SETTLED FORM
+    Target: Linux, Ubuntu 24.04 LTS. Python 3.12 + FastAPI/Uvicorn +
+    venv/requirements.txt. React + Vite + TypeScript, layered core/web,
+    Zustand, Node 20 LTS. ffmpeg + soundfile. ruff. PowerShell 7 on
+    Windows hosts; bash on Linux. WSL2 on Y530 reinstated (Ubuntu 24.04,
+    matches target). No containers at 0.2.
+
+
+WHY
+  DEMAND
+    Self-consumed webapp hosted on the T460s; reproducible across Win11
+    (Y530) and Linux (T460s); CPU-only; portfolio-legible; future-native
+    branch must be cheap.
+  OBJECTIVE TIE
+    0.1 obj.1 (model for hardware), obj.3 (open-format audio export),
+    obj.7 (commercial-service posture with future native possibility).
+  IF UNDECIDED
+    Model choice (1.1) and API shape (3.1) cannot be evaluated; frontend
+    designed web-only would foreclose the native branch; Windows-only
+    assumptions would surface as OS migration cost mid-project; missing
+    dev/target parity would surface as deploy bugs.
+  FILTERS
+    (a) AI-ecosystem fit, (b) CPU-only deployment on T460s, (c) future-
+    native-branch enabler, (d) portfolio-legibility, (e) dev/target parity.
+
+  EXPOSURE NOTE
+    The brief listed T460s as "Windows 10". That was treated as a given,
+    not a decision. On review it was exposed as a decision: a self-hosted
+    AI/TTS server is more naturally Linux-first. The decision was then
+    prompted and made explicitly — not silently inherited from the brief.
+
+
+HOW
+
+  ── Target OS: Linux (exposed decision) ─────────────────────────────────
+  WHAT it is    : the OS the T460s server runs.
+  HOW it works  : Linux = kernel + distro userland; systemd manages
+                  services; packages installed via the distro's package
+                  manager (apt on Ubuntu/Debian).
+  WHAT it does  : hosts the backend process (FastAPI under systemd), the
+                  Python runtime, ffmpeg, and the model.
+  TRADE-OFFS    : Linux gives the AI/TTS ecosystem its primary target
+                  (wheels, guides, container docs); Windows 10 hosting
+                  would have worked but carries friction for some ML deps.
+                  Migration cost: one-time reinstall of the T460s Linux
+                  drive.
+  WHY CHOSEN    : standard self-hosted AI server posture; best ecosystem
+                  fit; the engineer is Linux-fluent (HTB, self-lab).
+
+  ── Distro: Ubuntu 24.04 LTS ────────────────────────────────────────────
+  WHAT a distro is (teaching):
+    A distro = Linux kernel + package manager + default software set +
+    release cadence. The kernel is shared across distros; what differs is
+    how software is installed, how long patches last, and which Python
+    version is the default.
+  HOW the choice works here:
+    For this project the distro decides:
+      (a) the default Python — feeds the Python-version choice below;
+      (b) whether pip finds prebuilt ML/TTS wheels — governed by the
+          distro's glibc version;
+      (c) how long the machine stays patched without a reinstall.
+  OPTIONS compared:
+    Ubuntu 24.04 LTS — APT; 6-month releases, LTS every 2 years; 5-year
+      security window to 2029; default Python 3.12; glibc new enough for
+      every current ML wheel. Heavier default footprint (snaps optional to
+      avoid). AI/TTS install guides, wheel notes, and container docs all
+      assume Ubuntu LTS.
+    Debian 13 stable (Trixie) — APT; ~2-year cadence; 3 years full + 2
+      years LTS; conservative versions; leaner footprint; slightly fewer
+      AI-specific docs.
+    Fedora Server — DNF; ~6-month releases, ~13-month support per
+      release; newest kernels/toolchains; short support window; not the
+      AI/TTS default target.
+  WHY CHOSEN    : Ubuntu 24.04 LTS — widest ecosystem support, longest
+                  supported life, lowest friction for this workload.
+                  Debian 13 was a viable second (conservatism over
+                  documentation). Fedora rejected (short support window).
+
+  ── Python version: 3.12 (amendium from 3.11) ───────────────────────────
+  WHAT it is    : the CPython release line the backend runs on.
+  HOW it works  : pip resolves a wheel whose ABI tag matches your
+                  interpreter (cp311 for 3.11, cp312 for 3.12). No matching
+                  wheel → pip tries a source build → needs a compiler →
+                  fails on heavy C/C++/Rust deps.
+  WHAT it does  : sets the runtime every backend dependency builds
+                  against.
+  TRADE-OFFS    : 3.11 — widest wheel coverage, but on Ubuntu 24.04 it is
+                  NOT the default → needs deadsnakes PPA or pyenv extra
+                  step (off-distro, outside package management).
+                  3.12 — Ubuntu 24.04's default; ML/TTS coverage has
+                  broadly caught up; slightly faster; zero install
+                  friction.
+  WHY CHOSEN    : the original 3.11 pin was chosen BEFORE a Linux target
+                  existed — a Windows-era safety choice. On Linux the
+                  distro default is the lowest-friction path. Amends 3.11
+                  → 3.12.
+
+  ── Backend language: Python ────────────────────────────────────────────
+  WHAT it is    : general-purpose, dynamically typed, interpreted.
+  HOW it works  : source compiled to bytecode then executed by CPython;
+                  packages installed via pip.
+  WHAT it does  : runs the API server and AI/TTS model code.
+  TRADE-OFFS    : dominant AI/TTS ecosystem (PyTorch, ONNX Runtime,
+                  transformers, Coqui, Piper) → direct lib use. Slower raw
+                  exec than Go/Rust for pure compute, but the heavy work
+                  happens in C/C++/CUDA kernels inside those libs — the
+                  Python layer is not the bottleneck.
+  WHY CHOSEN    : avoids a two-runtime stack (Node + Python subprocess);
+                  the model at 1.1 will almost certainly be Python-native.
+
+  ── Web framework: FastAPI + Uvicorn ────────────────────────────────────
+  WHAT it is    : async ASGI web framework; Uvicorn = ASGI server that
+                  runs it.
+  HOW it works  : route decorators map URLs to async Python functions;
+                  Pydantic validates JSON bodies/responses; dependency
+                  injection supplies shared objects; OpenAPI schema
+                  auto-generated.
+  WHAT it does  : exposes HTTP endpoints the frontend calls; streams file
+                  uploads/downloads; handles long-running jobs without
+                  blocking the event loop.
+  TRADE-OFFS    : Flask is simpler but sync-first (async jobs need extra
+                  machinery); Django brings ORM/admin/auth not needed at
+                  self-consumption.
+  WHY CHOSEN    : calibration + TTS are slow → async matters; OpenAPI docs
+                  help portfolio review.
+
+  ── Env manager: venv + requirements.txt ────────────────────────────────
+  WHAT it is    : stdlib virtual environment + a plain text pin file.
+  HOW it works  : `python -m venv` creates an isolated directory with its
+                  own site-packages; `pip install` writes into it;
+                  `pip freeze > requirements.txt` captures exact pins;
+                  `pip install -r requirements.txt` reproduces it.
+  WHAT it does  : keeps backend deps out of system Python; makes the
+                  environment reproducible across Y530 and T460s.
+  TRADE-OFFS    : no lockfile (weaker transitive-pin guarantees than
+                  poetry); poetry adds a lockfile but an extra tool;
+                  conda is overkill without CUDA.
+  WHY CHOSEN    : stdlib, zero extra tooling, portfolio-legible.
+
+  ── Frontend stack: React + Vite + TypeScript ───────────────────────────
+  WHAT it is    : React = component-based UI library; Vite = dev server
+                  and bundler; TypeScript = JavaScript with static types.
+  HOW it works  : React reconciles a declarative component tree against a
+                  virtual DOM; Vite serves ES modules on dev (instant HMR)
+                  and bundles with Rollup for production; TypeScript type-
+                  checks at build/dev time and compiles to plain JS.
+  WHAT it does  : builds the VoiceBuddy web UI.
+  TRADE-OFFS    : Vue is lighter but unfamiliar; plain HTML/JS too limited
+                  for a multi-step UI. React matches the developer's MERN
+                  fluency and has the largest ecosystem.
+  WHY CHOSEN    : fluency, typing, and a clean path to React Native later.
+
+  ── Frontend architecture: layered core/web (native-branch enabler) ──────
+  WHAT it is    : two-directory split — `frontend/core/` (platform-
+                  agnostic TypeScript: API client, state, data models,
+                  business logic) and `frontend/web/` (React DOM UI
+                  layer).
+  HOW it works  : core has no DOM imports, no React-DOM imports, no
+                  browser-only APIs (`window`, `document`). It depends
+                  only on standard TS + platform-neutral libs (e.g.
+                  fetch). Dependency flows one way: web → core. Never
+                  core → web.
+  WHAT it does  : isolates the logic a future React Native layer would
+                  want to reuse unchanged.
+  TRADE-OFFS    : single-folder with a discipline rule is simpler now but
+                  easy to leak DOM imports into; a monorepo tool (Nx,
+                  Turborepo) is powerful but premature. Two-directory
+                  split inside one repo is the cheapest structure that
+                  still enforces the boundary.
+  WHY CHOSEN    : makes a future React Native branch a UI-layer addition
+                  (write `frontend/mobile/` importing core) rather than a
+                  rewrite. The single decision 0.2 makes to honour the
+                  brief's "foundations must allow native branch".
+
+  ── State management: Zustand ───────────────────────────────────────────
+  WHAT it is    : small hook-based state library.
+  HOW it works  : a store is just a hook (`create(set => ...)`); components
+                  subscribe to slices; re-renders fire on selected slices
+                  only; no provider or boilerplate.
+  WHAT it does  : holds current profile, active job, audio queue, etc.
+  TRADE-OFFS    : Redux Toolkit heavier but conventional; React Context
+                  alone is fine for tiny apps but poor for queue/job
+                  state. Zustand runs outside React DOM too (usable in
+                  React Native), fitting the core layer.
+  WHY CHOSEN    : platform-agnostic; fits `core/`; minimal ceremony.
+
+  ── Node version: 20 LTS ────────────────────────────────────────────────
+  WHAT it is    : JavaScript runtime (V8 + libuv).
+  HOW it works  : executes JS on the dev machine; runs the Vite dev
+                  server, TS compiler, and npm.
+  WHAT it does  : build/dev-time dependency for the frontend.
+  TRADE-OFFS    : 22 LTS is newer and fine; 20 LTS is the widest-supported
+                  baseline.
+  WHY CHOSEN    : stability; trivial to bump later.
+
+  ── Audio I/O: ffmpeg + soundfile ───────────────────────────────────────
+  WHAT it is    : ffmpeg = command-line multimedia framework (decoders,
+                  encoders, filters, muxers). soundfile = Python wrapper
+                  around libsndfile for reading/writing WAV/FLAC.
+  HOW it works  : ffmpeg pipes PCM into an encoder (FLAC/OGG/etc.) and
+                  writes the file; soundfile loads/saves PCM natively in
+                  Python without shelling out.
+  WHAT it does  : covers preprocessing (2.1) and open-format export
+                  (2.6 — WAV/FLAC/OGG).
+  TRADE-OFFS    : pydub alone wraps ffmpeg anyway; picking ffmpeg directly
+                  avoids a layer.
+  WHY CHOSEN    : ffmpeg is the universal codec tool; soundfile covers the
+                  simple WAV/FLAC path in pure Python.
+
+  ── Lint/format: ruff ───────────────────────────────────────────────────
+  WHAT it is    : Python linter + formatter written in Rust.
+  HOW it works  : parses Python AST, applies rule sets, optionally
+                  auto-fixes.
+  WHAT it does  : keeps the backend readable and consistent.
+  TRADE-OFFS    : skipping saves a tool but loses discipline; ruff's cost
+                  is near zero.
+  WHY CHOSEN    : fast, minimal config, portfolio signal.
+
+  ── Containers at 0.2: none ────────────────────────────────────────────
+  WHAT it is    : not introducing Docker/containers at this stage.
+  HOW it works  : n/a — absence.
+  WHAT it does  : keeps T460s bare-metal Linux until sandboxing is
+                  designed at 1.2.
+  TRADE-OFFS    : Docker now would prematurely commit the sandboxing
+                  decision before 1.2 has considered alternatives.
+  WHY CHOSEN    : defer to 1.2.
+
+  ── Shell: PowerShell 7 (Windows) + bash (Linux) ─────────────────────────
+  WHAT it is    : cross-platform PowerShell line (distinct from Windows
+                  PowerShell 5.x); bash = Linux system default.
+  HOW it works  : PS7 = object-pipeline shell, same syntax across
+                  Win10/Win11; bash = POSIX shell on the Linux target.
+  WHAT it does  : the dev shell on Windows hosts (Y530, T460s Win10 drive,
+                  EliteBook Windows side); bash on T460s Linux target.
+  TRADE-OFFS    : Windows PowerShell 5 is preinstalled but differs; PS7
+                  costs an install but eliminates version skew.
+  WHY CHOSEN    : consistent across the Windows side; Linux side just
+                  uses the system default (bash).
+
+  ── WSL2 on Y530: reinstated (Ubuntu 24.04) ─────────────────────────────
+  WHAT it is    : Windows Subsystem for Linux 2 — a real Linux kernel
+                  running inside a lightweight utility VM on Windows, with
+                  Linux distros as containers inside it.
+  HOW it works  : Windows starts a small VM at login; inside it a Linux
+                  init handles filesystem, localhost port forwarding, and
+                  process lifecycle. A distro (Ubuntu 24.04) is installed
+                  into it and used from the terminal as a Linux userland.
+  WHAT it does  : provides dev/target parity on Y530 — same distro family
+                  as the T460s target, so paths, permissions, package
+                  installs, and systemd-style habits match.
+  TRADE-OFFS    : default RAM cap ≈ 50% of host RAM (Y530 16GB); a second
+                  environment to keep in sync; some friction crossing the
+                  Windows↔Linux filesystem boundary; limited GPU
+                  passthrough (irrelevant — target is CPU-only). Without
+                  it: develop on native Windows, deploy to bare-metal
+                  Linux — parity gap surfaces as deploy bugs.
+  WHY CHOSEN    : dev/target parity is worth the RAM cost on a 16GB dev
+                  box. WSL distro = Ubuntu 24.04 to match the target.
+                  (Note: WSL2 is a dev convenience, not the deployment
+                  target — T460s runs bare-metal Linux.)
+
+  ── Given items (taught, not decided) ──────────────────────────────────
+  Y530  — dev machine, Windows 11, 16GB. What it means: the environment
+          the backend/frontend is developed and tested on; PowerShell 7 +
+          WSL2 (Ubuntu 24.04) are the dev shells; venv + node_modules live
+          on its D: drive.
+  T460s — target machine, 20GB (updated from 12GB), CPU-only. Now Linux
+          (Ubuntu 24.04) installed on one NVMe; the other NVMe holds
+          Windows 10 + a logical temp-sync partition. OS switching done
+          by physically swapping NVMe drives — not dual-boot on a single
+          drive. This physical layout is 0.3's decision (carried).
+          The 20GB figure removes the RAM-pressure argument that applied
+          to the Y530 (16GB) for the WSL2 decision — the T460s is not
+          RAM-constrained.
+  EliteBook — testing/security lab; dual-boot Win10 / Kali; 12GB.
+          Not a dependency of the toolchain; may host a DB later (deploy
+          phase concern).
+
+
+WHERE
+  STAGE
+    Foundation — no pipeline component. Cited by every later subsection.
+  POSITION
+    Phase 0, before the pipeline is laid out.
+  PREDECESSOR
+    0.1 (objectives) — supplies the commercial-service posture and the
+    future-native requirement; also the target-OS exposure (the brief's
+    "Windows 10" given was reconsidered here).
+  SUCCESSOR
+    Every later subsection — 0.4 (repo layout) consumes the frontend
+    layering; 1.1 (model choice) consumes the Python runtime + Linux
+    target; 3.1 (API) consumes FastAPI; 4.x consumes React stack +
+    Zustand; 0.3 consumes the drive-swap carry.
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : 0.1 objectives; machines list; self-consumption +
+                         future-native-branch direction; target-OS exposure
+                         from "given" list.
+  Processing           : compare options per component; select one per;
+                         record decisions; teach what each chosen thing is
+                         and how it functions.
+  Output               : a pinned toolchain set + frontend layer
+                         constraint + state-management choice + target OS
+                         & distro + Python pin + WSL2 posture + shell
+                         posture per OS.
+  Software / libraries : this subsection IS the tooling decision.
+  Pipeline position    : none — foundation for all phases.
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  VoiceBuddy is CPU-only on the T460s target (20GB RAM), runs locally, is
+  Python-dominant on the AI side, is MERN-fluent for frontend work, and
+  must be reproducible across two dev machines. The brief's "T460s =
+  Windows 10" was reconsidered — a self-hosted AI server is more naturally
+  Linux-first — and exposed as its own decision. The brief also requires:
+  webapp now, commercial webapp later, native app possibility much later —
+  foundations must allow that branch. This forces an architectural
+  constraint on the frontend (core/web split). A Linux target then reopens
+  the WSL2-on-dev question for parity.
+
+Suggestions (if any)
+  Per component, small comparison set (see HOW above for teaching content):
+
+  Target OS          : Linux (chosen) / stay Windows 10
+  Distro             : Ubuntu 24.04 LTS (chosen) / Debian 13 stable /
+                       Fedora Server
+  Python version     : 3.12 (chosen; amendium from 3.11) / 3.11 via
+                       deadsnakes or pyenv
+  Backend language   : Python (chosen) / Node+TS / Go / Rust
+  Web framework      : FastAPI (chosen) / Flask / Django
+  Env manager        : venv+requirements.txt (chosen) / poetry / conda
+  Frontend stack     : React+Vite+TS (chosen) / Vue+Vite / plain HTML-JS
+  Frontend arch      : layered core+web (chosen) / single-folder discipline
+  State mgmt         : Zustand (chosen) / Redux Toolkit / React Context
+  Node version       : 20 LTS (chosen) / 22 LTS
+  Audio I/O          : ffmpeg+soundfile (chosen) / pydub alone
+  Lint/format        : ruff (chosen) / none
+  Containers now     : none (chosen) / Docker now — deferred to 1.2
+  Shell (Windows)    : PowerShell 7 (chosen)
+  Shell (Linux)      : bash (system default)
+  WSL2 on Y530       : reinstated, Ubuntu 24.04 (chosen) / keep off
+  Prior reuse        : none
+
+Recommendation
+  Adopt the chosen items above. The slate is internally consistent: one
+  language for AI (Python), one for UI (TS), CPU-only, bare-metal Linux
+  target, no container layer yet, dev/target parity via WSL2, and a
+  layered frontend that makes a future native branch a UI-layer addition
+  rather than a rewrite.
+
+Decision + reason
+  ADOPTED — user confirmed all recommendations; no disagreements.
+  Reason: each choice satisfies the filters (AI-ecosystem fit, CPU-only
+  T460s deployment, future-native-branch enabler, portfolio-legibility,
+  dev/target parity). The Linux + Ubuntu 24.04 + Python 3.12 chain is
+  chosen as the lowest-friction AI/TTS server posture; the Python 3.12
+  choice amends the earlier 3.11 pin because the 3.11 pin predated the
+  Linux target and was a Windows-era safety choice; WSL2 reinstatement
+  closes the parity gap on Y530; the layered frontend is the constraint
+  that pays off the brief's future-native requirement without committing
+  to a native stack now.
+
+Contribution to pipeline
+  Foundation — no pipeline component.
+
+Expected output
+  A pinned, reproducible toolchain on a Linux target; the frontend
+  core/web split that will allow a future native branch; basis for
+  devTracker Section 0 (env setup) and deployTracker's target config.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Target machine
+  - OS                : Linux
+  - Distro            : Ubuntu 24.04 LTS
+  - Architecture      : CPU-only (no GPU assumed)
+  - RAM               : 20GB (updated from 12GB)
+  - (Physical drive setup — 0.3 carry: one NVMe Linux target, one NVMe
+    Win10 + logical temp-sync partition; OS switching by physical drive
+    swap)
+
+Backend
+  - Language          : Python
+  - Version           : 3.12 (amendium from earlier 3.11 pin)
+  - Framework         : FastAPI + Uvicorn
+  - Env manager       : venv + requirements.txt
+
+Frontend
+  - Stack             : React + Vite + TypeScript
+  - Architecture      : layered — frontend/core/ (platform-agnostic) +
+                        frontend/web/ (React DOM UI layer)
+                        Core must not import DOM APIs.
+                        A future React Native branch adds a new UI layer
+                        reusing core unchanged.
+  - State management  : Zustand (works in core layer; React Native
+                        compatible)
+  - Node version      : 20 LTS
+
+Audio I/O
+  - ffmpeg (system binary) + soundfile (Python)
+
+Tooling
+  - Lint / format     : ruff
+  - Containers now    : none (revisit at 1.2)
+  - Shell (Windows)   : PowerShell 7
+  - Shell (Linux)     : bash (system default)
+  - WSL2 on Y530      : reinstated — Ubuntu 24.04 (matches target distro)
+
+Reuse
+  - Prior-project reuse: none
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - Container question — deferred to 1.2 (sandboxing).
+  - Exact version pins — written to manifests (requirements.txt,
+    package-lock.json) when repo is laid out (0.4).
+  - Writeup path convention — TBD; settled at 0.4 (repo layout).
+  - T460s drive-swap layout (Linux target NVMe + Win10 NVMe with temp-sync
+    logical partition; OS switching by physical drive swap) — carried to
+    0.3 (confirmed by user).
+  - Tick state — 0.1 and 0.2 remain [ ] pending confirmation of whether
+    to tick after writeup (Phase 0 items are decision-only; no devTracker
+    counterpart to pass Verify).
+
+================================================================================
+END OF 0.2 TOOLCHAIN & ENVIRONMENT
+================================================================================
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A1 — amends 0.2
+================================================================================
+Appended : <date>
+Amends   : 0.2 — Toolchain & environment
+Reason   : 0.3 consultation established that T460s is a multi-project
+           self-hosting server; that the user prefers a single shared
+           toolchain directory synced via USB; that Y530's second boot is
+           Kali (not Ubuntu), resolving the WSL2-on-Y530 question.
+
+CHANGES
+
+  A1.1  Python installer: pip → uv (venv + requirements.txt stand)
+        - Env is still a venv; requirements.txt still the pin file.
+        - Installer is uv (pip-compatible: `uv pip install -r`, `uv venv`).
+        - `uv python install 3.12` provisions Python 3.12 itself → the
+          distro's default Python no longer constrains the 3.12 pin.
+        - Global content-addressed cache + hardlinks → N projects ≈ 1× disk.
+        - Reason: multi-project storage goal; drop-in; faster.
+
+  A1.2  Node package manager: npm → pnpm (Node 20 LTS stand)
+        - Same reasoning: content-addressed store + hardlinks.
+
+  A1.3  WSL2 on Y530 — RESOLVED: withdrawn (was "reinstated")
+        - 0.2 initially settled "WSL2 Ubuntu 24.04 reinstated on Y530".
+        - 0.3 established Y530's second boot is Kali (Win11 + Kali on one
+          C: drive; no Ubuntu boot exists).
+        - 0.3 B5 chose Kali as the VoiceBuddy dev environment. WSL2 is
+          therefore NOT reinstated. (If a parity gap ever bites, WSL2
+          Ubuntu can be added later per 0.3 B5 — nothing foreclosed.)
+        - The idea "native Ubuntu partition on Y530" (raised during 0.3,
+          before Y530's actual second boot was confirmed) is withdrawn.
+
+  A1.4  Toolchain directory concept (0.3 follow-up; path → 0.5)
+        - Single shared toolchain directory for all future projects,
+          synced across machines via USB.
+        - uv cache, pnpm store, uv-managed Python installs, Node, ffmpeg,
+          standalone tools live inside it.
+        - Reconciles the default per-user cache locations (~/.cache/uv,
+          etc.) that A1.1/A1.2 implied, with the user's single-dir
+          preference. Hardlink dedup still works (same filesystem per
+          machine).
+        - Path: 0.5.
+
+  A1.5  Per-project dependencies (0.3 follow-up; path → 0.5)
+        - Per-project deps (venv / node_modules) live with each project,
+          recreated per machine from manifests (requirements.txt /
+          package-lock.json), NOT synced via USB; hardlinked into the
+          shared cache.
+
+  A1.6  Service-user read access to shared caches (0.3 follow-up; path → 0.5)
+        - Service users read shared caches via the E16 group so builds
+          don't re-download. (Group name → 0.4/0.5.)
+
+  A1.7  Model weights cache (0.3 follow-up; path → 0.5)
+        - Model weights are NOT synced via USB (too large, too repetitive).
+          Downloaded & cached per machine; tools read from the cache via
+          env vars.
+        - Consequence: model files are the one category excluded from the
+          USB-synced toolchain content — "one toolchain dir" applies to
+          tooling/caches, not to model files.
+
+  A1.8  0.2 "SETTLED CONTENT" corrections
+        - Backend / Env manager  : venv + requirements.txt
+                                    → venv + uv + requirements.txt
+        - Frontend / Node        : Node 20 LTS
+                                    → Node 20 LTS + pnpm
+        - Tooling / WSL2 on Y530 : reinstated (Ubuntu 24.04)
+                                    → withdrawn (dev = Kali per 0.3 B5)
+        - Toolchain layout       : (not in original 0.2)
+                                    → one shared toolchain dir; caches
+                                      inside; model weights unsynced.
+                                      Path → 0.5.
+
+================================================================================
+END APPENDIUM A1
+================================================================================
