@@ -167,10 +167,12 @@ if you have enough data, we had sufficient discussion. do the .txt writeup. if n
 
 [0.5]
 valid. 
-now proceed to do its .txt writeup, make sure to include everything we've discussed and everything you taught me.
+now proceed to do its .txt writeup, make sure to include everything we've discussed and everything you taught me. be thorough
 
 
-
+[0.3] 
+confirm all your recommendations. 
+next part
 
 [0.3] 
 confirm all your recommendations. 

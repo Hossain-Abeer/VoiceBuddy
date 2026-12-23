@@ -61,13 +61,15 @@ project's pipeline. It is written before and alongside development.
 --------------------------------------------------------------------------------
 2. CORRESPONDENCE WITH devTracker
 --------------------------------------------------------------------------------
-- Phases correspond 1:1. Subsections may differ. No mapping table is kept;
-  situations are unpredictable and flexibility is deliberate.
+- devTracker corresponds to designTracker — it does NOT mirror it. devTracker
+  is flexible: phases and subsections may differ; new items may arise during
+  development. No mapping table is kept; flexibility is deliberate.
 - Either tracker may lead; both may be progressed in parallel.
 - A devTracker step with no design counterpart is tagged (self-standing).
 - A designTracker subsection with no dev counterpart is tagged (decision-only).
 - Correspondence is declared in the headers of BOTH trackers.
-- A designTracker subsection ticks when its devTracker step passes Verify.
+- A designTracker subsection ticks when its companion writeup is accepted
+  (designTracker leads; devTracker is flexible and may have no counterpart).
 - Appendium rule: any update in either tracker (new subsection, decision
   change, correction) is mirrored in the other tracker as an appendium under
   the relevant subsection. Both trackers stay updated in correspondence.
@@ -143,13 +145,16 @@ Each designTracker subsection is a short task-list entry:
         Why   : the demand/constraint + objective tie forcing a decision
         How   : how the chosen component(s) generally work — teaching prose,
                 non-code (what it is, how it functions, trade-offs, why chosen)
-        Where : pipeline stage + position; branch note if on a branch
-        Writeup: path to the companion .txt
+        Where : position — the pipeline stage/component it contributes to. 
+                pipeline stage + position; branch note if on a branch
+
 
 - These four fields are the only fields in the tracker entry.
 - The Where value is the same pipeline-contribution index recorded in the
   writeup's Decision Record; it is recorded once, not duplicated.
-- The Writeup field points to the companion .txt.
+- Writeup location: declared once at tracker level (see header).
+  All designTracker writeups of all subsections live in gpt/designTracker/,
+  named designTracker-X.Y-topic.txt.
 
 --------------------------------------------------------------------------------
 6. COMPANION .TXT WRITEUP
@@ -232,8 +237,11 @@ Working protocol per subsection (strict; no step may be skipped)
                engineer's explicit instruction to produce the writeup
                (e.g. "do the writeup").
   5. WRITE   — Only after that explicit instruction does the AI produce the
-               companion .txt (per §5/§6 schema). If a settled item is
-               still missing, it asks before writing.
+               companion .txt (per §5/§6 schema). Before producing it, the
+               AI states the writeup filename (per §10:
+               designTracker-<X.Y>-<topic>.txt) and its directory
+               (declared once at tracker level). If a settled item is still
+               missing, it asks before writing.
   6. TICK    — The subsection ticks only after the writeup is accepted.
 
   Violation guard: if the AI catches itself about to produce a writeup
@@ -292,6 +300,21 @@ self-initiated rather than a graded assignment:
 - Cross-machine sync as a separate item (already covered by Phase 0.5).
 - (AI-usage rules moved to §0 as cross-cutting AI-ROLE.)
 
+--------------------------------------------------------------------------------
+10. TRACKER FILES & NAMING
+--------------------------------------------------------------------------------
+- Tracker subdirs: gpt/designTracker/, gpt/devTracker/, gpt/deployTracker/
+  (camelCase).
+- Tracker files: roadmap-designTracker.txt, roadmap-devTracker.txt,
+  roadmap-deployTracker.txt.
+- Per-subsection writeups: designTracker-<X.Y>-<topic>.txt (snake_case
+  topic) — same directory as the tracker.
+- Writeup location is declared once at tracker level (header) — all
+  designTracker writeups of all subsections live in gpt/designTracker/;
+  per-subsection Writeup fields are retired.
+- Tracker file structure: PART A — AI-RULESET, PART B — <PROJECT> DESIGNTRACKER.
+- Dates in appendiums: ISO YYYY-MM-DD.
+
 ================================================================================
 END OF AI-RULESET
 ================================================================================
@@ -302,13 +325,19 @@ PART B — VOICEBUDDY DESIGNTRACKER
 ================================================================================
 
 CORRESPONDENCE WITH devTracker
-  - Phases correspond 1:1. Subsections may differ.
+  - devTracker corresponds to designTracker — not mirrors it; devTracker is
+    flexible. Phases/subsections may differ.
   - Either tracker may lead; both may be progressed in parallel.
   - Dev step without design counterpart : (self-standing).
   - Design subsection without dev counterpart : (decision-only).
   - Design subsection ticks when its devTracker step passes Verify.
   - Appendium rule applies (see 0.8).
   - Phase structure in Part B is provisional; amendable via appendium.
+
+WRITEUP LOCATION
+  - /home/abeer/DevApps/VoiceBuddy/gpt/designTracker/
+  - Named designTracker-<X.Y>-<topic>.txt
+  - Declared once here; per-subsection Writeup fields retired.
 
 
 ================================================================================

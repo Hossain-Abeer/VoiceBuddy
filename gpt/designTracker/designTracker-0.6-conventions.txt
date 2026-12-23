@@ -1,0 +1,751 @@
+================================================================================
+0.6 — CONVENTIONS
+companion writeup to designTracker 0.6
+================================================================================
+
+WHAT
+  IDENTITY
+    The naming, encoding, tracker, and git conventions that govern the
+    VoiceBuddy repository — files, directories, code identifiers, line
+    endings, tracker internals, appendium format, tag declarations,
+    commit messages, branch workflow, and git settings.
+  SCOPE
+    Includes: naming rules for Python / TypeScript / frontend files /
+    directories / tracker writeups / env vars; encoding, line endings,
+    indentation, path hygiene; tracker numbering, inline tags, appendium
+    format, CHANGES APPLIED, correspondence declaration, Status block,
+    tick semantics, writeup location; Conventional Commits, no scopes,
+    branch posture, merge strategy, AI co-authorship, git settings.
+    Excludes: the paths themselves (0.5); the repo structure (0.4);
+    the toolchain (0.2); pipeline content (1.x+); the constants/config
+    policy (0.7); the appendium mechanism as a procedure (0.8).
+  QUESTION
+    What conventions — naming, encoding, tracker, git — keep a
+    mixed-language (Python + TypeScript) repo legible, portable across
+    Y530 Kali and T460s Ubuntu, clean on a public portfolio repo, and
+    consistent across the three tracker types (design / dev / deploy)?
+  SETTLED FORM
+    Part A — PEP 8 for Python; camelCase / PascalCase / use-prefix for
+    TS; PascalCase .tsx components + camelCase .ts logic + kebab-case
+    elsewhere; kebab-case multi-word dirs, camelCase gpt/ subdirs;
+    tracker writeups designTracker-X.Y-topic.txt; UPPER_SNAKE_CASE env
+    vars, no project prefix.
+    Part B — UTF-8 no BOM; LF everywhere; core.autocrlf=false +
+    .gitattributes * text=auto eol=lf; final newline, trim trailing
+    whitespace; 4-space Python / 2-space TS+JSON; forward slashes only,
+    absolute paths from config/env not source, no spaces, case-exact
+    imports; core.quotepath=false, core.safecrlf=warn; .editorconfig
+    committed.
+    Part C — X.Y numbering, bullets; four inline tags declared; per-
+    writeup appendium A<n>; CHANGES APPLIED block; correspondence
+    declared (devTracker corresponds, not mirrors); Status + Key
+    Decisions Summary; tick on writeup acceptance; writeup location
+    declared once at tracker level; tracker files & naming (ruleset §10).
+    Part D — Conventional Commits via committed settings instruction for
+    the VS Code AI button; types set; no scopes; no formal branch
+    naming (solo); sidebar-first with terminal fallback; squash-and-
+    merge on GitHub PR; no AI trailer by default; tags deferred;
+    no branch protection/signing/templates; git.rebaseWhenSync +
+    commit-message instruction in settings.json; per-machine terminal
+    git config; tee'd git logs at <repo>/logs/git-*.txt.
+
+
+WHY
+  DEMAND
+    A mixed-language repo (Python backend, TypeScript frontend) needs
+    per-language conventions or the codebase fights itself. Two Linux
+    machines sharing identical paths (0.5) need identical file-handling
+    conventions or diffs churn. A public repo (0.4) whose git log is
+    portfolio material needs readable commits. Trackers that live in a
+    public repo need self-describing internal conventions (numbering,
+    tags, appendium shape). The ruleset §3 requires inline tags be
+    declared once, here. And the earlier tick question (open since 0.1)
+    needs a settled rule — the old "tick when devTracker Verify passes"
+    was wrong (devTracker corresponds to designTracker, it does not
+    mirror it; it is flexible).
+  OBJECTIVE TIE
+    0.1 obj.7 (commercial-service posture — portfolio-legible repo and
+    readable history); obj.5 (simple GUI — clean frontend conventions
+    support it).
+  IF UNDECIDED
+    Naming drifts per file; line endings churn across editors; the
+    tracker's internal vocabulary (tags, appendium, tick) stays ad hoc;
+    commit history becomes unsearchable; the tick rule stays wrong.
+  FILTERS
+    (a) ecosystem-standard (no fighting language norms), (b) portability
+    across Linux machines, (c) portfolio-legibility, (d) low per-commit
+    friction (VS Code workflow), (e) consistency with 0.4 structure and
+    0.5 paths, (f) ruleset compliance (§3 tags, §7 versioning, §8
+    closing blocks).
+
+
+HOW
+
+  ── Part A — NAMING ─────────────────────────────────────────────────────
+
+  A1 Python identifiers — PEP 8 (adopted as-is)
+    WHAT : the standard Python naming convention.
+    HOW  : PEP 8 fixes cases per role — modules/packages snake_case
+           (voice_clone.py, audio_utils.py); classes PascalCase
+           (VoiceProfile, TTSRequest); functions/variables snake_case
+           (load_samples, sample_rate); constants UPPER_SNAKE_CASE
+           (MAX_SAMPLE_SECONDS, DEFAULT_PORT); private leading underscore
+           (_internal_helper); tests test_*.py.
+    WHY  : PEP 8 is the ecosystem default; deviating buys nothing and
+           costs tool friction (linters, import expectations, IDE
+           inference all assume PEP 8).
+
+  A2 TypeScript identifiers (adopted as-is)
+    WHAT : the ecosystem-standard TS naming.
+    HOW  : variables/functions camelCase (loadProfile, audioQueue);
+           types/classes/interfaces PascalCase (VoiceProfile,
+           ApiResponse); hooks use-prefix (useProfile); constants
+           UPPER_SNAKE_CASE (DEFAULT_PORT); tests *.test.ts.
+    WHY  : ecosystem default; linters and IDEs assume it.
+
+  A3 Frontend file naming — three-way hybrid
+    WHAT : two naming styles for frontend files, split by file role.
+    HOW  : PascalCase .tsx for React components (UserProfile.tsx,
+           CalibrationForm.tsx); camelCase .ts for logic files
+           (apiClient.ts, audioStore.ts) and hooks (useProfile.ts);
+           kebab-case for everything else — config files, assets,
+           non-code files (vite.config.ts is ecosystem-fixed lowercase).
+    OPTIONS compared:
+      A — PascalCase components + camelCase logic : mirrors the
+          identifier inside; instant "is this a component?" recognition;
+          two file styles to remember.
+      B — kebab-case everywhere : uniform; React identifier differs from
+          file name (mild mental hop).
+      C — hybrid (chosen) : the practical React middle.
+    WHY  : PascalCase components makes the component↔file match
+           obvious; camelCase logic keeps parity with the identifiers
+           inside; kebab-case covers the rest. Three styles, each with
+           a clear rule — no case drift within a category.
+
+  A4 Directories
+    WHAT : directory naming across the tree.
+    HOW  : repo-level dirs — single lowercase words (backend/, frontend/,
+           docs/, gpt/, src/, creds/, data/ — settled in 0.4);
+           multi-word code dirs — kebab-case (voice-pipeline/,
+           job-queue/); Python packages — lowercase, snake_case if
+           multi-word (database/, services/); gpt/ subdirs — camelCase
+           retained (designTracker/, devTracker/, deployTracker/ —
+           existing convention); no uppercase, no spaces anywhere.
+    WHY  : lowercase single words avoid case-sensitivity surprises;
+           kebab-case for TS/JS dirs matches ecosystem norms;
+           snake_case for Python packages matches PEP 8; gpt/ camelCase
+           retained because the names are already established.
+
+  A5 Tracker writeup naming — existing pattern confirmed
+    WHAT : file naming for per-subsection writeups.
+    HOW  : designTracker-<X.Y>-<topic>.txt with snake_case topic —
+           e.g. designTracker-0.1-project_objectives.txt,
+           designTracker-0.5-data_locations_sync.txt. Same for
+           devTracker- and deployTracker- writeups when generated.
+    WHY  : already in use; changing would break existing files.
+
+  A6 Environment variable names
+    WHAT : naming for env vars consumed by tools.
+    HOW  : UPPER_SNAKE_CASE (UV_CACHE_DIR, HF_HOME, TORCH_HOME) —
+           the Unix standard. No project prefix.
+    WHY  : tools already namespace their own vars by purpose; a VB_
+           prefix adds noise without benefit.
+
+  ── Part B — ENCODING, LINE ENDINGS, PATH HYGIENE ──────────────────────
+
+  B1 Character encoding — UTF-8, no BOM, everywhere
+    WHAT : the byte-level text encoding.
+    HOW  : UTF-8 for all text files; never a BOM. Python 3 defaults to
+           UTF-8; Node/TS UTF-8; Linux UTF-8; .editorconfig declares
+           charset = utf-8.
+    WHY  : universal default. A BOM specifically breaks things —
+           Python can raise SyntaxError on an odd BOM import; JSON
+           parsers choke; shebangs (#!/usr/bin/env) fail. The IAI
+           project had a BOM incident; explicit rule prevents a repeat.
+
+  B2 Line endings — LF everywhere
+    WHAT : the newline convention.
+    HOW  : \n (LF) for every text file. No CRLF.
+    WHY  : Linux standard; both VoiceBuddy machines are Linux (Windows
+           retired per 0.3 A2); no CRLF consumer exists.
+
+  B3 Git line-ending settings
+    WHAT : git-side enforcement of LF.
+    HOW  : core.autocrlf=false (Linux default already; explicit prevents
+           accidental conversion if a Windows editor is ever used);
+           commit .gitattributes with "* text=auto eol=lf" — forces git
+           to store LF regardless of client settings.
+    WHY  : belt-and-braces — the .gitattributes rule is authoritative;
+           the config rule is a local double-guard.
+
+  B4 Final newline + trailing whitespace
+    WHAT : end-of-file and line-trailing hygiene.
+    HOW  : every text file ends with \n (POSIX convention); trailing
+           whitespace trimmed. .editorconfig: insert_final_newline =
+           true; trim_trailing_whitespace = true.
+    WHY  : avoids diff noise; some tools require a final newline.
+
+  B5 Indentation — 4 spaces Python / 2 spaces TS & JSON
+    WHAT : indentation width and style.
+    HOW  : [*.py] indent_style=space, indent_size=4 (PEP 8);
+           [*.{ts,tsx,js,jsx,json,yml,yaml,md}] indent_style=space,
+           indent_size=2 (ecosystem default); [Makefile] indent_style=tab.
+           .editorconfig carries the rule.
+    WHY  : per-language ecosystem standards; .editorconfig enforces.
+
+  B6 Path hygiene
+    WHAT : how paths are written in code and config.
+    HOW  : forward slashes only (Linux-native; Python pathlib uses /;
+           Node path.posix native on Linux); absolute paths live in
+           config files / env vars — never hard-coded in source (use
+           Path(__file__).parent style or config-loaded roots);
+           no spaces in any new path; case-exact imports — Linux is
+           case-sensitive, a wrong-case reference that worked on Windows
+           would fail here; shallow nesting (rule of thumb ≤ 5 levels
+           from repo root); avoid symlinks unless needed.
+    WHY  : 0.5 defined absolute paths — those belong in config/env, not
+           source. Case-exact discipline prevents Linux-only failures
+           that Windows would have hidden.
+
+  B7 Git config additions
+    WHAT : two extra local git settings.
+    HOW  : core.quotepath=false (git status shows unicode filenames
+           correctly — nothing non-ASCII expected but harmless);
+           core.safecrlf=warn (warns if a file would convert line
+           endings unexpectedly).
+    WHY  : quotepath is harmless; safecrlf is a tripwire for accidental
+           line-ending conversion.
+
+  B8 .editorconfig committed
+    WHAT : the shared cross-editor formatting config.
+    HOW  : committed at repo root with:
+             root = true
+             [*] charset=utf-8, end_of_line=lf, insert_final_newline=true,
+                 trim_trailing_whitespace=true
+             [*.py] indent_style=space, indent_size=4
+             [*.{ts,tsx,js,jsx,json,yml,yaml,md}] indent_style=space,
+                 indent_size=2
+             [Makefile] indent_style=tab
+           (0.4 had listed .editorconfig as an optional committed file —
+           now concrete.)
+    WHY  : single source of truth for formatting across editors; the
+           EditorConfig VS Code extension (0.2 A2) applies it.
+
+  ── Part C — TRACKER CONVENTIONS + TAG DECLARATIONS ────────────────────
+
+  C1 Numbering
+    WHAT : subsection numbering scheme.
+    HOW  : X.Y — two levels only, no third-level; sub-items are bullet
+           text, never numbered children; strictly top-down, sequential
+           (ruleset §3).
+    WHY  : already in use; ruleset mandates.
+
+  C2 Inline tags — DECLARED HERE (ruleset §3 requirement)
+    WHAT : the four inline tags applied to subsections.
+    HOW  : inline, immediately after the subsection title:
+             (optional)       — may be skipped
+             (deferred)       — postponed; revisit trigger recorded
+             (self-standing)  — devTracker step with no designTracker
+                                counterpart
+             (decision-only)  — designTracker subsection with no
+                                devTracker counterpart
+           Tags declared once here; used inline thereafter.
+    WHY  : ruleset §3 requires tags be declared in 0.6. Prior Phase 0
+           subsections are decision-only by nature; the tag makes that
+           explicit when applied. (No Phase 0 subsection currently
+           carries an explicit tag; the tag vocabulary is now settled
+           for future use.)
+
+  C3 Appendium format
+    WHAT : the shape of a per-writeup appendium.
+    HOW  : established shape (used in 0.2 A1, A2; 0.3 A2; 0.4 A1):
+             ==============================================
+             APPENDIUM A<n> — amends <X.Y>
+             ==============================================
+             Appended : <date — ISO YYYY-MM-DD>
+             Amends   : <X.Y> — <title>
+             Reason   : <why>
+             CHANGES
+               A<n>.1  <what changed>
+                     - <detail bullets>
+               A<n>.2  ...
+             ==============================================
+             END APPENDIUM A<n>
+             ==============================================
+           Per-writeup sequential numbering A1, A2, A3 within each
+           subsection's writeup (0.2 has A1, A2; 0.3 has A2 as
+           previously named; 0.4 has A1). Tracker cross-reference line
+           under the owning subsection:
+             Appendium A<n>: <one-line summary>. See <X.Y> writeup,
+             appendium A<n>.
+    WHY  : already in practice; codified so future appendiums match.
+
+  C4 CHANGES APPLIED block (tracker-level)
+    WHAT : tracker-level change log of versioned edits.
+    HOW  : top of roadmap-designTracker.txt:
+             CHANGES APPLIED
+             - v1.0 : <entry>
+             - v1.1 : <entry>
+           Distinct from per-writeup appendiums.
+    WHY  : ruleset §7 — visible to any reader of the file; git history
+           alone is not relied on.
+
+  C5 Correspondence declaration (ruleset §2)
+    WHAT : the design↔dev relationship statement, declared in BOTH
+           trackers' headers.
+    HOW  : devTracker CORRESPONDS to designTracker — it does NOT mirror
+           it. devTracker is flexible: phases and subsections may differ;
+           new items may arise during development. Either tracker may
+           lead; both may be progressed in parallel. A devTracker step
+           with no design counterpart is tagged (self-standing); a
+           designTracker subsection with no dev counterpart is tagged
+           (decision-only). No mapping table is kept — flexibility is
+           deliberate. A designTracker subsection ticks when its
+           companion writeup is accepted.
+    WHY  : the earlier wording ("phases correspond 1:1 … tick when
+           devTracker Verify passes") implied mirroring and made tick
+           contingent on a devTracker step that may never exist. The
+           correction — correspondence not mirror; tick on writeup
+           acceptance — matches how designTracker actually leads in
+           Phase 0.
+
+  C6 Status + Key Decisions Summary at tracker end (ruleset §8)
+    WHAT : the two closing blocks.
+    HOW  : Key Decisions Summary — fast-reference bullet list of settled
+           decisions; Status — current state + next step + deferred
+           items visible.
+    WHY  : already in place; ruleset §8.
+
+  C7 Tick semantics
+    WHAT : when a designTracker subsection is ticked [x].
+    HOW  : designTracker leads — a subsection ticks when its companion
+           writeup is ACCEPTED (devTracker is flexible and may have no
+           counterpart). Prior Phase 0 subsections (0.1–0.5) are ticked
+           after writeup acceptance.
+    WHY  : resolves the open tick question (since 0.1) and aligns with
+           C5's corrected correspondence rule.
+
+  C8 Writeup location — declared once at tracker level
+    WHAT : where the companion .txt writeups live.
+    HOW  : one header block in roadmap-designTracker.txt:
+             WRITEUP LOCATION
+               - /home/abeer/DevApps/VoiceBuddy/gpt/designTracker/
+               - Named designTracker-<X.Y>-<topic>.txt
+               - Declared once here; per-subsection Writeup fields retired.
+           Per-subsection "Writeup: TBD" lines in 0.1–0.8 blocks are
+           redundant (to be left or removed at user's word).
+    WHY  : editing every subsection's Writeup field after each writeup
+           is tedious; declaring the directory once is enough — the
+           filename pattern is fixed (A5).
+
+  C9 Tracker files & naming (ruleset §10 — the four conventions
+      previously only practice, now captured)
+    WHAT : the tracker file-system conventions.
+    HOW  : subdirs gpt/designTracker/, gpt/devTracker/,
+           gpt/deployTracker/ (camelCase); tracker files
+           roadmap-designTracker.txt, roadmap-devTracker.txt,
+           roadmap-deployTracker.txt; per-subsection writeups
+           designTracker-<X.Y>-<topic>.txt (snake_case topic);
+           tracker file structure: PART A — AI-RULESET, PART B —
+           <PROJECT> DESIGNTRACKER; dates in appendiums: ISO YYYY-MM-DD.
+    WHY  : codifies what has been practice since 0.1 — so a reader (and
+           the AI) has a single reference.
+
+  ── Part D — GIT CONVENTIONS ────────────────────────────────────────────
+
+  D1 Commit message format — Conventional Commits via VS Code AI button
+    WHAT : the commit subject/body format.
+    HOW  : Conventional Commits — type: subject (no scope per D3).
+           Types: feat, fix, docs, chore, refactor, test, style, perf,
+           ci, build, revert. Imperative mood; subject ≤ 72 chars; body
+           optional (why-not-what; wrap 72); footer optional (breaking
+           change / issue refs).
+           TOOL REALITY: the user commits via VS Code's Source Control
+           sidebar AI button — it generates a free-form message. The
+           VS Code commit-message generator accepts custom instructions
+           (github.copilot.chat.commitMessageGeneration.instructions,
+           committed in settings.json per 0.2 A2) — set a one-line
+           instruction: "Write Conventional Commits: type: imperative
+           subject ≤72 chars, no scope". Terminal -m commits use the
+           same format by hand.
+    OPTIONS compared:
+      A — Conventional Commits via committed settings instruction
+          (chosen) : one settings line; both entry points comply.
+      B — manual prefix after AI output : friction on every commit.
+      C — free-form : history unsearchable; weaker portfolio log.
+    WHY  : public repo; git log is portfolio material — greppable by
+           type lets a reader see what shipped. The cost is one settings
+           line, not per-commit typing.
+
+  D2 Types set
+    WHAT : the Conventional Commits type vocabulary.
+    HOW  : feat fix docs chore refactor test style perf ci build revert.
+    WHY  : standard CC set; docs covers tracker writeups (per C9);
+           chore covers scaffolding.
+
+  D3 Scopes — none
+    WHAT : no (scope) segment in commit messages.
+    HOW  : message form is type: subject (not type(scope): subject).
+    OPTIONS compared: 10-scope list mapping to 0.4 dirs (api, services,
+      database, core, frontend/core, frontend/web, docs, gpt, deps, ci) /
+      smaller set / no scopes (chosen) / free-form.
+    WHY  : scopes are optional by design; enforcing them creates
+           friction on trivial commits; the 10-scope list required
+           remembering labels and the AI button's scope choice is uneven
+           — the user opted for no scopes. The type segment alone still
+           gives history greppability (D1).
+
+  D4 Branch naming — no formal pattern
+    WHAT : branch names for short-lived branches.
+    HOW  : no convention — solo dev, no authorized co-dev; branches are
+           private/solo until someone requests a merge; GitHub
+           auto-generated names are fine. Revisit only if a PR /
+           merge-request workflow arises with a co-dev.
+    OPTIONS compared: type/short-slug / feature/x / GitHub default /
+      no pattern (chosen).
+    WHY  : solo → branch names rarely matter. The 0.4 posture (main
+           only + short-lived branches when a large refactor needs
+           isolation) still stands; nothing requires a naming rule.
+
+  D5 Branch workflow — sidebar-first, terminal fallback
+    WHAT : how git operations run day-to-day.
+    HOW  : primary = VS Code Source Control sidebar — create/switch
+           branch → commit (AI button) → Sync/Publish Branch → GitHub PR
+           → Squash and merge on GitHub web → delete branch. Small
+           changes: commit straight to main.
+           Terminal fallback (when the sidebar stalls or behaves
+           unexpectedly — the user has hit this): same conventions hold
+           — branch name, Conventional Commit message, git push, squash-
+           merge via GitHub. Commands typed by hand; output tee'd to a
+           log file (`| tee logs/git-<date>.txt`) for analysis — and, if
+           needed, GPT analysis.
+    WHY  : matches the user's actual workflow; the terminal path stays
+           available for trouble-shooting without breaking conventions.
+
+  D6 Merge strategy — squash-and-merge (GitHub PR)
+    WHAT : how branches land on main.
+    HOW  : GitHub PR squash-and-merge — branch history collapses to one
+           commit on main; branch deleted. No local merge needed (the
+           sidebar pushes; GitHub merges).
+    OPTIONS compared: squash-and-merge (chosen) / rebase-and-merge
+      (keeps every WIP commit — noisy) / merge commit (topology noise
+      on solo) / local rebase only.
+    WHY  : main stays linear — one commit per shipped change; fine WIP
+           history is noise at solo scale.
+
+  D7 AI co-authorship in commits
+    WHAT : whether commits carry an AI attribution trailer.
+    HOW  : no trailer by default. Optionally add `Assisted-by: GPT` in
+           the message box for commits where substantive AI-generated
+           code landed. Never `Co-authored-by` — the code is the user's;
+           AI was advisory. AI-usage is logged in the writeups (0.1
+           rule) — the tracker is the durable record.
+    OPTIONS compared: no trailer (chosen default) / Assisted-by always /
+      Co-authored-by always.
+    WHY  : trailer on every commit would be noise (AI helped on almost
+           every commit); the 0.1 rule already logs AI usage in the
+           writeups; the optional Assisted-by marker lets a reader know
+           where to look without turning every commit into a disclaimer.
+
+  D8 Release tags — deferred
+    WHAT : SemVer tags (v0.1.0 etc.) — not used at self-consumption.
+    HOW  : deferred; when needed — VS Code command palette `Git: Create
+           Tag`, or `git tag v0.x.0 && git push --tags`. Revisit at
+           commercial phase.
+    WHY  : no external consumers yet; tags are a commercial-phase
+           concern.
+
+  D9 Repo-side git settings
+    WHAT : GitHub repo configuration.
+    HOW  : no branch protection, no commit signing, no PR/issue
+           templates at self-consumption.
+    WHY  : solo, self-consumption; each of these adds setup friction
+           without proportionate benefit at this stage.
+
+  D10 Committed settings.json git entries (per 0.2 A2)
+    WHAT : git-related VS Code settings committed in .vscode/settings.json.
+    HOW  : git.rebaseWhenSync: true — the sidebar Sync rebases (linear
+           history); github.copilot.chat.commitMessageGeneration.
+           instructions — the Conventional Commits instruction (D1).
+           Nothing else git-related recommended.
+    WHY  : shared across both machines (settings.json committed per
+           0.2 A2) so behaviour is identical.
+
+  D11 Terminal git config (per-machine, on abeer's account)
+    WHAT : local git config alignment for terminal usage.
+    HOW  : core.autocrlf=false, core.quotepath=false, core.safecrlf=warn
+           (Part B); pull.rebase=true — aligns terminal git pull with the
+           sidebar's rebase-on-sync.
+    WHY  : same behaviour whether git runs via sidebar or terminal.
+
+  D12 Tee'd git log location
+    WHAT : where terminal-side git troubleshooting logs live.
+    HOW  : <repo>/logs/git-*.txt — logs/ is already git-ignored (0.5);
+           one place for all logs; nothing committed; easy to find.
+    OPTIONS compared: <repo>/logs/git-*.txt (chosen) / outside repo
+      (/home/abeer/dev/git-logs/) / ad-hoc.
+    WHY  : logs/ already git-ignored per 0.5; consolidation.
+
+
+WHERE
+  STAGE
+    Phase 0. Not a pipeline component. Cited by every later subsection
+    that names a file, writes a commit, edits the tracker, or runs git.
+  POSITION
+    Phase 0, after 0.4 (repo layout) and 0.5 (paths); before 0.7
+    (constants & config policy) and 0.8 (appendium mechanism).
+  PREDECESSOR
+    0.4 (repo layout — directory tree these conventions name);
+    0.5 (paths — absolute paths the writeup-location reference);
+    0.2 (toolchain — VS Code as editor; settings.json committed).
+  SUCCESSOR
+    0.7 (constants & config policy — naming of config modules);
+    0.8 (appendium mechanism — procedure for appendiums);
+    1.x+ (code lands under these conventions);
+    devTracker (mirrors the conventions in its own naming);
+    deployTracker (clone, git config on target).
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : 0.4 repo layout; 0.5 paths; 0.2 toolchain (VS Code);
+                         user's actual workflow (VS Code sidebar git, AI
+                         button, terminal fallback, tee'd logs);
+                         ruleset §3 tag declaration requirement;
+                         ruleset §7 versioning; ruleset §8 closing blocks.
+  Processing           : adopt language-native naming; fix frontend file
+                         naming; declare directories, tracker writeup
+                         naming, env vars; settle encoding, line endings,
+                         indentation, path hygiene; codify tracker
+                         conventions (numbering, tags, appendium,
+                         correspondence, tick, writeup location);
+                         adopt Conventional Commits (no scope), branch
+                         posture, merge strategy, AI attribution, git
+                         settings, tee'd log location.
+  Output               : a complete conventions specification covering
+                         naming, encoding, tracker internals, git.
+  Software / libraries : none — design decision record only.
+  Pipeline position    : none — Phase 0 infrastructure.
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  VoiceBuddy is a mixed Python + TypeScript repo on two Linux machines
+  with identical paths (0.5), public on GitHub (0.4), whose git log
+  and tracker files are portfolio material. The user is a learner who
+  drives git through the VS Code Source Control sidebar (commit via
+  AI button), falls back to terminal git when the sidebar stalls, and
+  tees terminal output to logs for analysis. Ruleset §3 requires inline
+  tags be declared in 0.6. Ruleset §7 needs a versioning convention.
+  Ruleset §8 needs closing blocks. And the tick question — open since
+  0.1, previously worded as "tick when devTracker Verify passes" — was
+  wrong because devTracker corresponds to designTracker, it does not
+  mirror it.
+
+Suggestions (if any)
+  Part A — naming:
+    Python identifiers   : PEP 8 (chosen)
+    TS identifiers       : ecosystem standard (chosen)
+    Frontend file naming : hybrid — PascalCase components, camelCase
+                           logic, kebab-case rest (chosen) / A / B
+    Directories          : kebab-case multi-word, camelCase gpt/ (chosen)
+    Tracker writeups     : existing pattern (chosen)
+    Env vars             : UPPER_SNAKE_CASE, no prefix (chosen)
+
+  Part B — encoding/line endings/paths:
+    Encoding             : UTF-8 no BOM (chosen)
+    Line endings         : LF (chosen)
+    Git enforcement      : core.autocrlf=false + .gitattributes (chosen)
+    Final newline        : yes; trim whitespace (chosen)
+    Indentation          : 4 Py / 2 TS (chosen)
+    Path hygiene         : forward slashes; config/env not source;
+                           no spaces; case-exact (chosen)
+    Extra git config     : quotepath=false, safecrlf=warn (chosen)
+    .editorconfig        : committed (chosen)
+
+  Part C — tracker:
+    Numbering            : X.Y (chosen)
+    Tags                 : four tags, inline after title (chosen)
+    Appendium format     : established shape, per-writeup A<n> (chosen)
+    CHANGES APPLIED      : tracker-level (chosen)
+    Correspondence       : corresponds, not mirrors; tick on writeup
+                           acceptance (chosen — corrected)
+    Status block         : closing blocks (chosen)
+    Tick semantics       : tick on writeup acceptance (chosen)
+    Writeup location     : declared once at tracker level (chosen)
+    Tracker files/naming : ruleset §10 — captured (chosen)
+
+  Part D — git:
+    Commit format        : A — Conventional Commits via settings
+                           instruction (chosen) / B manual / C free
+    Types                : CC set (chosen)
+    Scopes               : none (chosen)
+    Branch naming        : no formal pattern (chosen)
+    Workflow             : sidebar-first, terminal fallback (chosen)
+    Merge strategy       : squash-and-merge (chosen)
+    AI co-authorship     : no trailer default; optional Assisted-by
+                           (chosen)
+    Release tags         : deferred (chosen)
+    Repo-side            : no protection/signing/templates (chosen)
+    settings.json git    : rebaseWhenSync + commit-message instruction
+                           (chosen)
+    Terminal git config  : autocrlf=false, quotepath=false,
+                           safecrlf=warn, pull.rebase=true (chosen)
+    Tee'd log location   : <repo>/logs/git-*.txt (chosen)
+
+Recommendation
+  Adopt the chosen items. Language-native naming; a three-way frontend
+  hybrid; LF/UTF-8; path hygiene; a self-describing tracker (tags +
+  appendium + tick rule + writeup location); Conventional Commits
+  without scopes driven by the committed AI-button instruction; squash-
+  and-merge on GitHub; no AI trailer by default; tee'd git logs in
+  <repo>/logs/. Everything matches the ecosystem defaults and the
+  user's actual workflow (VS Code sidebar + terminal fallback).
+
+Decision + reason
+  ADOPTED — user confirmed all parts after partwise consultation.
+  Part A : PEP 8 + TS standard + hybrid file naming + kebab-case dirs
+           + tracker writeup pattern + env vars unpretixed.
+  Part B : UTF-8 no BOM, LF, .gitattributes, final newline, 4/2 spacing,
+           forward slashes, config-not-source paths, quotepath/safecrlf,
+           .editorconfig committed.
+  Part C : X.Y numbering, four inline tags, per-writeup appendium,
+           CHANGES APPLIED, correspondence = corresponds-not-mirrors,
+           tick = writeup acceptance, writeup location declared once at
+           tracker level, ruleset §10 tracker-file conventions.
+  Part D : Conventional Commits (no scope) via committed AI-button
+           instruction; types set; no branch-name pattern (solo);
+           sidebar-first + terminal fallback; squash-and-merge on
+           GitHub PR; no AI trailer default; tags deferred; no repo-
+           side protection/signing/templates; settings.json
+           rebaseWhenSync + commit-message instruction; terminal git
+           config per-machine; tee'd git logs at <repo>/logs/git-*.txt.
+  Reason : filters — ecosystem-standard, Linux-portable, portfolio-
+           legible, low per-commit friction, consistent with 0.4/0.5,
+           ruleset-compliant. The tick correction and the appendium/
+           writeup-location codification close the open items from 0.1
+           and 0.5.
+
+Contribution to pipeline
+  None — Phase 0 infrastructure.
+
+Expected output
+  A conventions specification covering naming, encoding, tracker
+  internals, git workflow and settings — consumed by 0.7, 0.8,
+  devTracker, deployTracker, and every future code commit.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — Naming
+  Python          : PEP 8 — snake_case modules/functions/variables;
+                    PascalCase classes; UPPER_SNAKE_CASE constants;
+                    _leading private; test_*.py.
+  TypeScript      : camelCase vars/functions; PascalCase types/classes/
+                    interfaces; use-prefix hooks; UPPER_SNAKE_CASE
+                    constants; *.test.ts.
+  Frontend files  : PascalCase .tsx components (UserProfile.tsx);
+                    camelCase .ts logic + hooks (apiClient.ts,
+                    useProfile.ts); kebab-case everything else
+                    (vite.config.ts ecosystem-fixed).
+  Directories     : repo-level single lowercase words; multi-word code
+                    dirs kebab-case; Python packages snake_case if
+                    multi-word; gpt/ subdirs camelCase; no uppercase, no
+                    spaces.
+  Tracker writeups: designTracker-<X.Y>-<topic>.txt (snake_case topic).
+  Env vars        : UPPER_SNAKE_CASE, no project prefix.
+
+Part B — Encoding / line endings / path hygiene
+  Encoding        : UTF-8, no BOM, everywhere.
+  Line endings    : LF everywhere.
+  Git enforcement : core.autocrlf=false; .gitattributes
+                    "* text=auto eol=lf".
+  Final newline   : yes; trailing whitespace trimmed.
+  Indentation     : 4 spaces Python; 2 spaces TS/JSON.
+  Path hygiene    : forward slashes only; absolute paths from config/env
+                    not source; no spaces; case-exact imports; shallow
+                    nesting; avoid symlinks.
+  Extra git config: core.quotepath=false; core.safecrlf=warn.
+  .editorconfig   : committed (charset/end_of_line/final-newline/trim;
+                    [*.py] 4-space; [*.{ts,tsx,js,jsx,json,yml,yaml,md}]
+                    2-space; [Makefile] tab).
+
+Part C — Tracker conventions
+  Numbering       : X.Y two levels; sub-items bullets; top-down.
+  Inline tags     : (optional), (deferred), (self-standing),
+                    (decision-only) — inline, after title.
+  Appendium format: per-writeup sequential A<n>; established shape;
+                    tracker cross-ref line.
+  CHANGES APPLIED : tracker-level change log.
+  Correspondence  : devTracker corresponds to designTracker — NOT
+                    mirrors; flexible; declared in both headers; tick
+                    when writeup is accepted.
+  Closing blocks  : Key Decisions Summary + Status.
+  Tick semantics  : designTracker subsection ticks when its writeup is
+                    accepted; prior Phase 0 subsections (0.1–0.5)
+                    ticked after writeup acceptance.
+  Writeup location: declared once at tracker level (header);
+                    /home/abeer/DevApps/VoiceBuddy/gpt/designTracker/;
+                    designTracker-<X.Y>-<topic>.txt; per-subsection
+                    Writeup fields retired.
+  Tracker files   : gpt/<type>Tracker/ subdirs camelCase;
+                    roadmap-<type>Tracker.txt; writeups
+                    designTracker-X.Y-topic.txt; PART A (AI-RULESET) /
+                    PART B (<PROJECT> DESIGNTRACKER); appendium dates
+                    ISO YYYY-MM-DD.
+
+Part D — Git conventions
+  Commit format   : Conventional Commits — type: subject (no scope);
+                    types feat fix docs chore refactor test style perf
+                    ci build revert; imperative ≤72; optional body/
+                    footer.
+  AI button       : instruction set in committed
+                    .vscode/settings.json
+                    (github.copilot.chat.commitMessageGeneration.
+                    instructions) — "Write Conventional Commits:
+                    type: imperative subject ≤72 chars, no scope".
+  Scopes          : none.
+  Branch naming   : no formal pattern (solo; auto-generated acceptable;
+                    revisit if co-dev/PR workflow arises).
+  Workflow        : sidebar-first (branch → commit → Sync/Publish →
+                    GitHub PR → Squash and merge → delete branch); small
+                    changes straight to main; terminal fallback with
+                    same conventions; tee'd logs.
+  Merge strategy  : squash-and-merge (GitHub PR); main stays linear.
+  AI co-authorship: no trailer default; optional Assisted-by: GPT for
+                    substantive AI code; never Co-authored-by; AI use
+                    logged in writeups (0.1).
+  Release tags    : deferred to commercial phase.
+  Repo-side       : no branch protection, no signing, no PR/issue
+                    templates at self-consumption.
+  settings.json   : git.rebaseWhenSync: true + commit-message-generation
+                    instruction.
+  Terminal config : core.autocrlf=false, core.quotepath=false,
+                    core.safecrlf=warn, pull.rebase=true.
+  Tee'd log path  : <repo>/logs/git-*.txt (logs/ git-ignored per 0.5).
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - Constants & config policy — 0.7
+  - Appendium mechanism (procedure) — 0.8
+  - Per-subsection "Writeup: TBD" lines in 0.1–0.8 blocks: now redundant
+    given writeup location declared once (C8) — leave or delete at
+    user's word.
+  - Tick 0.1–0.5 to [x] (writeups accepted under C7) — pending user's
+    confirm.
+  - Co-dev / PR branch-name convention — revisit if that workflow
+    arises.
+  - Release tags — commercial phase.
+  - .github/ CI — deferred (0.4).
+
+================================================================================
+END OF 0.6 CONVENTIONS
+================================================================================
