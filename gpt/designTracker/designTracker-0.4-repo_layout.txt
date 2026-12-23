@@ -524,3 +524,44 @@ OPEN ITEMS / CARRIED FORWARD
 ================================================================================
 END OF 0.4 REPO LAYOUT
 ================================================================================
+
+
+
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A1 — amends 0.4
+================================================================================
+Appended : <date>
+Amends   : 0.4 — Repo layout (.gitignore IDE category)
+Reason   : 0.2 appendium A2 established VS Code as the editor and the
+           shared .vscode/settings.json + extensions.json as committed.
+           0.4's earlier .gitignore wording ("IDE: .vscode/ (settings.json
+           may be selectively committed if wanted)") is now concrete.
+
+CHANGES
+
+  A1.1  .gitignore — IDE category (was: ".vscode/ (settings.json may be
+        selectively committed if wanted), .idea/")
+        Updated:
+            # IDE — VS Code: commit shared config; ignore user-private
+            .vscode/*
+            !.vscode/settings.json
+            !.vscode/extensions.json
+            .idea/
+
+        Rationale: .vscode/* ignores everything by default; the two
+        negation lines re-include the shared files. Per-user state,
+        logs, and machine-specific caches under .vscode/ stay ignored.
+        Order matters — the ! lines must follow the broad pattern.
+
+================================================================================
+END APPENDIUM A1
+================================================================================

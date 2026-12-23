@@ -1,0 +1,473 @@
+================================================================================
+0.5 — DATA LOCATIONS & SYNC
+companion writeup to designTracker 0.5
+================================================================================
+
+WHAT
+  IDENTITY
+    The absolute filesystem paths, data policy, cache locations, sync
+    mechanism, group name, port, and login username for VoiceBuddy —
+    Linux-only (Windows retired for this project per 0.3 appendium A2).
+  SCOPE
+    Includes: repo path, toolchain dir, data + logs placement and
+    ownership, model cache, toolchain sublayout, creds sync, sync
+    mechanism and carrier, sync map, group name, port, login username.
+    Excludes: repo-internal structure (0.4); naming conventions (0.6);
+    pipeline content (1.x+); Docker/sandboxing decision (1.2 — deferred);
+    Windows paths (retired per 0.3 A2).
+  QUESTION
+    Where does everything live on disk, who owns it, and what carries
+    what between Y530 (Kali, dev) and T460s (Ubuntu, target) — given
+    that T460s is a multi-project host and Windows is not in the
+    VoiceBuddy workflow?
+  SETTLED FORM
+    Model 1 + D-a. Repo: /home/abeer/DevApps/VoiceBuddy (identical on
+    both machines). Toolchain dir: /home/abeer/dev (login-user-keyed,
+    project-agnostic, USB-synced). Data + logs: <repo>/data/,
+    <repo>/logs/ — owned voicebuddy:hosted, mode 2775, git-ignored.
+    Models: /opt/models/ (system-shared, unsynced). Creds:
+    <repo>/creds/ (git-ignored, login-user-owned; manual USB sync).
+    Data policy P3: data/ ignored except data/samples/ (own voice,
+    2–3 clips + manifest template + README). Group: hosted. Port: 8000.
+    Login user: abeer. Toolchain carrier: dedicated USB drive. Repo
+    sync: GitHub. Models unsynced (per 0.3). Docker deferred to 1.2.
+
+
+WHY
+  DEMAND
+    All "path → 0.5" carries from 0.2/0.3/0.4 land here. Two machines
+    (Kali dev, Ubuntu target) must share an identical path convention
+    so commands and scripts port verbatim. A multi-project host needs
+    paths that don't collide across future projects. A public repo
+    (0.4) needs secrets and private data kept out of git. The toolchain
+    must sync via USB per the user's stated preference. Model weights
+    are unsynced per 0.3 — the path layout must honour that.
+  OBJECTIVE TIE
+    0.1 obj.1 (model for hardware — /opt/models is the shared cache),
+    obj.7 (commercial-service posture — service-user-owned data,
+    multi-project host conventions).
+  IF UNDECIDED
+    Every path reference in devTracker and deployTracker would be
+    invented on the spot; secrets or private data could leak into a
+    public repo; the toolchain sync story has no carrier; multi-project
+    conventions drift between projects.
+  FILTERS
+    (a) dev/target parity (identical paths), (b) secrets/data safety on
+    a public repo, (c) multi-project maintainability, (d) least
+    privilege, (e) minimal friction for a solo dev, (f) Linux-only
+    (Windows retired per 0.3 A2).
+
+  RETIREMENT NOTE (0.3 appendium A2)
+    The brief originally carried Windows paths — C:\dev (toolchain),
+    D:\DevApps\VoiceBuddy (repo) — as a cross-device consistency
+    requirement, stated when dev/target OS was undecided. 0.3 settled
+    Linux-only for VoiceBuddy work (Y530 dev = Kali; T460s target =
+    Ubuntu 24.04). The Windows paths are therefore RETIRED for this
+    project — recorded via 0.3 appendium A2. The machines still have
+    Windows partitions (spec fact), but VoiceBuddy paths are Linux-only.
+    Physical media on those partitions (e.g. the 10GB D: partition)
+    remain valid as USB-mounted carriers — a media question, not an
+    OS-path question.
+
+
+HOW
+
+  ── Part A — Path model choice ──────────────────────────────────────────
+  Four models were compared for where repo + data live relative to the
+  login user (abeer) and the per-project service UID (voicebuddy).
+
+  Model 1 — login-user-keyed
+    /home/abeer/DevApps/VoiceBuddy/  ← repo (abeer owns)
+    /home/abeer/dev/                 ← toolchain (abeer owns)
+    Service user reads code via the hosted group. Smallest permission
+    lift: g+rx on /home/abeer (traverse only), g+rX on the repo.
+    Streamlined: all repos grouped under DevApps/.
+
+  Model 2 — project-UID-keyed
+    /home/voicebuddy/VoiceBuddy/     ← repo (service user's home)
+    /home/voicebuddy/data/, logs/
+    Service user owns its own home — no traversal problem. Login user
+    edits inside it via group (setgid + umask 002, or ACLs). Repos
+    scatter across /home/<project-uid>/; service user would have to
+    exist on Y530 too just to own a home dir. Semantically tidy
+    ("one UID = one directory") but higher setup friction.
+
+  Model 3 — /srv per project
+    /srv/voicebuddy/repo, /srv/voicebuddy/data
+    FHS standard for service data; neither user owns the parent; group
+    access. REJECTED: a compromise of any one service risks the whole
+    tree; dev on /srv is unusual.
+
+  Model 4 — hybrid
+    /home/abeer/DevApps/VoiceBuddy/  ← repo (abeer)
+    /srv/voicebuddy/data, logs       ← data (voicebuddy)
+    Natural ownership per path; two roots per project.
+
+  DECIDED: Model 1 + D-a —
+    Repo under the login user (Model 1's streamline) AND data/logs as
+    subdirs inside the repo tree (D-a), owned by the service user.
+    - Repo tree: owned by abeer, group hosted, abeer's umask 022 →
+      files 644, dirs 755 → service reads via group.
+    - data/ + logs/: owned voicebuddy:hosted, mode 2775 → service
+      writes; login user reads/writes via group.
+    - No /srv. No service user on Y530.
+    - Docker deferred to 1.2 — if adopted, data ownership may shift to
+      container-mount semantics; Part A's paths stand regardless.
+
+  WHY CHOSEN
+    - Repo ownership follows the principal that writes it daily (abeer);
+      data ownership follows the principal that writes it (voicebuddy).
+    - Smallest permission lift: read-traverse only; no umask/setgid
+      fight across every repo file.
+    - Repos grouped under DevApps/ → discoverable in one ls.
+    - Dev machine stays clean — no service user on Y530.
+    - D-a honours 0.1's "data inside repo" preference.
+    - Toolchain dir unaffected by this choice — login-user-keyed,
+      project-agnostic.
+
+  ── Part A — paths settled ──────────────────────────────────────────────
+  LOGIN USER : abeer (same on Y530 Kali and T460s Ubuntu). Chosen over
+               "admin" (generic, attack-target, overloaded) and over
+               "webapp" (conflates human with app; constrains identity
+               to one category). A login user is a person — name the
+               person; role comes from sudo membership, not the name.
+               Service user voicebuddy is separate; no collision.
+  REPO PATH  : /home/abeer/DevApps/VoiceBuddy — identical on both
+               machines. Case-exact mirror of the retired Windows
+               D:\DevApps\VoiceBuddy — same words, same case; zero
+               mental translation.
+  TOOLCHAIN  : /home/abeer/dev — the one toolchain dir (login-user-
+               keyed), shared across all future projects. Project
+               service UIDs never enter this path → toolchain sync is
+               independent of project UIDs/repo names. Identical path
+               on both machines → USB sync works verbatim.
+  DATA+LOGS  : <repo>/data/, <repo>/logs/ — owned voicebuddy:hosted,
+               mode 2775; both git-ignored.
+  MODELS     : /opt/models/ — system-shared, root-owned, group-readable;
+               unsynced (per 0.3).
+  CREDS      : <repo>/creds/ — git-ignored, login-user-owned.
+  SETUP      : chmod 751 /home/abeer ; chmod g+rX /home/abeer/dev ;
+               chown voicebuddy:hosted + chmod 2775 on data/ + logs/.
+
+  ── What the toolchain dir contains (why anything is there at all) ─────
+    Per-project deps (venv, node_modules) are NOT in the toolchain dir —
+    they live with each project repo, recreated per machine from
+    manifests, hardlinked into the shared cache. So dev/ holds only:
+      runtimes/binaries — uv-managed CPython 3.12, Node 20 LTS, ffmpeg,
+                          uv, pnpm, ruff, standalone CLI tools
+      caches            — uv wheel cache, pnpm store
+      configs           — uv.toml, pnpmrc, git config snippets
+    Nothing project-specific. This is why it is project-agnostic by
+    construction and why its sync never depends on project UIDs.
+    Syncing it via USB saves reinstalling runtimes and re-downloading
+    wheels on each machine.
+
+  ── Part B — Data policy ────────────────────────────────────────────────
+  Options compared:
+    P1 — data/ fully ignored : max privacy; zero portfolio signal.
+    P2 — data/ fully committed : REJECTED — user-profile audio on a
+         public repo is a privacy hazard (voice = biometric-adjacent).
+    P3 — data/ ignored except data/samples/ : portfolio-friendly without
+         leaking users.
+    P4 — /srv/voicebuddy/data/ : already rejected (Part A D-a).
+
+  DECIDED: P3.
+    - .gitignore: data/ plus !data/samples/ exception.
+    - Real user data stays in the ignored part, local only.
+    - Committed sample set: 2–3 clips (5–15 s each) — source = abeer's
+      own voice (owner consenting to publish own recordings; portfolio
+      credibility — a real human voice demonstrates cloning more
+      convincingly than synthetic audio) + manifest.template.json
+      (schema with placeholders, no personal data) + data/samples/
+      README.md (provenance + consent statement).
+    - Habit for the commercial phase: the pattern set now (ignore
+      everything, curated samples only) governs how other users' voices
+      will be treated later.
+
+  ── Part C — Cache paths ────────────────────────────────────────────────
+  C1 Model cache — /opt/models/
+    HOW it works : HF_HOME=/opt/models/hf, TORCH_HOME=/opt/models/torch
+                   (other tools via equivalent env vars). Downloads land
+                   there; every UID reads read-only.
+    WHY          : out of the USB-synced toolchain dir by construction →
+                   weights stay unsynced per 0.3; multi-project host
+                   reads one shared cache; no GB-scale USB transfers.
+    TRADE-OFF    : breaks "everything in one toolchain dir" purity — but
+                   0.3 already accepted model weights as the one excluded
+                   category.
+    REJECTED     : <toolchain>/models/ (would sync via USB — contradicts
+                   0.3); ~/.cache/huggingface defaults (scattered;
+                   service users re-download GBs).
+
+  C2 Toolchain sublayout (inside /home/abeer/dev/)
+    .cache/uv/     uv wheel cache       UV_CACHE_DIR
+    .cache/pnpm/   pnpm store           pnpm store-dir / PNPM_HOME
+    python/        uv-managed CPython 3.12  UV_PYTHON_INSTALL_DIR
+    node/          Node 20 LTS
+    ffmpeg/        ffmpeg binary
+    bin/           uv, pnpm, ruff, standalone CLI tools
+    PATH includes bin/ and the runtime dirs.
+
+  C3 Creds sync — CS1
+    creds/ lives in the repo, git-ignored; cloning elsewhere leaves it
+    empty. CS1: manual copy via USB, on-demand. REJECTED: CS2
+    per-machine creds (real secrets are identical across machines —
+    retyping); CS3 inside toolchain sync (creds are project-specific,
+    wrong layer).
+
+  ── Part D — Sync mechanism ─────────────────────────────────────────────
+  D1 Repo sync : GitHub clone → /home/abeer/DevApps/VoiceBuddy on each
+                 machine (push from Y530; pull/clone on T460s). What
+                 syncs: code, docs, trackers, manifests, data/samples/.
+                 What does not: data/ (except samples), logs/, creds/,
+                 models.
+
+  D2 Toolchain carrier : S1 — dedicated USB drive.
+    SITUATION : the USB NVMe adapter is free — its drive became the
+                T460s Ubuntu NVMe. No carrier exists right now.
+    OPTIONS   : S1 dedicated USB drive (chosen) — verbatim copy of
+                  /home/abeer/dev/ between machines.
+                S2 10GB D: partition — drive must be pulled into the USB
+                  adapter to read from Linux; 10GB tight for
+                  Torch+Node+Python; awkward.
+                S3 LAN rsync — no media; network setup; doesn't match
+                  the USB preference.
+                S4 manifests only — contradicts the stated preference.
+    WHY S1    : matches "one toolchain dir synced via USB"; offline;
+                no network.
+
+  D3 Policy : no cloud, no network drive; LAN allowed later. (GitHub is
+              the only "cloud" — code only, no secrets/data.)
+
+  D4 Sync map
+    | Content                                        | Sync path     |
+    | Repo (code, docs, trackers, manifests, samples) | GitHub        |
+    | Toolchain dir (/home/abeer/dev/)               | USB (S1)      |
+    | Model weights (/opt/models/)                   | none — per-machine download |
+    | Data (<repo>/data/ except samples)             | none — local  |
+    | Logs (<repo>/logs/)                            | none — local  |
+    | Creds (<repo>/creds/)                          | manual USB    |
+
+  ── Part E — Names & numbers ────────────────────────────────────────────
+  E1 Group name : hosted
+    Unix group containing the login user abeer + all service users
+    (voicebuddy, future projects' UIDs). Grants access to group-owned
+    shared paths (e.g. /opt/models, data/ + logs/ via 2775). NOT equal
+    rights, NOT privilege, NOT sharing itself (per 0.3 E16).
+    Chosen over vb-hosted (wrong scope — group is server-wide),
+    services / hosted-services (longer, no gain).
+
+  E2 Port : 8000
+    Uvicorn's default; high port (no root); URL http://<t460s>:8000.
+    Move behind a reverse proxy later if https wanted (commercial
+    phase). Port is a runtime concern — 1.2 wires it into the systemd
+    unit or container; 0.5 pins the number.
+
+  E3 Login username : abeer
+    Same on Y530 Kali and T460s Ubuntu → identical paths → USB sync
+    verbatim. The service user voicebuddy is separate and unaffected.
+
+  ── Docker — teaching summary (deferred to 1.2) ────────────────────────
+  WHAT it is : OS-level virtualization — a container is a process tree
+               with its own filesystem, network, PID and user namespace,
+               sharing the host kernel (not a VM).
+  HOW it works : Dockerfile → image (layered, cached) → container;
+               volumes = persistent data (bind mount or named volume);
+               ports published -p 8000:8000; networks via compose.
+  WHAT it changes : the isolation model (container instead of
+               service-user isolation → 0.3 E15/E16 may retire or
+               shrink); data ownership (bind-mount UID/GID friction or
+               named volumes); the toolchain dir's role shrinks
+               (Docker build cache duplicates part of it).
+  WHAT it does not change : host paths. Repo, data, models, toolchain
+               live at the same host paths either way — Docker only
+               decides how the process runs and mounts them.
+  LEARNER VERDICT : worth adopting — big portfolio signal (standard
+               commercial deployment shape), reproducible environment,
+               sandboxing largely solved — but it is a 1.2 decision,
+               not a 0.5 decision. Part A's paths stand regardless.
+
+WHERE
+  STAGE
+    Phase 0. Not a pipeline component. Cited by every later subsection
+    that touches a path, ownership, sync, cache, group, port, or
+    username.
+  POSITION
+    Phase 0, after 0.4 (repo layout); before 0.6 (conventions) and
+    all pipeline work (1.x+).
+  PREDECESSOR
+    0.3 (machines, identity model, multi-project host, gpt/ trackers,
+    unsynced models, retired Windows paths per A2), 0.4 (repo layout,
+    data/ placeholder, creds/, gpt/), 0.2 (toolchain stack).
+  SUCCESSOR
+    0.6 (naming conventions — names the paths); 1.2 (Model Hosting &
+    Sandboxing — Docker fork; port wired into systemd/container; data
+    ownership revisited if Docker adopted); devTracker Section 0 (env
+    setup against these paths); deployTracker (clone + service setup
+    on the target at these paths).
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : 0.1–0.4 decisions; machine list; user preference
+                         (one toolchain dir synced via USB); retirement
+                         of Windows paths (0.3 A2); Docker awareness.
+  Processing           : choose the path model; settle absolute paths;
+                         decide data policy; place caches; choose the
+                         sync carrier and map; name the group; pin the
+                         port; pick the login username.
+  Output               : a complete Linux-only path/location/sync
+                         specification, ready to be consumed by 0.6,
+                         devTracker Section 0, and deployTracker.
+  Software / libraries : none — design decision record only.
+  Pipeline position    : none — Phase 0 infrastructure.
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  Two Linux machines (Y530 Kali dev, T460s Ubuntu target) must share
+  identical paths. T460s is a multi-project host — paths must not
+  collide across future projects; per-project service users exist.
+  A public repo (0.4) must keep secrets and private data out of git.
+  Toolchain sync must use USB (user preference). Model weights are
+  unsynced (0.3). Windows paths were retired (0.3 A2). The user is a
+  learner — Docker was raised; it was determined that it does not
+  change host paths and belongs to 1.2.
+
+Suggestions (if any)
+  Per part, small comparison set (teaching content in HOW above):
+
+  Path model          : Model 1 + D-a (chosen) / Model 2 UID-keyed /
+                        Model 3 /srv (rejected) / Model 4 hybrid
+  Login user          : abeer (chosen) / admin / webapp / webdev
+  Repo path           : /home/abeer/DevApps/VoiceBuddy (chosen)
+  Toolchain dir       : /home/abeer/dev (chosen) / /opt/dev
+  Data policy         : P3 (chosen) / P1 / P4 / P2 (rejected)
+  Sample source       : own voice (chosen) / synthetic / public-domain
+  Model cache         : /opt/models/ (chosen) / <toolchain>/models /
+                        ~/.cache defaults
+  Creds sync          : CS1 manual USB (chosen) / CS2 / CS3
+  Repo sync           : GitHub clone (chosen)
+  Toolchain carrier   : S1 dedicated USB (chosen) / S2 10GB D: / S3 LAN
+                        / S4 manifests only
+  Group name          : hosted (chosen) / vb-hosted / services
+  Port                : 8000 (chosen) / 8080 / 5000 / 443
+  Docker              : deferred to 1.2 (chosen)
+
+Recommendation
+  Adopt the chosen items. Model 1 + D-a gives the smallest permission
+  lift (read-traverse only) with natural ownership per path. P3 gives
+  portfolio value without leaking user data. /opt/models keeps weights
+  unsynced per 0.3. S1 matches the stated USB-sync preference. "hosted"
+  is the correct server-wide scope. Port 8000 needs no root. "abeer"
+  names the human, not the role — role comes from sudo.
+
+Decision + reason
+  ADOPTED — user confirmed all parts (A–E) after partwise consultation.
+  Reason: the layout satisfies the filters (dev/target parity,
+  secrets/data safety, multi-project maintainability, least privilege,
+  minimal solo-dev friction, Linux-only). Windows paths explicitly
+  retired via 0.3 appendium A2. Docker deferred to 1.2; paths stand
+  either way.
+
+Contribution to pipeline
+  None — Phase 0 infrastructure.
+
+Expected output
+  A complete Linux-only path/location/sync specification: concrete
+  paths, ownership model, gitignore split, sync map, group, port,
+  username. Consumed by 0.6, devTracker Section 0, deployTracker.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Machine-facing facts
+  - Dev machine : Y530, Kali Linux (login user abeer)
+  - Target      : T460s, Ubuntu 24.04 (login user abeer)
+  - Windows     : retired for VoiceBuddy (0.3 A2) — Linux-only paths
+
+Paths (identical on Y530 Kali and T460s Ubuntu)
+  - Login user    : abeer
+  - Repo path     : /home/abeer/DevApps/VoiceBuddy
+  - Toolchain dir : /home/abeer/dev
+  - Data dir      : /home/abeer/DevApps/VoiceBuddy/data/
+  - Logs dir      : /home/abeer/DevApps/VoiceBuddy/logs/
+  - Creds dir     : /home/abeer/DevApps/VoiceBuddy/creds/
+  - Model cache   : /opt/models/  (HF_HOME=/opt/models/hf,
+                                   TORCH_HOME=/opt/models/torch)
+  - Group         : hosted
+  - Port          : 8000
+
+Ownership / permissions
+  - Repo tree        : abeer (group hosted), umask 022 → 644/755;
+                       service user reads via group hosted
+  - data/ + logs/    : voicebuddy:hosted, mode 2775 → service writes;
+                       login user reads/writes via group
+  - creds/           : abeer; git-ignored
+  - /home/abeer      : chmod 751 (group traverse)
+  - /home/abeer/dev  : chmod g+rX (service reads caches)
+  - /opt/models/     : root:hosted, group-readable; read-only for
+                       services
+  - Toolchain dir    : abeer (group hosted g+rX)
+
+Toolchain sublayout (inside /home/abeer/dev/)
+  - .cache/uv/      uv wheel cache            (UV_CACHE_DIR)
+  - .cache/pnpm/    pnpm store                (PNPM_HOME / store-dir)
+  - python/         uv-managed CPython 3.12   (UV_PYTHON_INSTALL_DIR)
+  - node/           Node 20 LTS
+  - ffmpeg/         ffmpeg binary
+  - bin/            uv, pnpm, ruff, standalone CLI tools
+  PATH includes bin/ + runtime dirs.
+
+Data policy (P3)
+  - .gitignore: data/ ignored + !data/samples/ exception
+  - data/samples/ committed: 2–3 clips (5–15 s, abeer's own voice)
+    + manifest.template.json (placeholders only)
+    + README.md (provenance + consent statement)
+  - Everything else under data/ stays local, never in git.
+  - logs/ fully ignored.
+
+Creds
+  - creds/ in repo, git-ignored; only .gitkeep + README.md committed
+    (per 0.4)
+  - All secrets incl. .env live in creds/ (0.4 C1)
+  - Sync: CS1 — manual copy via USB when needed
+
+Sync
+  - Repo        : GitHub clone; push Y530 → pull/clone T460s
+  - Toolchain   : dedicated USB drive (S1) — verbatim /home/abeer/dev
+  - Models      : unsynced — per-machine download into /opt/models
+  - Data        : local only (except data/samples via git)
+  - Logs        : local only
+  - Creds       : manual USB copy, on-demand
+  - Policy      : no cloud / no network drive; LAN allowed later
+
+Docker
+  - Deferred to 1.2 (Model Hosting & Sandboxing)
+  - If adopted: isolation via containers may retire/shrink the
+    service-user model (0.3 E15/E16); data ownership revisited
+    (bind-mount UID/GID or named volumes); toolchain dir role shrinks.
+  - Host paths (above) stand regardless.
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - Naming conventions (paths named, but case/dash/underscore rules) — 0.6
+  - Docker vs systemd+service-user isolation fork — 1.2
+  - Port wiring into the systemd unit / container — 1.2
+  - Data ownership under Docker (if adopted) — 1.2
+  - Reverse proxy / https — commercial phase
+  - .github/ CI workflows — deferred (0.4)
+  - Tick state — 0.1–0.5 remain [ ] pending confirmation of tick after
+    writeup acceptance (Phase 0 items are decision-only).
+
+================================================================================
+END OF 0.5 DATA LOCATIONS & SYNC
+================================================================================

@@ -429,3 +429,41 @@ OPEN ITEMS / CARRIED FORWARD
 ================================================================================
 END OF 0.3 MACHINES INVOLVED
 ================================================================================
+
+
+
+
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A2 — retires brief-carried Windows path convention
+================================================================================
+Appended : <date>
+Retires  : Brief-carried requirement — "C:\dev (toolchain) and
+           D:\DevApps\VoiceBuddy (repo) paths must be consistent across
+           devices."
+Superseded by : 0.3 decisions — Y530 dev env = Kali; T460s target =
+                Ubuntu 24.04; Windows not used in the VoiceBuddy
+                workflow.
+Reason   : The brief listed Windows paths when the dev/target OS was
+           undecided. 0.3 settled Linux-only for VoiceBuddy work; the
+           Windows paths no longer apply to this project. They may still
+           exist for other projects on the machines' Windows partitions,
+           but VoiceBuddy paths are Linux-only.
+Effect   : 0.5 decides Linux paths only — Y530 Kali and T460s Ubuntu.
+           No Windows repo path, no Windows toolchain dir, for
+           VoiceBuddy. (Physical media on Windows-partitioned drives,
+           e.g. the 10GB D: partition, remain valid as USB-mounted
+           physical carriers — that is a media question, not an OS-path
+           question.)
+
+================================================================================
+END APPENDIUM A2
+================================================================================

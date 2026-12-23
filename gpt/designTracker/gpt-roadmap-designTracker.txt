@@ -71,6 +71,20 @@ project's pipeline. It is written before and alongside development.
 - Appendium rule: any update in either tracker (new subsection, decision
   change, correction) is mirrored in the other tracker as an appendium under
   the relevant subsection. Both trackers stay updated in correspondence.
+- Retirement rule: when a decision in a subsection supersedes an earlier
+  item (from the brief, or from a previous subsection), the superseded
+  item is EXPLICITLY RETIRED — recorded as an appendium under the
+  subsection that owned it (or, if a brief-only item, noted under the
+  subsection that made it irrelevant). It is NOT silently dropped and
+  NOT carried forward as deferred.
+- Deferral hygiene: a deferred item carried to another subsection is
+  RE-EVALUATED at the receiving subsection against decisions made since
+  the deferral — retired if superseded, otherwise decided. Verbatim
+  carry-forward is a violation.
+- Machine-fact vs project-applicability: the machines' OS inventory is
+  a spec fact (0.3). Whether an OS participates in the project is a
+  project-applicability question (0.2/0.3). Do not let spec facts pull
+  non-applicable paths into a decision.
 
 --------------------------------------------------------------------------------
 3. TRACKING FORMAT, NUMBERING & TAGS
@@ -225,6 +239,17 @@ Working protocol per subsection (strict; no step may be skipped)
   Violation guard: if the AI catches itself about to produce a writeup
   without an explicit instruction, it stops and asks first. There is no
   "reasonable inference" from the flow of conversation.
+
+Partwise consultation
+  - When a subsection has multiple parts (A / B / C / ...), the AI
+    presents ONE part at a time — teach + decisions list for that part
+    only. The engineer decides that part before the next is presented.
+  - The part split is proposed by the AI when the subsection is entered;
+    the engineer may accept, amend, or ask for a different split.
+  - Per-part decisions lists feed the DECISIONS SUMMARY once all parts
+    are settled.
+  - Do not bundle multiple parts into one teaching turn; do not present
+    the next part until the engineer has settled the current one.
 
 --------------------------------------------------------------------------------
 7. VERSIONING & CHANGE LOG

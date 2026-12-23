@@ -551,3 +551,117 @@ CHANGES
 ================================================================================
 END APPENDIUM A1
 ================================================================================
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A2 — amends 0.2
+================================================================================
+Appended : <date>
+Amends   : 0.2 — Toolchain & environment
+Reason   : 0.2 did not include an IDE/editor decision — a genuine gap in a
+           "Toolchain & environment" subsection. Surfaced during 0.5
+           consultation; decided now. 0.4's .gitignore IDE category is
+           adjusted in 0.4 appendium A1 to selectively commit the shared
+           VS Code config.
+
+CHANGES
+
+  A2.1  Editor / IDE : VS Code
+        - Free; Linux-native (Kali + Ubuntu); strong Python + TS + React
+          ecosystem.
+        - Matches prior projects (IAI, IPO-2) — no learning cost.
+        - Alternatives considered: Cursor (VS Code fork + AI; same base);
+          PyCharm (stronger Python, weaker TS/React); Neovim/Helix
+          (terminal-native; steeper learning curve). VS Code chosen.
+
+  A2.2  Extensions — RECOMMENDED set (committed to extensions.json)
+
+        Python / FastAPI
+          Python                  ms-python.python
+          Pylance                 ms-python.vscode-pylance
+          Ruff                    charliermarsh.ruff
+          FastAPI                 FastAPILabs.fastapi-vscode
+
+        React / TS / Vite
+          ESLint                  dbaeumer.vscode-eslint
+          Prettier                esbenp.prettier-vscode
+          Error Lens              usernamehw.errorlens
+          Pretty TypeScript Errors  balazsgrill.pretty-typescript-errors
+          Path Intellisense       christian-kohler.path-intellisense
+          npm Intellisense        christian-kohler.npm-intellisense
+          ES7+ React snippets     dsznajder.es7-react-js-snippets
+          Auto Rename Tag         formulahendry.auto-rename-tag
+          Vite                    antfu.vite
+
+        Docker / remote (for 1.2 onward)
+          Docker                  ms-azuretools.vscode-docker
+          Dev Containers          ms-vscode-remote.remote-containers
+          Remote - SSH            ms-vscode-remote.remote-ssh
+
+        Quality / formatting / git
+          EditorConfig            editorconfig.editorconfig
+          GitLens                 eamodio.gitlens
+          Git Graph               mhutchie.git-graph
+          Code Spell Checker      streetsidesoftware.code-spell-checker
+          Better Comments         aaron-bond.better-comments
+
+        Live preview / hot reload
+          Live Preview            ms-vscode.live-server
+          Live Server             ritwickdey.liveserver
+
+        Efficiency
+          Code Runner             formulahendry.code-runner
+          REST Client             humao.rest-client
+          Output Colorizer        ibm.output-colorizer
+
+        Portfolio polish
+          Material Icon Theme     pkief.material-icon-theme
+          One Dark Pro            zhuangtongfa.material-theme
+
+        Notes
+          - "hot view": no single extension literally named "hot view".
+            Closest: Live Preview (MS official — embedded browser + hot
+            reload) and Live Server (local server + auto-refresh). For
+            a Vite/React app, Vite's own HMR already does hot reload in
+            the browser — Live Preview/Live Server matter more for
+            static HTML/CSS assets (e.g. README renders, standalone
+            previews).
+          - Volume: VS Code itself warns that too many extensions slow
+            startup. The list is *recommended* — extensions.json is a
+            suggestion prompt on workspace open, not a mandate.
+
+  A2.3  Optional extensions (not in extensions.json; user discretion)
+          Jupyter                 ms-toolsai.jupyter
+          Remote - SSH (already listed for 1.2)
+          Live Server (already listed above)
+          Livewindow / Sticky Live Preview — static previews
+          Copilot / Copilot Chat — if in-editor AI wanted (needs sub.)
+
+  A2.4  .vscode/ files
+          .vscode/settings.json    — COMMITTED
+            Minimal shared config: editor.formatOnSave; default
+            formatter Prettier (TS/TSX/CSS/JSON), Ruff (Python);
+            ESLint auto-fix on save; EditorConfig enabled; Error Lens
+            on. Exact JSON written during scaffolding (devTracker §0).
+          .vscode/extensions.json  — COMMITTED
+            The A2.2 recommended list as workspace recommendations.
+          .vscode/* (everything else, incl. user-private state) — ignored
+            (see 0.4 appendium A1 for the gitignore tweak).
+
+================================================================================
+END APPENDIUM A2
+================================================================================

@@ -165,12 +165,9 @@ if you have enough data, we had sufficient discussion. do the .txt writeup. if n
 
 
 
-
-[0.2]
-agree - 'all of recommendations'. 
-disagree - []. 
+[0.5]
+valid. 
 now proceed to do its .txt writeup, make sure to include everything we've discussed and everything you taught me.
-
 
 
 
