@@ -225,12 +225,16 @@ Working protocol per subsection (strict; no step may be skipped)
   1. TEACH   — On entering X.Y the AI teaches the decision space: options,
                trade-offs, recommendations, in prose. No companion .txt.
   2. PROMPT  — The turn ends with an explicit decisions list — one line
-               per item — for the engineer to confirm/amend/reject.
-               Iterate as needed until every item is settled by the engineer.
+               per item — for the engineer to confirm/amend/reject. Handles
+               per §11 — same handles as the teaching turn, 1:1
+               correspondence. Every decision point must carry a
+               recommendation (§11). Iterate as needed until every item is
+               settled by the engineer.
   3. SUMMARY — Once the engineer has settled all items, the AI prints a
                DECISIONS SUMMARY: every item it deems decided, one line
-               each, marked [confirm]. This is the AI's readback of the
-               settled set. The engineer validates or corrects it.
+               each, marked [confirm], labelled with its §11 handle. This
+               is the AI's readback of the settled set. The engineer
+               validates or corrects it.
   4. WAIT    — The AI NEVER writes the companion .txt on its own initiative.
                Discussion, agreement, a validated summary, or "we have
                enough data" is NOT consent to write. The AI waits for the
@@ -318,6 +322,39 @@ self-initiated rather than a graded assignment:
   designTracker carries no other timestamps — git history is the date
   source. devTracker's dated entries are its own convention (its
   ruleset governs).
+
+--------------------------------------------------------------------------------
+11. PRESENTATION & HANDLES
+--------------------------------------------------------------------------------
+Consultation (teaching turns) is structured with stable handles so every
+decision is uniquely identifiable and trackable.
+
+Structure within a subsection [X.Y]:
+  - Parts          : A, B, C …
+  - Decision point : A.1, A.2, A.3 … (each is ONE decision)
+  - Options        : A.1.1, A.1.2, A.1.3 … (each option taught)
+  - Recommendation : mandatory for every decision point A.n — omitting it
+                     is a violation.
+  - Next part      : B.1, B.2 … with B.1.1, B.1.2 …
+
+Global handle form (used in decision lists, Settled Content, appendiums,
+and any cross-subsection reference):
+  [X.Y]-A.1     — decision point
+  [X.Y]-A.1.1   — option under it
+
+Decision list:
+  - Presented at the end of each part as a list of the SAME handles used
+    in the teaching turn — one line each, no renumbering, 1:1 correspondence.
+  - Format: `[X.Y]-A.1: <chosen option / confirm-amend-reject>`.
+  - No fresh numbering; no decision without its handle.
+
+Non-decision teaching (pure context, definitions, worked explanation) is
+UNNUMBERED prose — not a handle. Handles mark decisions only.
+
+Subsection references — written as [x.y] everywhere (e.g. [0.5], [1.1]).
+
+Traceability: settled content and appendiums cite handles rather than
+paraphrasing.
 
 ================================================================================
 END OF AI-RULESET
