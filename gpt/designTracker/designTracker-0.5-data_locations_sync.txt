@@ -517,3 +517,50 @@ CHANGES
 ================================================================================
 END APPENDIUM A1
 ================================================================================
+
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A2 — amends [0.5]
+================================================================================
+Appended : 2026-12-24
+Amends   : [0.5] — Data locations & sync
+Reason   : The engineer corrected the identity-set placement. The [0.5]
+           writeup said "no service user on Y530". Wrong: `voicebuddy` (and
+           the `hosted` group) must exist on BOTH machines with the same
+           UID/GID so USB sync carries file ownership intact.
+
+CHANGES
+
+  A2.1  Identity set exists on both machines
+        - `abeer`      : login user — both machines
+        - `voicebuddy` : service user — BOTH machines, same UID
+        - `hosted`     : group containing both — BOTH machines, same GID
+        Why: USB sync carries ownership (UID/GID) verbatim across
+        filesystems. A data/logs file written by `voicebuddy` on T460s
+        arrives on Y530 as that numeric UID — a `voicebuddy` user with
+        the same UID must exist there for the owner name to resolve and
+        for `hosted` 2775 group bits to keep working.
+
+  A2.2  Retract "no service user on Y530"
+        Was : "No /srv. No service user on Y530." (Part A decision)
+        Now : `voicebuddy` user + `hosted` group exist on both machines;
+              fixed UIDs/GIDs, created identically before the first USB
+              sync (devTracker §0 setup).
+        Unchanged: paths identical on both machines; ownership model
+        (`voicebuddy:hosted 2775` on data/ + logs/); sync mechanism.
+
+  A2.3  Role note (see also [0.3] A4)
+        Y530 remains dev-only (not target, not host) — but carries the
+        identity set for USB-sync ownership continuity.
+
+================================================================================
+END APPENDIUM A2
+================================================================================

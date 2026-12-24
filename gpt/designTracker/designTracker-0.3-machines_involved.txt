@@ -503,3 +503,64 @@ CHANGES
 ================================================================================
 END APPENDIUM A3
 ================================================================================
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A4 — amends [0.3]
+================================================================================
+Appended : 2026-12-24
+Amends   : [0.3] — Machines involved
+Reason   : The engineer corrected the machine-role model. T460s is not
+           deploy-only — it is ALSO a dev environment (mobile). Both
+           Y530 and T460s are dev environments, interchangeable,
+           synchronised via GitHub (code) + USB (toolchain). Deployment
+           on T460s is a T460s-only concern, done after dev completes.
+
+CHANGES
+
+  A4.1  Machine roles revised
+        Y530   — dev (primary, not mobile) — not target, not host
+        T460s  — dev (mobile) + target server (deployment) +
+                 multi-project host
+        Dev workflow is identical on both: abeer writes code, runs
+        uvicorn directly via uv/venv, same toolchain dir. No Docker
+        during dev.
+        Sync: GitHub (code) + USB (toolchain). Both machines push/pull.
+        Deployment (T460s only): docker compose build → up; container
+        runs as voicebuddy's UID.
+
+  A4.2  Identity set on both machines (see [0.5] A2)
+        `abeer` (login) + `voicebuddy` (service) + `hosted` (group)
+        exist on BOTH machines with the same UIDs/GIDs — required for
+        USB-sync ownership continuity, not for any deployment role on
+        Y530.
+
+  A4.3  Unchanged
+        - Y530 role: dev only (not target, not host)
+        - T460s: Ubuntu 24.04 target, multi-project host, CPU-only
+        - [0.3] E15/E16/E21 identity model stands — applies to both
+          machines now
+        - [1.2] Docker decisions: T460s deployment-time only
+
+================================================================================
+END APPENDIUM A4
+================================================================================

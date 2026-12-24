@@ -447,6 +447,10 @@ PHASE 0 — FIXED (eight subsections)
         Appendium A3: cross-ref to [0.1] A1 (dual-capable foundation);
                   per-subsection dual-path obligation anchored here.
                   See [0.3] writeup, appendium A3.
+        Appendium A4: machine roles revised — T460s = dev (mobile) + target
+                  server + multi-project host; Y530 = dev only; identity
+                  set (abeer, voicebuddy, hosted) exists on both
+                  machines. See [0.3] writeup, appendium A4.
 
 [x] 0.4  REPO LAYOUT
     What  : Directory/file structure, .gitignore, portfolio-mirror note.
@@ -472,6 +476,9 @@ PHASE 0 — FIXED (eight subsections)
     Appendium A1: creds/ = secrets only; .env = config at repo root
                   (tracked); sync map + .env → GitHub. See 0.5 writeup,
                   appendium A1.
+    Appendium A2: `voicebuddy` + `hosted` exist on BOTH machines (same
+                  UID/GID) — retracts "no service user on Y530"; USB-sync
+                  ownership continuity. See [0.5] writeup, appendium A2.
 
 [x] 0.6  CONVENTIONS
     What  : Naming, paths, numbering, encoding; declaration of inline tags.
