@@ -348,14 +348,14 @@ WRITEUP LOCATION
 PHASE 0 — FIXED (eight subsections)
 ================================================================================
 
-[ ] 0.1  PROJECT OBJECTIVES (RE-CLARIFIED)
+[x] 0.1  PROJECT OBJECTIVES (RE-CLARIFIED)
     What  : Re-state VoiceBuddy identity, objectives, deliverables, AI-usage rules.
     Why   : Anchor for every downstream decision.
     How   : TBD — settled at 0.1.
     Where : project-level anchor (no pipeline contribution).
     Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
-[ ] 0.2  TOOLCHAIN & ENVIRONMENT
+[x] 0.2  TOOLCHAIN & ENVIRONMENT
     What  : Decide OS/runtimes/libraries/versions for dev and runtime.
     Why   : Reproducibility across machines.
     How   : TBD — settled at 0.2.
@@ -371,14 +371,14 @@ PHASE 0 — FIXED (eight subsections)
                   extensions.json committed; rest of .vscode/ ignored.
                   See 0.2 writeup, appendium A2.
 
-[ ] 0.3  MACHINES INVOLVED
+[x] 0.3  MACHINES INVOLVED
     What  : Roles and relevant specs of the devices involved.
     Why   : Portability & deployment topology.
     How   : TBD — settled at 0.3.
     Where : deployment topology.
     Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
-[ ] 0.4  REPO LAYOUT
+[x] 0.4  REPO LAYOUT
     What  : Directory/file structure, .gitignore, portfolio-mirror note.
     Why   : Consistent structure across machines; repo doubles as portfolio.
     How   : TBD — settled at 0.4.
@@ -392,7 +392,7 @@ PHASE 0 — FIXED (eight subsections)
                   dropped; .gitignore Env/secrets corrected. See 0.4
                   writeup, appendium A2.
 
-[ ] 0.5  DATA LOCATIONS & SYNC
+[x] 0.5  DATA LOCATIONS & SYNC
     What  : Data root, read/write paths, cross-device sync; state data-in-repo
             policy explicitly.
     Why   : VoiceBuddy data policy must be declared, not assumed.
@@ -403,21 +403,21 @@ PHASE 0 — FIXED (eight subsections)
                   (tracked); sync map + .env → GitHub. See 0.5 writeup,
                   appendium A1.
 
-[ ] 0.6  CONVENTIONS
+[x] 0.6  CONVENTIONS
     What  : Naming, paths, numbering, encoding; declaration of inline tags.
     Why   : Consistent readability, tooling, and review.
     How   : TBD — settled at 0.6.
     Where : meta-conventions.
     Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
-[ ] 0.7  CONSTANTS & CONFIG POLICY
+[x] 0.7  CONSTANTS & CONFIG POLICY
     What  : Centralization of constants; no magic numbers; amendment evidence.
     Why   : Reproducibility and traceability.
     How   : TBD — settled at 0.7.
     Where : configuration layer.
     Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
-[ ] 0.8  APPENDIUM MECHANISM
+[x] 0.8  APPENDIUM MECHANISM
     What  : Where later decision-changes are logged and back-referenced.
     Why   : Trackers must stay synchronized as decisions evolve.
     How   : TBD — settled at 0.8.
