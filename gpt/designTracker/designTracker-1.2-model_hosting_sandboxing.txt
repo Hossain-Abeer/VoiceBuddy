@@ -1,0 +1,734 @@
+================================================================================
+[1.2] — MODEL HOSTING & SANDBOXING
+companion writeup to designTracker [1.2]
+================================================================================
+
+WHAT
+  IDENTITY
+    How VoiceBuddy's model + backend process is hosted on the T460s target
+    — the hosting model (Docker, one container per project), what
+    "sandboxed" means concretely, the service configuration of the
+    container, the model lifecycle inside it, and the dev-vs-production
+    split that reconciles the two machines.
+  SCOPE
+    Includes: hosting-model fork (Docker vs systemd+service-user vs
+    hybrid vs rootless); Docker mechanics taught; sandboxing dimensions;
+    deployment artefact placement; port binding; restart policy;
+    resource limits; logging; env-file wiring; DEVICE wiring; container
+    UID; model load timing; multiple models per project; multi-project
+    isolation boundaries; dev mode on both machines; LAN access; frontend
+    dev server; prod build mode; the one-project-at-a-time rule;
+    container image rebuild-not-sync; first-time online setup.
+    Excludes: the model choice itself ([1.1]); the inference interface
+    ([1.3]); the voice pipeline ([2.x]); the API endpoints ([3.1]); the
+    frontend build config ([4.x]); the source and design of the
+    Dockerfile itself (devTracker implementation); the commercial-phase
+    GPU host reservation (appendium when it materialises); reverse
+    proxy/HTTPS (commercial phase).
+  QUESTION
+    Given a multi-project self-hosting server (T460s), a requirement that
+    each model be sandboxed (project A's model cannot communicate with
+    project B's model), one project running at a time, and two dev
+    machines that must remain interchangeable — how is the app hosted,
+    configured, and isolated — and how does dev workflow differ from
+    deployment?
+  SETTLED FORM
+    Docker, one container per project (default daemon; container runs as
+    the project's service-UID — voicebuddy; data/logs bind-mounted;
+    /opt/models read-only bind). Full sandboxing: namespaces + cgroups +
+    capability drop + no-new-privileges + per-project network +
+    read-only rootfs where feasible. deploy/ at repo root (Dockerfile,
+    compose.yaml) + .dockerignore at root. Service config: publish
+    8000:8000 on all interfaces; restart on-failure:5; RAM 16 GB / no
+    CPU limit; Docker json-file rotated 10m×3 + app logs to mounted
+    logs/; env_file [../.env, ../creds/secrets.env]; DEVICE=cpu from
+    .env (GPU device reservation at commercial). Container USER =
+    voicebuddy's host UID. Model loads eagerly at startup; one process
+    loads the project's models; the mount list + per-project network +
+    one-at-a-time are the isolation boundary. Dev = bare-metal uvicorn
+    on both machines + Docker installed on both (apt) for build-testing;
+    deployment T460s-only. Dev binds 0.0.0.0:8000; Vite on 5173 in dev;
+    prod frontend served by FastAPI on 8000; multi-stage image built at
+    deploy time. One project at a time (no boot autostart; crash-persist;
+    stop on instruction). Image is rebuilt on T460s from the same recipe,
+    never synced. First-time online setup pulls base images + model
+    weights — after that, offline-ready.
+
+
+WHY
+  DEMAND
+    Brief-sourced requirement: "need each AI model to be sandboxed, as
+    this device could be hosting multiple different models serving
+    multiple different webApps for self-consumption." T460s is a
+    multi-project host ([0.3]). Docker was deferred to here ([0.2] A1,
+    [0.3] Part A) — this is the fork. Objective 7 requires modelling
+    as a commercial service from the start; containers are the standard
+    commercial shape. Objective 8 requires a CPU-default + GPU-branch
+    foundation — the DEVICE wiring is part of the hosting design. The
+    engineer additionally required: one project running at a time; no
+    boot autostart; crash-persist; stop on instruction; both machines
+    are dev environments, interchangeable, synced via GitHub + USB;
+    deployment happens on T460s after dev completes; identity set must
+    exist on both machines for USB-sync ownership continuity ([0.5] A2,
+    [0.3] A4).
+  OBJECTIVE TIE
+    0.1 obj.1 (model for hardware — the hosting carries it); obj.7
+    (commercial posture — Docker is the standard shape); obj.8
+    (dual-capable foundation — DEVICE wiring, GPU branch reservation).
+  IF UNDECIDED
+    No isolation between projects' models; the brief's "sandboxed"
+    unmet; deployment artefacts improvised; the two dev machines
+    diverge; the one-project-at-a-time rule unencoded; resource limits
+    absent — a runaway container starves the host.
+  FILTERS
+    (a) the "sandboxed" requirement — model-to-model isolation,
+    (b) commercial-service posture (obj.7), (c) one-project-at-a-time,
+    (d) both machines interchangeable, (e) least privilege,
+    (f) portfolio value (Docker is a mainstream skill),
+    (g) T460s hardware (20 GB RAM, i5).
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [0.2] A1 — containers "none — revisit at 1.2" (now retired via
+      [0.2] A3).
+    - [0.3] A4 — machine roles: T460s = dev (mobile) + target server +
+      multi-project host; Y530 = dev only; identity set (abeer,
+      voicebuddy, hosted) exists on both machines.
+    - [0.3] A5 — E15/E16/E21 narrowed by Docker: container UID carries
+      isolation; service user = container UID and data/logs owner;
+      hosted group remains host-side.
+    - [0.5] A2 — identity set on both machines (same UID/GID) for USB-
+      sync ownership continuity.
+    - [0.5] — paths; data/ + logs/ owned voicebuddy:hosted 2775; port
+      8000; /opt/models/ + HF_HOME/TORCH_HOME; creds/secrets.env;
+      .env at repo root tracked.
+    - [0.7] A1 — DEVICE=cpu|gpu config parameter.
+    - [1.1]-A.1.2 / A.2.3 — Docker deferred here; hybrid calibration
+      (embedding CPU path; fine-tune GPU branch).
+    - [1.1]-C.1.4 — GPU branch = same weights on CUDA provider +
+      fine-tune capability + larger-variant option kept open.
+    - [1.1]-C.3.4 — hybrid weight storage (/opt/models/ + HF cache);
+      [1.1]-C.5.1 — fail-fast on missing/corrupt model.
+    - [0.4] A3 — deploy/ dir + .dockerignore added to the repo tree.
+
+
+HOW
+
+  ── Part A — HOSTING MODEL & SANDBOXING ────────────────────────────────
+
+  A0 — Docker mechanics (taught — the mental model)
+    The engineer's framing question: is Docker "a self-containing portal
+    that maps configs of host OS/daemons or host UID/GID to the
+    webapp's"? NO — there is no portal and nothing is mapped or
+    translated automatically. Correct picture:
+
+    A CONTAINER IS A NORMAL LINUX PROCESS launched with four kernel
+    features applied:
+      Namespaces (unshare/clone) — what it CAN SEE: its own filesystem
+        root (mount namespace), own network stack (net namespace), own
+        PID list (pid namespace), own hostname (uts), own IPC, own user
+        mapping.
+      cgroups (/sys/fs/cgroup) — what it CAN USE: memory.max, cpu.max.
+      Image + mounts — what FILES EXIST for it: the image layers as /,
+        plus whatever you mount.
+      caps / seccomp / UID — what it CAN DO: capabilities dropped,
+        syscall filter, runs as some UID.
+
+    The Docker daemon is only the orchestrator — it builds images and
+    calls containerd → runc, which does clone() + cgroup setup +
+    pivot_root + setuid + execve of CMD. The KERNEL does all the
+    isolation. A Linux admin could reproduce a container by hand with
+    unshare, ip, cgroupfs, mount — Docker automates it.
+
+    What a container is NOT: no translation layer, no proxy, no
+    daemon-to-daemon mapping, no hidden share. Default = nothing shared
+    except the kernel.
+
+    THE CONNECTION POINTS — you, always you, explicitly in the file;
+    no discovery, no automatic mapping:
+      Filesystem     — volumes: (host:container) — else only the image
+      Network in     — ports: "8000:8000" — iptables DNAT on the host;
+                       else no traffic reaches the container
+      Network out    — implicit via its own interface; network_mode:
+                       none blocks
+      Environment    — environment: / env_file: — named vars only
+      UID inside     — USER in the Dockerfile — else it runs as root
+                       (UID 0) as the host kernel sees it
+      Devices / GPU  — --gpus / devices: — explicit; else none
+      Host PID /     — --pid host, --network host — explicit opt-in;
+        host network   else off
+
+    UID/GID nuance: Docker does NOT remap UIDs by default. A container
+    running as UID 0 is UID 0 to the host filesystem. Hence USER in the
+    Dockerfile matters — run the container as the same UID as the host
+    voicebuddy user (or a UID whose group can write the mounts). Files
+    written through the bind mount appear on the host owned by that
+    UID. No translation — same kernel view.
+
+    Network — the model-to-model isolation the engineer asked for:
+      - every container gets its own netns + a veth into a Docker
+        bridge network;
+      - on the DEFAULT bridge, containers CAN reach each other by IP —
+        not the isolation wanted;
+      - docker compose creates a PER-PROJECT network
+        (<project>_default) automatically — two projects = two networks
+        = NO PATH between them unless both are explicitly attached to
+        the same network;
+      - port publishing is a DNAT rule on the host (not a proxy
+        process); only named ports are reachable from outside.
+
+    THE WORKFLOW (the mechanics in practice):
+      write Dockerfile + compose.yaml → docker compose build →
+      docker compose up -d (background) → docker compose logs (view) →
+      docker compose down (stop) → change code → rebuild → up again.
+      docker ps shows running containers; docker exec -it <name> sh
+      opens a shell inside the box.
+
+    THE IMAGE IS REBUILT, NEVER SYNCED: same Dockerfile + same git
+    commit + same base images + same arch (x86_64 on both machines) =
+    identical image, deterministically. No image ever travels.
+
+  A1 — [1.2]-A.1 — Hosting model (the fork)
+    systemd + service-user (the [0.3] design): a unit runs the app as
+    voicebuddy; isolation = UID separation + file permissions + optional
+    systemd hardening (ProtectSystem, ProtectHome, NoNewPrivileges,
+    PrivateTmp, CapabilityBoundingSet, RestrictAddressFamilies,
+    MemoryMax, CPUQuota); EnvironmentFile=; Restart=on-failure.
+    Docker: namespaces + cgroups; image + mounts; per-container network;
+    compose for multi-project; daemon runs as root (caveat accepted
+    solo); rootless Docker exists (harder).
+
+    Compared across dimensions: isolation primitive; filesystem view;
+    network; PID view; resource limits; privileges; immutability;
+    kernel shared; extra surface (daemon); learning cost; overhead;
+    multi-project; commercial shape; effect on [0.3] E15/E16.
+
+    DECIDED: [1.2]-A.1.2 — Docker, one container per project.
+    Reasons: (a) the brief says "sandboxed" — namespaces are the
+    stronger, conventional reading; (b) obj.7 — "modelled as a
+    commercial service from the start" — the hybrid A.1.3 would defer
+    the commercial shape; (c) the multi-project host with multiple
+    webapps is the textbook container use case; (d) 1.2 is exactly
+    where Docker was deferred — the learning cost is paid here.
+    Consequences: [0.3] E15/E16 shrink (container UID carries the
+    isolation; host voicebuddy stays for data/logs ownership —
+    [0.3] A5); the daemon-root surface is noted and accepted for solo
+    self-consumption.
+
+    Rejected: A.1.1 systemd only (brief's "sandboxed" only shallowly
+    met); A.1.3 hybrid (violates obj.7's "from the start"; two
+    designs); A.1.4 rootless (harder; some features constrained —
+    kept as a possible future hardening).
+
+  A2 — [1.2]-A.2 — What "sandboxed" means concretely
+    The engineer clarified: "sandboxed" = project A's AI model cannot
+    communicate with project B's AI model — i.e. NETWORK + process
+    isolation between containers. Dimensions compared:
+
+      User / UID     — project A reads/writes project B's files —
+                       container UID (non-root inside); bind mounts
+                       explicit
+      Filesystem     — seeing/modifying host paths outside the
+                       project — only image + mounted paths visible
+      Network        — A opening ports / reaching B — own network
+                       namespace; ports published explicitly
+      Process (PID)  — signalling / inspecting other processes — own
+                       PID namespace
+      Resources      — one project starving others — cgroups
+                       --memory / --cpus
+      Privileges     — escalation inside the sandbox — capabilities
+                       dropped; no-new-privileges
+      Kernel         — kernel bugs — shared — same as host (accepted)
+
+    DECIDED: [1.2]-A.2.3 — Full: UID + explicit mounts + resource
+    limits + per-container network + capability drop + no-new-privileges
+    (+ read-only rootfs where feasible). In Docker most of it is
+    default or one flag; the realistic threat (a bug in project A
+    touching project B) is fully covered; the network row is exactly
+    the engineer's requirement.
+
+    Rejected: A.2.1 minimal (UID only — weakest); A.2.2 standard
+    (network still shared if host network — the requirement unmet).
+
+  A3 — [1.2]-A.3 — Deployment artefact placement
+    DECIDED: [1.2]-A.3.1 — deploy/ at repo root
+    (deploy/Dockerfile, deploy/compose.yaml); .dockerignore at repo root
+    (Docker reads it from the build-context root). One home for
+    deployment artefacts.
+    Rejected: A.3.2 Dockerfile in backend/ (two places); A.3.3
+    deploy/docker/ + deploy/systemd/ (more folders than needed).
+
+  ── Part B — SERVICE CONFIGURATION (T460s deployment-time only) ──────────
+
+  B1 — [1.2]-B.1 — Port binding address
+    Port 8000 settled at [0.5]-E2. Docker adds which host interface the
+    published port binds to: 127.0.0.1:8000:8000 = loopback only;
+    8000:8000 = all interfaces.
+    DECIDED: [1.2]-B.1.2 — publish 8000:8000 on all interfaces.
+    LAN access (http://<t460s>:8000) is the self-consumption use case
+    (access from another device); plaintext HTTP on the home LAN is
+    accepted for self-consumption. HTTPS / reverse proxy (Caddy/nginx)
+    is a commercial-phase appendium.
+    Rejected: B.1.1 loopback only (SSH tunnel every time);
+    B.1.3 loopback + reverse proxy (premature).
+
+  B2 — [1.2]-B.2 — Restart policy
+    Engineer's rule: ONE project at a time; NO autostart on boot; crash-
+    persist; stop on instruction. unless-stopped violates the rule
+    (autostarts on boot if running when the daemon stopped).
+    restart semantics: no / on-failure / unless-stopped / always —
+    compared across crash, host boot, deliberate stop.
+    DECIDED: [1.2]-B.2.2 — restart: on-failure:5.
+    Matches all three rules: crash-persist + no-boot-autostart +
+    stop-on-instruction; the :5 cap prevents infinite restart loops on
+    a broken config.
+    Rejected: B.2.1 no restart (not server behaviour); B.2.3
+    unless-stopped (autostart on boot — wrong); B.2.4 always (restarts
+    after deliberate stop — wrong).
+
+  B3 — [1.2]-B.3 — Resource limits
+    One project at a time → no inter-project contention. What still
+    needs protection: the OS — a runaway container must not starve the
+    host. T460s: 20 GB RAM, i5 (≈ 2 cores / 4 threads).
+    DECIDED: [1.2]-B.3.2 — RAM 16 GB (of 20), no CPU limit.
+    Protects RAM from runaway; CPU shared freely since one project runs
+    at a time; limits are safety ceilings, not efficiency targets
+    ([1.1]-A.4.4 unchanged).
+    Rejected: B.3.1 RAM 16 GB + CPU 3.5 (CPU cap unnecessary under
+    one-at-a-time); B.3.3 18 GB (too tight for OS — OOM risk);
+    B.3.4 no limit (a memory leak kills the host).
+
+  B4 — [1.2]-B.4 — Logging destination
+    Two log streams: container stdout/stderr (Docker captures;
+    docker compose logs reads them) and app logs to mounted
+    <repo>/logs/ ([0.5]). Docker's default json-file driver is
+    unbounded unless rotated.
+    DECIDED: [1.2]-B.4.1 — Docker json-file with rotation
+    (max-size=10m, max-file=3) + app logs to mounted logs/.
+    Bounded Docker logs; persistent app logs where [0.5] put them.
+    Rejected: B.4.2 no rotation (disk fills); B.4.3 app logs only
+    (no container-level diagnostics); B.4.4 other log driver (extra
+    integration; not needed solo).
+
+  B5 — [1.2]-B.5 — Environment file wiring
+    .env at repo root (tracked, [0.7] A1) + creds/secrets.env (USB-
+    synced, [0.7] A1). Compose has two different things: a .env for
+    variable substitution inside compose.yaml, and env_file: which
+    injects env vars into the container. Both exist; only the second
+    serves the app.
+    DECIDED: [1.2]-B.5.1 — env_file: [../.env, ../creds/secrets.env].
+    Both files reach the container; config + secrets in one mechanism —
+    matches [0.7].
+    Rejected: B.5.2 secrets inline in environment: (secrets in
+    compose.yaml — wrong); B.5.3 secrets copied into .env (breaks the
+    [0.7] split).
+
+  B6 — [1.2]-B.6 — DEVICE wiring (CPU default / GPU branch)
+    DEVICE=cpu|gpu is the activation switch for the dual-capable
+    foundation ([0.7] A1, [1.1]-C.1.4). In Docker two layers: the env
+    var (which runtime branch the app chooses) and — on a GPU host —
+    the GPU device must also be exposed (deploy.resources.reservations.
+    devices / --gpus).
+    DECIDED: [1.2]-B.6.1 — DEVICE=cpu in .env (default); GPU host sets
+    DEVICE=gpu via env override + adds the GPU device reservation to
+    compose at commercial phase.
+    Rejected: B.6.2 compose profiles (--profile gpu — two compose
+    configurations); B.6.3 separate compose files (duplication).
+
+  B7 — [1.2]-B.7 — Container UID
+    The three-layer UID picture:
+      HOST USERS (kernel level) — abeer (login; owns repo + toolchain)
+        and voicebuddy (service; owns data/ + logs/); group hosted
+        contains both. Same UIDs/GIDs on both machines ([0.5] A2,
+        [0.3] A4).
+      THE CONTAINER'S UID — set by USER in the Dockerfile; a HOST
+        KERNEL UID — the same UID, no translation.
+      FILES THROUGH BIND MOUNTS — container writes data/ → files appear
+        on host owned by the container's UID = voicebuddy; abeer reads
+        via hosted (2775). Code is COPY'd into the image at build time;
+        docker build runs as abeer and reads the repo as context.
+    What each user still does under Docker:
+      abeer — git clone/pull/push, editor on Y530, docker compose
+        build/up/down (as abeer; the daemon does the privileged part),
+        sudo for apt, reads data/logs via hosted.
+      voicebuddy — IS the UID the container runs as; owns data/logs.
+      On Y530 — voicebuddy exists too ([0.5] A2 — USB-sync ownership
+        continuity); dev runs as abeer directly.
+    DECIDED: [1.2]-B.7.1 — container USER = voicebuddy's host UID
+    (numeric, via ARG HOST_UID=$(id -u voicebuddy) at build). Matches
+    [0.5] exactly; container writes data/logs as owner; abeer reads
+    via hosted.
+    Rejected: B.7.2 container USER = abeer (files owned by abeer —
+    muddies [0.5]); B.7.3 root (root-owned data files; abeer cannot
+    touch them; abandons [0.5]).
+
+  ── Part C — MODEL LIFECYCLE & MULTI-PROJECT ────────────────────────────
+
+  C1 — [1.2]-C.1 — Model load timing
+    Models are GB-scale (C10). When does the container load them?
+    [1.1]-C.5.1 already implies the model is checked at startup —
+    fail-fast on missing/corrupt. Eager load makes that check real.
+    The server persists (B.2.2 on-failure:5), so the cold-load cost is
+    paid once per boot.
+    DECIDED: [1.2]-C.1.1 — eager load at container startup; app ready
+    only once loaded. One cold load per boot; first request fast;
+    [1.1]-C.5.1 fail-fast is real; startup waits for the load.
+    Rejected: C.1.2 lazy (first request pays cold load; corrupt model
+    fails at request time, not startup); C.1.3 background preload
+    (more moving parts).
+
+  C2 — [1.2]-C.2 — Multiple models within one project
+    [1.1]-A.2.3 (hybrid) + [1.1]-B.1.1 (shortlist) mean one project may
+    load more than one model — the TTS model + the speaker-embedding
+    encoder (the CPU path).
+    DECIDED: [1.2]-C.2.1 — one process loads the project's models; one
+    container per project. The project is the sandbox unit; models
+    inside it are an implementation detail; RAM limit covers all of
+    them.
+    Rejected: C.2.2 separate process per model inside the container
+    (needs a supervisor); C.2.3 separate container per model (strongest
+    isolation but the project sandbox is already the boundary — no
+    requirement).
+
+  C3 — [1.2]-C.3 — Multi-project isolation boundaries
+    Under one-project-at-a-time + per-project containers, what keeps
+    project A from touching project B:
+      Network      — separate compose networks per project → no path
+                     between containers (even if two ran)
+      Filesystem   — the container sees only the image + its own mounts
+                     (../data, ../logs, /opt/models:ro); other projects'
+                     trees are not mounted, therefore invisible
+      Process      — own PID namespace
+      User         — container UID = that project's service user
+      Resources    — cgroups caps (B.3.2)
+      Shared       — /opt/models read-only mount; shared on purpose
+        read-only    ([1.1]-C.3.4, [0.5])
+    Note on the hosted group: on the HOST it spans all service users and
+    grants read on shared paths. INSIDE a container, visibility is
+    governed by the MOUNT LIST, not by group bits. The mount list is
+    the real boundary. The hosted group remains host-side.
+    DECIDED: [1.2]-C.3.1 — mount-list boundary + per-project network +
+    one container at a time. The boundary is explicit in compose.yaml;
+    no host changes needed.
+    Rejected: C.3.2 additionally restrict host group bits (extra
+    hardening; container boundary already holds; touches [0.5]);
+    C.3.3 one shared compose network for all projects (BREAKS the
+    model-to-model isolation requirement).
+
+  ── Part D — DEV MODE vs PRODUCTION MODE ────────────────────────────────
+
+  D0 — The corrected machine-role model (engineer's correction)
+    Both Y530 (Kali) and T460s (Ubuntu) are DEV environments —
+    interchangeable. At home → Y530; travelling → T460s. Same workflow
+    on both. Code syncs via GitHub; toolchain dir + creds via USB.
+    Deployment is T460s-only, done after dev completes.
+    Dev workflow (both machines): abeer writes code, runs uvicorn
+    directly via uv/venv; same .env, same paths, port 8000; no Docker
+    during iteration. Docker is a DEPLOYMENT concern.
+    voicebuddy user + hosted group exist on BOTH machines (same UID/GID
+    — [0.5] A2) for USB-sync ownership continuity — not for any
+    deployment role on Y530.
+
+  D1 — [1.2]-D.1 — Dev mode (both machines)
+    DECIDED: [1.2]-D.1.1 — Dev = bare-metal uvicorn on both machines for
+    iteration (fast loop; same .env, paths, port 8000; data/logs
+    written as abeer via hosted 2775) + Docker installed on BOTH
+    machines (apt) for building/testing the deployment artefacts
+    (deploy/Dockerfile, deploy/compose.yaml) whenever needed.
+    Why Docker on both: a Dockerfile is code — it needs running to
+    validate; the two dev machines are interchangeable, so the
+    deployment artefacts must be buildable on either. Docker installed
+    via apt install docker.io + usermod -aG docker abeer — a system
+    daemon, not part of the USB-synced toolchain dir ([0.5] sync
+    unaffected).
+    Rejected: D.1.2 dev loop in Docker (slow rebuilds); D.1.3
+    compose.dev.yaml override (extra file); D.1.4 Docker on T460s only
+    (Dockerfile developed blind; deploy-time surprises).
+
+  D2 — [1.2]-D.2 — Reaching the API from other devices
+    DECIDED: [1.2]-D.2.1 — dev binds 0.0.0.0:8000 too — same URL as
+    prod (http://<machine>:8000). One access pattern in both modes.
+    Rejected: D.2.2 loopback-only dev; D.2.3 mixed.
+
+  D3 — [1.2]-D.3 — Frontend dev server
+    Dev: pnpm dev → Vite on 5173, HMR; VITE_API_BASE_URL points at 8000.
+    Prod: frontend built (pnpm build) → static files served by FastAPI
+    from the same container/port 8000.
+    DECIDED: [1.2]-D.3.1 — dev: Vite 5173 → API 8000; prod: built
+    frontend served by FastAPI on 8000. One origin in prod (no CORS);
+    dev HMR preserved.
+    Rejected: D.3.2 separate nginx container (premature); D.3.3 dev
+    also via FastAPI (loses HMR).
+
+  D4 — [1.2]-D.4 — Prod build mode
+    DECIDED: [1.2]-D.4.1 — docker compose build at deploy time (on
+    T460s), multi-stage image (node build stage builds the frontend;
+    python stage serves it). Clean; one image.
+    Rejected: D.4.2 pre-built dist/ committed (contradicts [0.4]
+    .gitignore); D.4.3 two images.
+
+  D5 — The travel workflow (how the container appears on T460s)
+    1. git pull → code + Dockerfile + compose + .env
+    2. USB sync if needed → toolchain dir, creds/secrets.env
+    3. docker compose build → image built locally from the recipe
+       (same → identical)
+    4. docker compose up → container runs as voicebuddy's UID
+    5. /opt/models/ already on T460s → model loads; if missing —
+       fail-fast ([1.1]-C.5.1) names the download step
+    The image is NOT synced — rebuilt on T460s from the same recipe.
+    First-time T460s online setup needed once: pull Docker base images
+    (python:3.12-slim, node build-stage image), download model weights
+    into /opt/models/ — after that, offline-ready.
+
+  ── Operating rules encoded ─────────────────────────────────────────────
+  - ONE PROJECT AT A TIME — only one runs in any given instance/bootup.
+    No autostart on boot (B.2.2 on-failure — not unless-stopped); crash-
+    persist; stop on instruction.
+  - Docker daemon runs as root — accepted for solo self-consumption.
+  - Docker installed on both machines via apt — not in the USB-synced
+    toolchain dir.
+  - Image rebuilt, never synced — deterministic identical build.
+  - First-time online setup pulls base images + model weights.
+
+
+WHERE
+  STAGE
+    Phase 1 — Backend — AI Model Layer. This subsection hosts the model
+    chosen at [1.1] and the backend process around it.
+  POSITION
+    Phase 1, after [1.1] (model selection) and all of Phase 0; before
+    [1.3] (inference interface) and [2.x] (voice pipeline).
+  PREDECESSOR
+    [1.1] model choice + model-layer decisions; [0.3] A4/A5 machine
+    roles + identity model; [0.5] A2 identity set + paths; [0.7] A1
+    DEVICE; [0.4] A3 deploy/ dir.
+  SUCCESSOR
+    [1.3] inference interface (runs inside the container); [2.x] voice
+    pipeline (the container's payload); [3.x] API; [4.x] frontend;
+    devTracker §0 (docker install, Dockerfile, compose);
+    deployTracker (clone + build + up on T460s; first-time online
+    setup); commercial phase (GPU device reservation, reverse proxy,
+    rootless Docker hardening).
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : brief's "sandboxed" requirement; [1.1] model
+                         choice; [0.3] A4/A5; [0.5] A2 + paths; [0.7]
+                         A1; [0.4] A3; engineer's operating rules
+                         (one project at a time; no boot autostart;
+                         crash-persist; stop on instruction; both
+                         machines interchangeable dev environments).
+  Processing           : teach Docker mechanics; fork the hosting model;
+                         define sandboxing dimensions; place deployment
+                         artefacts; settle service configuration;
+                         settle model lifecycle; settle isolation
+                         boundaries; settle dev-vs-prod split.
+  Output               : a complete hosting/sandboxing design — Docker
+                         one container per project, full sandboxing,
+                         service config, model lifecycle, dev-vs-prod.
+                         Consumed by [1.3], [2.x], devTracker §0,
+                         deployTracker.
+  Software / libraries : Docker (daemon, compose, containerd/runc);
+                         docker.io (apt); the Dockerfile + compose.yaml
+                         written in devTracker.
+  Pipeline position    : Phase 1 (backend, AI model layer) — hosting
+                         wraps the model chosen at [1.1].
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  The brief requires each model sandboxed (project A's model cannot
+  communicate with project B's model) on a multi-project host. Docker
+  was deferred to here ([0.2] A1). Objective 7 requires the commercial
+  shape from the start. Objective 8 requires CPU-default + GPU-branch.
+  The engineer fixed operating rules: one project at a time; no boot
+  autostart; crash-persist; stop on instruction. The engineer also
+  corrected the machine-role model: both machines are dev environments,
+  interchangeable, synced via GitHub + USB; deployment T460s-only after
+  dev completes; identity set exists on both machines. During
+  consultation the engineer flagged that Docker mechanics were not
+  understood — the mechanics were taught (namespaces, cgroups, image/
+  mounts, ports, compose, UID — no translation, connection points
+  explicit) before the decision.
+
+Suggestions (if any)
+  A.1 hosting     : systemd only / Docker per project (chosen) / hybrid
+                    / rootless
+  A.2 sandboxing  : minimal / standard / full (chosen)
+  A.3 artefacts   : deploy/ (chosen) / backend/ + root / deploy/docker/
+  B.1 port        : loopback / all interfaces (chosen) / reverse proxy
+  B.2 restart     : no / on-failure:5 (chosen) / unless-stopped / always
+  B.3 resources   : 16 GB + 3.5 CPU / 16 GB + no CPU limit (chosen) /
+                    18 GB / no limit
+  B.4 logging     : rotated json-file + app logs (chosen) / no rotation
+                    / app only / other driver
+  B.5 env wiring  : env_file [.env, secrets.env] (chosen) / secrets
+                    inline / secrets in .env
+  B.6 DEVICE      : .env DEVICE + GPU reservation at commercial
+                    (chosen) / compose profiles / separate files
+  B.7 container   : USER = voicebuddy UID (chosen) / abeer UID / root
+    UID
+  C.1 load timing : eager (chosen) / lazy / background preload
+  C.2 multiple    : one process (chosen) / per-model process /
+    models          per-model container
+  C.3 boundaries  : mount-list + per-project network + one-at-a-time
+                    (chosen) / host group hardening / shared network
+  D.1 dev mode    : bare-metal uvicorn + Docker on both (chosen) / dev
+                    in Docker / compose.dev override / T460s-only Docker
+  D.2 dev bind    : 0.0.0.0 (chosen) / loopback / mixed
+  D.3 frontend    : Vite 5173 + FastAPI-served prod (chosen) / nginx /
+                    FastAPI dev
+  D.4 prod build  : multi-stage image at deploy time (chosen) /
+                    pre-built dist / two images
+
+Recommendation
+  Adopt the chosen items. Docker one container per project answers
+  "sandboxed" with namespaces + cgroups; full sandboxing; deploy/ at
+  root; service config (8000 all interfaces; on-failure:5; 16 GB RAM /
+  no CPU limit; rotated logs; env_file both files; DEVICE=cpu;
+  container USER = voicebuddy UID); eager load; one process per
+  project; mount-list + per-project network boundary; dev = bare-metal
+  uvicorn on both machines with Docker on both for build-testing;
+  0.0.0.0:8000; Vite 5173 in dev; multi-stage image at deploy time.
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations after partwise
+  consultation (Parts A, B, C, D), with the corrections applied:
+    - one project at a time — B.2.2 on-failure:5 (not unless-stopped);
+    - resource limits revised — B.3.2 RAM 16 GB / no CPU limit;
+    - container UID = voicebuddy's host UID — B.7.1;
+    - both machines are dev environments — D.1.1 (Docker on both for
+      build-testing; deployment T460s-only);
+    - identity set on both machines — [0.5] A2, [0.3] A4.
+  Reason : filters — the "sandboxed" requirement (model-to-model
+  isolation via per-project networks); commercial-service posture
+  (obj.7); one-project-at-a-time; both machines interchangeable;
+  least privilege; portfolio value; T460s hardware.
+
+Contribution to pipeline
+  Phase 1 (backend, AI model layer) — hosting/sandboxing wraps the
+  model chosen at [1.1].
+
+Expected output
+  A complete hosting/sandboxing design: Docker one container per
+  project, full sandboxing, service config, model lifecycle,
+  dev-vs-prod. Handles [1.2]-A.1 … [1.2]-D.4 for citation.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — Hosting model & sandboxing
+
+  [1.2]-A.1.2   Docker, one container per project. Default daemon;
+                 container runs as non-root (USER = voicebuddy's host
+                 UID); data + logs bind-mounted; /opt/models read-only
+                 bind. [0.3] E15/E16 shrink — container UID carries
+                 isolation; host voicebuddy owns data/logs.
+  [1.2]-A.2.3   Full sandboxing: UID + explicit mounts + resource
+                 limits + per-container network + capability drop +
+                 no-new-privileges (+ read-only rootfs where feasible).
+  [1.2]-A.3.1   deploy/ at repo root (deploy/Dockerfile,
+                 deploy/compose.yaml); .dockerignore at repo root.
+
+Part B — Service configuration (T460s deployment-time only)
+
+  [1.2]-B.1.2   Publish 8000:8000 on all interfaces (LAN access;
+                 HTTPS deferred).
+  [1.2]-B.2.2   restart: on-failure:5 (crash-persist; no boot
+                 autostart; stop on instruction).
+  [1.2]-B.3.2   RAM 16 GB / no CPU limit (one project at a time;
+                 OS headroom; runaway protection).
+  [1.2]-B.4.1   Docker json-file rotated 10m × 3 + app logs to mounted
+                 logs/.
+  [1.2]-B.5.1   env_file: [../.env, ../creds/secrets.env].
+  [1.2]-B.6.1   DEVICE=cpu from .env; GPU device reservation added at
+                 commercial phase.
+  [1.2]-B.7.1   Container USER = voicebuddy's host UID (numeric, via
+                 ARG HOST_UID=$(id -u voicebuddy)).
+
+Part C — Model lifecycle & multi-project
+
+  [1.2]-C.1.1   Eager load at container startup; app ready only once
+                 loaded.
+  [1.2]-C.2.1   One process loads the project's models; one container
+                 per project.
+  [1.2]-C.3.1   Mount-list boundary + per-project compose network +
+                 one container at a time.
+
+Part D — Dev vs production
+
+  [1.2]-D.1.1   Dev = bare-metal uvicorn on both machines + Docker
+                 installed on both (apt) for build-testing; deployment
+                 T460s-only.
+  [1.2]-D.2.1   Dev binds 0.0.0.0:8000 — same URL as prod.
+  [1.2]-D.3.1   Dev: Vite 5173 → API 8000; prod: built frontend served
+                 by FastAPI on 8000.
+  [1.2]-D.4.1   docker compose build at deploy time; multi-stage image
+                 (node builds frontend, python serves it).
+
+Operating rules (encoded)
+
+  - ONE PROJECT AT A TIME — only one runs in any instance/bootup.
+  - No autostart on boot; crash-persist (on-failure:5); stop on
+    instruction.
+  - Docker daemon runs as root — accepted for solo self-consumption.
+  - Docker installed on both machines via apt — not in the USB-synced
+    toolchain dir.
+  - Image rebuilt on T460s from the same recipe — never synced.
+  - First-time online setup pulls base images (python:3.12-slim, node
+    build-stage image) + model weights into /opt/models/ — after that,
+    offline-ready.
+
+Docker mechanics (taught — condensed)
+  - Container = normal Linux process in namespaces + cgroups + image/
+    mounts + caps/UID. The kernel does the isolation; the Docker
+    daemon is the orchestrator (containerd → runc).
+  - Connection points — always explicit in the file: volumes:, ports:,
+    env_file:/environment:, USER, devices:, --pid host/--network host.
+  - No translation, no auto-mapping; nothing shared except the kernel.
+  - Per-project compose network → no model-to-model path between
+    projects.
+  - UID not remapped by default; USER sets the container's host UID.
+
+Cross-references (as applied)
+  - [0.2] A3 — Docker adopted (retires "containers: none")
+  - [0.3] A4 — machine roles (T460s = dev mobile + target server +
+    multi-project host; Y530 = dev only; identity set on both)
+  - [0.3] A5 — E15/E16/E21 narrowed by Docker
+  - [0.5] A2 — identity set on both machines
+  - [0.4] A3 — deploy/ dir + .dockerignore
+  - [0.7] A1 — DEVICE=cpu|gpu
+  - [1.1]-A.1.2 / A.2.3 — Docker deferred here; hybrid calibration
+  - [1.1]-C.1.4 — GPU branch mechanics
+  - [1.1]-C.3.4 — hybrid weight storage
+  - [1.1]-C.5.1 — fail-fast on missing/corrupt model
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - The Dockerfile + compose.yaml themselves → devTracker implementation
+  - docker.io apt install + usermod -aG docker abeer on both machines →
+    devTracker §0
+  - First-time online setup (pull base images; download model weights
+    into /opt/models/) → devTracker / deployTracker
+  - The [1.1]-B.3 benchmark (numbers) → devTracker §0; also determines
+    whether the 16 GB RAM ceiling is comfortable or tight
+  - GPU device reservation in compose → commercial-phase appendium
+  - Reverse proxy / HTTPS → commercial phase
+  - Rootless Docker hardening → possible future appendium
+  - [1.3] inference interface (runs inside the container)
+  - [2.x] voice pipeline (the container's payload)
+  - [3.x] API; [4.x] frontend
+  - Tick [1.2] (writeup accepted) — pending user confirm
+  - Tick 0.1–0.8 + 1.1 — still pending user confirm
+
+================================================================================
+END OF [1.2] MODEL HOSTING & SANDBOXING
+================================================================================
