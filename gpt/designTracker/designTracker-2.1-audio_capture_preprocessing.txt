@@ -1,0 +1,676 @@
+```txt
+================================================================================
+[2.1] — AUDIO CAPTURE & PREPROCESSING
+companion writeup to designTracker [2.1]
+================================================================================
+
+WHAT
+  IDENTITY
+    The entry point of the voice pipeline — how user audio samples are
+    captured (uploaded) from the browser, what the API accepts and
+    rejects, what the frontend must deliver, and how the audio is
+    preprocessed (decoded, canonicalised, trimmed, normalised, resampled)
+    into the samples the calibration step ([2.3]) will consume.
+  SCOPE
+    Includes: capture source (upload vs browser recording); transport
+    (multipart, streamed, ffmpeg-decodable); acceptance rules (duration,
+    count, RMS gate, CapabilitySet tightening); the capture UX mode
+    (in-app progressive script display; user records locally; uploads);
+    preprocessing (decode → mono → PCM 16-bit; edge-only silence trim;
+    EBU R128 loudness; model-native sample rate; raw + preprocessed
+    retention; manifest entry); the frontend data-side obligations
+    (capture contract, script source, consent field reservation,
+    client-side size check).
+    Excludes: the calibration step itself ([2.3]); the voice clone
+    artifact ([2.4]); TTS synthesis ([2.5]); audio encoding for export
+    ([2.6]); the user profile directory layout ([2.2]); the upload
+    endpoint path / field names ([3.1]); the calibration UI visual design
+    ([4.4]); browser recording via MediaRecorder (deferred to
+    HTTPS/commercial — named, not built now); the consent checkbox + text
+    (commercial phase); the fine-tune branch's actual training ([1.1]-
+    C.1.4, commercial).
+  QUESTION
+    Given that the app is served over plaintext LAN HTTP for
+    self-consumption (browser microphone is blocked in a non-secure
+    context), that the CPU-default calibration path is speaker-embedding
+    (content-agnostic) while the GPU-branch path is fine-tune (needs
+    phonetic coverage), and that a public repo must keep user data out of
+    git — how do samples get in, what does the API accept, and what must
+    happen to a sample before the model ever sees it?
+  SETTLED FORM
+    Part A — upload-only now (browser recording deferred to HTTPS /
+    commercial); multipart streamed upload, any ffmpeg-decodable
+    container, size-cap constant; acceptance constants (5–30 s,
+    N_SAMPLES_FOR_CALIBRATION, RMS silence gate) tightened by
+    CapabilitySet where declared, rejected → InvalidInputError; capture
+    UX = in-app progressive script display (letters → words → sentences →
+    paragraphs), user reads from screen, records locally, uploads.
+    Part B — ffmpeg decode → mono → PCM 16-bit WAV canonical;
+    silenceremove edge-only; loudnorm EBU R128 (I=−16 LUFS, constant);
+    model-native sample rate from CapabilitySet (raw retained for
+    re-preprocess on swap); raw + preprocessed retained under the profile
+    dir; manifest entry per sample; exact dir layout settled in [2.2].
+    Part C — capture contract: file + optional stage label + optional
+    consent flag; script as static frontend constant; manifest reserves a
+    consent field ("self" at self-consumption; explicit checkbox at
+    commercial); client checks size only; server authoritative for
+    duration/format/RMS/CapabilitySet.
+
+
+WHY
+  DEMAND
+    Objective 2 says the calibration takes samples which "trains the
+    AI" — the pipeline needs a source for those samples. Objective 3
+    requires voice cloning from the user's voice — the samples must
+    actually be of the user. Objective 4 (English-only now) means the
+    script is English. [1.1]-A.2.3 hybrid — embedding = CPU-default
+    (content-agnostic) and fine-tune = GPU-branch (needs phonetic
+    coverage) — decides what the script is for. [1.3]-B.1.1 — the
+    `calibrate` and `extract_embedding` operations — is what the
+    preprocessed sample feeds. [1.2]-B.1.2 settled plaintext LAN HTTP
+    for self-consumption — which is the fact that blocks the browser
+    microphone. [0.4] A1 settled a committed `data/samples/` set — 2–3
+    clips of 5–15 s + manifest.template.json + README (provenance +
+    consent) — the manifest and consent patterns echo there. [0.5]
+    settled `data/` git-ignored (except `data/samples/`); `logs/`
+    ignored; the `voicebuddy:hosted 2775` ownership.
+  OBJECTIVE TIE
+    0.1 obj.2 (calibration samples); obj.3 (clone user voice); obj.4
+    (English now); obj.7 (commercial posture — consent design ready,
+    not built); obj.8 (dual-capable foundation — script serves both
+    paths, consent field reserved).
+  IF UNDECIDED
+    The calibration step has no sample source; the API accepts arbitrary
+    audio; no canonical form — the model receives whatever the phone
+    happened to record; silence/loudness variance degrades calibration;
+    model swap breaks the preprocessed samples (no raw retained); the
+    frontend does not know what it must deliver; consent design missing
+    at commercial.
+  FILTERS
+    (a) works over LAN HTTP (browser microphone blocked),
+    (b) fits one-process-per-project, CPU-default + GPU-branch,
+    (c) reproducibility — raw retained for swap, (d) public repo safety
+    (data git-ignored), (e) the phonetic-coverage need of the fine-tune
+    branch, (f) learner-legibility, (g) no new dependencies beyond what
+    is in the stack (ffmpeg, soundfile, numpy already present [0.2]).
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [0.2] toolchain — ffmpeg (system binary), soundfile (Python),
+      numpy — the preprocessing stack is already present
+    - [0.4] A1 — committed data/samples/ pattern: 2–3 clips 5–15 s +
+      manifest.template.json + README (provenance + consent)
+    - [0.5] — data/ git-ignored except data/samples/; logs/ ignored;
+      voicebuddy:hosted 2775 ownership
+    - [1.1]-A.1.1 — four-family taxonomy (zero-shot, speaker embedding,
+      fine-tune, hybrid)
+    - [1.1]-A.2.3 — hybrid calibration reading: embedding = CPU-default;
+      fine-tune = GPU-branch
+    - [1.1]-C.1.4 — GPU branch: fine-tune capability + larger-variant
+      option kept open
+    - [1.3]-B.1.1 — four operations: synthesize, extract_embedding,
+      calibrate, capabilities
+    - [1.3]-B.2.1 — SynthesisResult audio float32 + sample_rate;
+      VoiceReference opaque; CapabilitySet
+    - [1.3]-B.3.1 — InferenceError hierarchy: InvalidInputError,
+      VoiceReferenceError, UnsupportedOperationError
+    - [1.3]-C.2.1 — CapabilitySet: native_sample_rate, cloning_
+      approaches, deterministic, supported_operations
+    - [1.2]-B.1.2 — publish 8000:8000 on all interfaces; plaintext LAN
+      HTTP (the fact blocking the browser mic)
+    - [1.2]-B.3.2 — RAM 16 GB / no CPU limit; one project at a time
+    - [1.2]-D.3.1 — dev: Vite 5173 → API 8000; prod: built frontend
+      served by FastAPI on 8000
+
+
+HOW
+
+  ── Part A — CAPTURE PATH ───────────────────────────────────────────────
+
+  A0 — The secure-context constraint (the fact that shapes everything)
+    Browsers expose `getUserMedia` / MediaRecorder ONLY in a SECURE
+    CONTEXT — `https://` or `localhost`. Over
+    `http://192.168.x.x:8000` (the LAN URL from [1.2]-B.1.2) the
+    browser BLOCKS the microphone. So in-app recording is impossible
+    today unless HTTPS is added — which is the commercial-phase reverse
+    proxy ([1.2]-B.1.3). This is why the capture path is upload-first.
+
+  A1 — [2.1]-A.1 — Capture source(s)
+    Options compared:
+      File upload — user uploads an existing audio file (from phone /
+        desktop) to the app. Needs no HTTPS. Works today over LAN HTTP.
+      Browser microphone recording — MediaRecorder via getUserMedia.
+        Needs HTTPS (secure context). Blocked over LAN HTTP.
+      Both — upload + record; record needs HTTPS.
+    DECIDED: [2.1]-A.1.2 — file upload now; browser recording deferred
+    to the HTTPS/commercial phase. The transport ([2.1]-A.2.1) accepts
+    any container ffmpeg decodes, so MediaRecorder's WebM/Opus will fit
+    later without a rebuild — the naming of the future path is part of
+    the decision.
+    Rejected: A.1.1 upload-only-only (drops the future naming — same
+    now but the future path is unnamed); A.1.3 both now (pulls the
+    commercial-phase reverse proxy forward — contradicts [1.2]-B.1.2's
+    deferral); A.1.4 browser recording only (blocked over LAN HTTP —
+    not viable).
+
+  A2 — [2.1]-A.2 — Capture format & transport
+    Upload lands on FastAPI. Transport options: multipart/form-data
+    (FastAPI UploadFile, streamed to a temp file) vs JSON base64
+    (inflates 33%, whole file in memory) vs raw binary body. Format:
+    accept ANY container ffmpeg decodes (WAV, FLAC, OGG, MP3, M4A,
+    WebM) — ffmpeg is already in the stack ([0.2]); the canonical form
+    is decided after decode (Part B). Size bound: a 30 s WAV ≈ 5 MB;
+    cap upload at a constant (e.g. 50 MB) to protect the 16 GB RAM host
+    ([1.2]-B.3.2).
+    DECIDED: [2.1]-A.2.1 — multipart/form-data upload (UploadFile),
+    streamed to a temp file; accept any container ffmpeg decodes;
+    upload size cap as a constant.
+    Reasons: one endpoint, any format; streaming avoids loading the
+    whole file in RAM; ffmpeg normalises.
+    Rejected: A.2.2 JSON base64 (+33% size, memory-bound — worse on
+    every axis); A.2.3 WAV only (rejects phone-typical M4A/OGG —
+    contradicts A.1.2); A.2.4 raw binary body (less standard than
+    multipart; no filename metadata).
+
+  A3 — [2.1]-A.3 — Sample acceptance rules
+    What the app rejects at intake — before any model work. Bounds
+    from the model family: zero-shot needs 5–30 s; embedding needs a
+    clip; [0.4] A1's committed data/samples/ set is 2–3 clips 5–15 s.
+    CapabilitySet ([1.3]-C.2.1) can declare per-model needs. The cheap
+    quality gate: RMS energy — reject near-silent recordings.
+    DECIDED: [2.1]-A.3.1 — constants-based acceptance at the API
+    boundary: per-clip duration min 5 s / max 30 s; sample count from
+    N_SAMPLES_FOR_CALIBRATION (constant); RMS energy gate rejects
+    near-silence; per-model bounds from CapabilitySet where declared
+    (model-tight bounds win); rejected → InvalidInputError
+    ([1.3]-B.3.1) — the API layer ([3.1]) maps to HTTP 4xx.
+    Reasons: explicit, testable, model-aware; the constants are the
+    [0.7] record.
+    Rejected: A.3.2 no rules (late failure inside adapter); A.3.3
+    CapabilitySet-only (no fallback when a model declares no duration
+    need); A.3.4 constants-only (a model needing more is mis-served).
+
+  A4 — [2.1]-A.4 — Capture UX mode
+    The app DISPLAYS a reading script — progressive: letters → words →
+    sentences → small paragraphs → large paragraphs — so the user has
+    guidance for what to say. The user records that script LOCALLY on
+    their own device (phone / recorder), then UPLOADS the recorded file
+    via [2.1]-A.2. The browser does not record (secure-context
+    constraint, A0). The script display is the in-app "prompt"; the
+    recording is local; the transport is upload. No browser recording.
+
+    WHY THE PROGRESSIVE SCRIPT — and who it serves
+    The engineer corrected an earlier "overkill" phrasing ("For
+    speaker embedding the progressive script is overkill"):
+
+      | Consumer                     | What it takes from the audio | Progressive coverage matters? |
+      | Speaker-embedding encoder    | voice identity — timbre,      | NO — content-agnostic; a     |
+      | (CPU-default, [1.1]-A.2.3)   | pitch, resonance; content-    | single clean clip gives the  |
+      |                              | agnostic                      | same embedding; all stages   |
+      |                              |                               | equivalent for it            |
+      | Fine-tune                    | adapts the model to the voice | YES — phonetic coverage:     |
+      | (GPU-branch, [1.1]-C.1.4)    |                               | letters → sound inventory;   |
+      |                              |                               | words → coarticulation;      |
+      |                              |                               | sentences → prosody;         |
+      |                              |                               | paragraphs → natural long-   |
+      |                              |                               | form rhythm                  |
+
+    So the script is UNNECESSARY FOR EMBEDDING; DESIGNED FOR FINE-TUNE.
+    For the embedding CPU-default path it is harmless and unneeded; for
+    the fine-tune GPU branch it is exactly the right data shape. One
+    script display serves both — nothing is wasted because the fine-tune
+    branch needs it anyway. This is the corrected phrasing — not
+    "overkill" but "unnecessary for embedding, designed for fine-tune".
+
+    DECIDED: [2.1]-A.4.1 — in-app progressive script display (letters →
+    words → sentences → paragraphs); user reads from screen, records
+    locally, uploads; no browser recording; the script is a HELPER, not
+    a gate — calibration accepts whatever was uploaded.
+    Reasons: works over LAN HTTP today; phonetic coverage preserved for
+    the fine-tune branch; the script is guidance not a gate; the
+    recording happens on the user's device with whatever tool they have.
+    Rejected: A.4.2 downloadable script (equivalent — can be both; not
+    the primary); A.4.3 no script (fine-tune data weak — the branch's
+    coverage need unmet); A.4.4 in-app prompted + browser recording
+    (requires HTTPS — commercial-phase feature); A.4.5 staged
+    progressive only (enforces coverage — overkill for embedding; more
+    uploads).
+
+  ── Part B — PREPROCESSING ──────────────────────────────────────────────
+
+  B0 — What preprocessing is for
+    The upload arrives as an arbitrary container / sample rate / level.
+    The model needs a canonical form: mono, PCM, one standard width,
+    trimmed, loudness-normalised, at the model's native rate — and the
+    raw upload retained so a model swap re-preprocesses from source.
+    ffmpeg is the decoder (system binary already in [0.2]); soundfile /
+    numpy handle in-Python array work.
+
+  B1 — [2.1]-B.1 — Decode & canonicalise
+    DECIDED: [2.1]-B.1.1 — ffmpeg decode → mono → canonical WAV PCM
+    16-bit (pcm_s16le); soundfile/numpy for in-Python processing.
+    Reasons: ffmpeg handles every container; 16-bit PCM mono is the
+    standard TTS/ASR interchange (models decode from 16-bit fine); one
+    canonical artefact.
+    Rejected: B.1.2 soundfile only (WAV/FLAC only — contradicts A.2.1's
+    any-container acceptance); B.1.3 pydub (extra layer for nothing);
+    B.1.4 in-memory decode, no canonical artefact ([2.3] re-decodes
+    every time; no manifest entry); B.1.5 float32 WAV (more precision,
+    bigger files; TTS/embedding training data is typically 16-bit — no
+    real gain).
+
+  B2 — [2.1]-B.2 — Silence trim
+    Leading / trailing silence wastes embedding / fine-tune context and
+    skews loudness stats. The trim must be EDGE-ONLY — internal pauses
+    are natural speech; trimming them would splice the audio and hurt
+    fine-tune prosody.
+    DECIDED: [2.1]-B.2.1 — ffmpeg silenceremove; edge-only trim;
+    internal pauses kept.
+    Reasons: no new dependency; edge-only trim is safe; standard filter.
+    Rejected: B.2.2 VAD library (webrtcvad / silero — new dep; VAD can
+    chop internal pauses if misconfigured); B.2.3 RMS threshold trim in
+    Python (no dep; cruder; may trim soft speech onsets); B.2.4 no trim
+    (wasted context; loudness stats skewed by silence).
+
+  B3 — [2.1]-B.3 — Loudness normalisation
+    Recordings arrive at different levels (phone mic, room, distance).
+    Consistent loudness matters for embeddings and fine-tune training
+    data.
+    DECIDED: [2.1]-B.3.1 — ffmpeg loudnorm; EBU R128 target as a
+    constant (I=−16 LUFS — the speech-standard target); one pass.
+    Reasons: standard; consistent perceived loudness; ffmpeg present.
+    Rejected: B.3.2 peak normalisation to −3 dBFS (same peak ≠ same
+    perceived loudness); B.3.3 RMS target (ignores spectral loudness
+    weighting); B.3.4 no normalisation (adds variance the model must
+    absorb).
+
+  B4 — [2.1]-B.4 — Sample-rate target
+    Models declare native_sample_rate in CapabilitySet ([1.3]-C.2.1) —
+    16 / 22.05 / 24 / 48 kHz across families. Two philosophies:
+    preprocess to the model's native rate (adapter needs no resample; a
+    swap re-preprocesses from the raw upload) vs a fixed pipeline rate
+    (canonical stable across swaps; the adapter resamples on call).
+    DECIDED: [2.1]-B.4.1 — model-native sample rate from
+    CapabilitySet.native_sample_rate; raw upload retained → re-preprocess
+    on model swap.
+    Reasons: adapter needs no resample; swap cost is re-preprocess from
+    raw (cheap); ties the artefact to the current model — acceptable
+    because raw is kept.
+    Rejected: B.4.2 fixed pipeline rate + adapter resamples (canonical
+    stable; adapter carries a resample step on every call); B.4.3
+    highest rate (48 kHz) + adapter downsamples (most information; bigger
+    files; adapter resample still needed); B.4.4 no resample — pass
+    upload rate (most models don't accept any rate).
+
+  B5 — [2.1]-B.5 — Output artefact & storage
+    The preprocessed sample must land somewhere durable and coherent
+    with [0.5] (data/ owned voicebuddy:hosted 2775, git-ignored). The
+    PROFILE DIRECTORY STRUCTURE is [2.2]'s design — so [2.1] fixes the
+    ARTEFACT FORMAT and the RETENTION POLICY, leaving path shape to
+    [2.2]. Retention question: keep the raw upload too? On model swap
+    (B.4.1) re-preprocessing needs the raw.
+    DECIDED: [2.1]-B.5.1 — both retained — raw upload under the
+    profile's raw dir (untouched source); canonical preprocessed WAV
+    under the profile's samples dir; a manifest entry per sample (id,
+    source, duration, sample rate, processed timestamp); exact dir
+    names settled in [2.2].
+    Reasons: re-preprocess on model swap; provenance; consistent with
+    [0.4] A1's manifest pattern.
+    Rejected: B.5.2 preprocessed only (re-preprocess impossible after
+    swap); B.5.3 raw only (repeated work; slow calibration); B.5.4 temp
+    only (contradicts [2.2] profile persistence).
+
+  ── Part C — FRONTEND CAPTURE UI SURFACE (DATA-SIDE ONLY) ───────────────
+
+  C0 — What "data-side only" means
+    The VISUAL design of the calibration UI is [4.4]'s decision. [2.1]-C
+    settles only the DATA OBLIGATIONS the frontend must fulfil for the
+    backend pipeline to work — what the frontend must SEND, and what it
+    must SHOW as feedback. Endpoint path / field names are [3.1]'s call.
+
+  C1 — [2.1]-C.1 — The capture contract
+    What the backend needs from the frontend for the flow to work:
+    the audio file (multipart, per A.2.1); optionally — which script
+    stage was recorded (if the user followed the progressive script —
+    A.4.1); optionally — a consent acknowledgement (C.3); the
+    accept/reject display feedback (the frontend shows the API's
+    response).
+    DECIDED: [2.1]-C.1.2 — file + optional stage label + optional
+    consent flag; the frontend sends what it has; the backend records
+    what arrives in the manifest entry (B.5.1).
+    Reasons: richer manifest; aligns the data shape with the fine-tune
+    branch's future needs; nothing forced.
+    Rejected: C.1.1 minimal (file only — no stage, no consent — the
+    manifest's stage / consent fields absent); C.1.3 full metadata
+    (client-computed duration/sample rate/format — the backend already
+    computes these after decode B.1 — duplication); C.1.4 no contract
+    (fails "what must the frontend deliver").
+
+  C2 — [2.1]-C.2 — Script delivery (where the script text comes from)
+    A.4.1 settled: the frontend DISPLAYS the progressive script; the
+    user reads from screen; records locally; uploads. Where does the
+    script text come from? The script is English only ([0.1] obj.4) and
+    MODEL-AGNOSTIC — progressive phonetic coverage serves any fine-tune
+    branch regardless of model.
+    DECIDED: [2.1]-C.2.1 — static text bundled in the frontend (a
+    constant in frontend/core/constants.ts or a local asset) — the
+    script is not model-dependent.
+    Reasons: zero backend work; offline-renderable; a swap doesn't
+    change it.
+    Rejected: C.2.2 backend endpoint serving the script (model-aware via
+    CapabilitySet — one more endpoint; a swap can change the script);
+    C.2.3 static + optional backend override (both — slight complexity).
+
+  C3 — [2.1]-C.3 — Consent / provenance capture
+    Per [0.4] A1: the committed data/samples/ carries README.md with
+    provenance + consent (own voice). For USER-UPLOADED samples (into
+    data/, git-ignored): the user is the only user, using their own
+    voice — consent is implicit at self-consumption. The commercial
+    phase changes this — other people's voices need explicit consent.
+    DECIDED: [2.1]-C.3.1 — the manifest reserves a consent field; at
+    self-consumption the value is "self" (the user's own voice,
+    implicit consent); an explicit checkbox + richer consent text
+    arrive at the commercial phase.
+    Reasons: design-ready (obj.8's "untapped capability" pattern);
+    no checkbox friction for self-consumption; the manifest's shape
+    supports commercial.
+    Rejected: C.3.2 consent checkbox from day 1 (friction on every
+    upload for the solo user); C.3.3 no consent design at all (commercial
+    has to add it); C.3.4 per-profile consent (less friction — but the
+    consent is really a relationship not a file; noted).
+
+  C4 — [2.1]-C.4 — Client-side validation before upload
+    [2.1]-A.3.1 settled the server-side acceptance rules — duration
+    5–30 s, size cap, RMS gate, CapabilitySet tightening. Should the
+    frontend also pre-check before the upload, or just let the server
+    reject?
+    DECIDED: [2.1]-C.4.1 — client checks size only (cheap — file.size
+    against the size-cap constant); server does the rest (duration,
+    format, RMS, CapabilitySet); server remains authoritative.
+    Reasons: fast rejection for obvious offenders; no decode work in
+    the browser; avoids duplicating the duration/RMS logic across both
+    sides.
+    Rejected: C.4.2 no client validation (simplest frontend; failed
+    upload always rejected by server); C.4.3 client full pre-check
+    (size + duration via AudioContext + format — duplicates server
+    logic; the two can drift); C.4.4 no validation either end
+    (contradicts A.3.1).
+
+
+WHERE
+  STAGE
+    Phase 2 — Backend — Voice Cloning & TTS Pipeline. The entry point —
+    where user audio enters the pipeline.
+  POSITION
+    Phase 2, first subsection. After [1.1] (model selection), [1.2]
+    (hosting), [1.3] (inference interface); before [2.2] (user profile
+    management — settles the profile dir layout the raw + samples dirs
+    live under), [2.3] (calibration training — consumes the preprocessed
+    sample), [2.4] (voice clone artifact), [2.5] (TTS synthesis), [2.6]
+    (audio encoding).
+  PREDECESSOR
+    [0.2] ffmpeg/soundfile/numpy; [0.4] A1 sample-set pattern; [0.5]
+    data/ ownership; [1.1]-A.2.3 hybrid; [1.1]-C.1.4 fine-tune GPU
+    branch; [1.2]-B.1.2 LAN HTTP (the mic-blocking fact); [1.2]-B.3.2
+    RAM 16 GB; [1.3]-B.1.1 operations; [1.3]-B.2.1 types; [1.3]-B.3.1
+    InvalidInputError; [1.3]-C.2.1 CapabilitySet.
+  SUCCESSOR
+    [2.2] profile dir layout (the raw/samples dirs and the manifest
+    location); [2.3] calibration training (reads the preprocessed
+    samples; emits VoiceReference); [2.5] TTS synthesis (the voice ref
+    it uses); [3.1] API endpoint (path / field names — the contract
+    [2.1]-C.1 described); [4.4] calibration UI (visual design — the
+    obligations [2.1]-C settled); devTracker (the ffmpeg pipeline, the
+    upload endpoint, the manifest writer); deployTracker (ffmpeg
+    presence on target); commercial phase (HTTPS → browser recording;
+    consent checkbox).
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : [1.1]-A.2.3 hybrid reading; [1.1]-C.1.4
+                         fine-tune GPU branch; [1.2]-B.1.2 LAN HTTP;
+                         [1.3]-B.1.1 operations; [1.3]-C.2.1
+                         CapabilitySet; [0.4] A1 sample pattern; [0.5]
+                         data/ ownership; the engineer's script-expectation
+                         and consent understanding.
+  Processing           : settle the capture source (upload now; recording
+                         deferred); transport (multipart streamed); the
+                         acceptance rules; the capture UX mode (in-app
+                         script display, record locally, upload);
+                         preprocessing (decode / mono / PCM 16-bit;
+                         silenceremove edge-only; loudnorm EBU R128;
+                         model-native sample rate; raw + preprocessed
+                         retention; manifest entry); the frontend data
+                         obligations (contract; script as static constant;
+                         consent field reserved; client size check).
+  Output               : a complete capture + preprocessing design ready
+                         for [2.2] to lay out the dirs, [2.3] to consume
+                         the samples, [3.1] to expose the endpoint, [4.4]
+                         to design the UI, devTracker to implement.
+  Software / libraries : ffmpeg (decode, silenceremove, loudnorm); soundfile
+                         (WAV PCM 16-bit); numpy (in-Python); FastAPI
+                         UploadFile (multipart streaming) — all already in
+                         the stack.
+  Pipeline position    : Phase 2 (voice pipeline) — entry point.
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  Objective 2 requires samples for calibration; objective 3 requires the
+  samples to be the user's voice; objective 4 (English now). [1.2]-B.1.2
+  settled plaintext LAN HTTP for self-consumption — which blocks the
+  browser microphone (getUserMedia needs a secure context). [1.1]-A.2.3
+  hybrid — embedding = content-agnostic CPU path; fine-tune = phonetic-
+  coverage GPU branch. The engineer's expectation of an in-app script
+  (letters → words → sentences → paragraphs) and their "downloadable as
+  .png/.txt" workaround surfaced the capture UX mode as a real decision.
+  The engineer also flagged a "what overkill?" on the earlier phrasing —
+  corrected: the script is unnecessary for embedding, designed for
+  fine-tune. And the consent question (self-consumption implicit; the
+  commercial phase explicit) was raised and settled.
+
+Suggestions (if any)
+  A.1 capture source : upload now + recording later (chosen) / upload
+                       only / both now / recording only
+  A.2 transport      : multipart streamed ffmpeg-decodable (chosen) /
+                       JSON base64 / WAV only / raw body
+  A.3 acceptance     : constants + CapabilitySet tightening (chosen) /
+                       no rules / CapabilitySet only / constants only
+  A.4 UX mode        : in-app progressive script + local record +
+                       upload (chosen) / downloadable / no script /
+                       prompted+record / staged only
+  B.1 decode         : ffmpeg → mono → PCM 16-bit (chosen) / soundfile
+                       only / pydub / in-memory / float32
+  B.2 trim           : silenceremove edge-only (chosen) / VAD / RMS /
+                       none
+  B.3 loudness       : loudnorm EBU R128 I=−16 LUFS (chosen) / peak /
+                       RMS / none
+  B.4 sample rate    : model-native + raw retained (chosen) / fixed
+                       rate / highest rate / upload rate
+  B.5 output         : raw + preprocessed retained + manifest (chosen) /
+                       preprocessed only / raw only / temp only
+  C.1 contract       : file + optional stage + optional consent (chosen)
+                       / minimal / full metadata / none
+  C.2 script source  : static frontend constant (chosen) / backend
+                       endpoint / static+override
+  C.3 consent        : manifest field reserved, "self" now (chosen) /
+                       checkbox day 1 / no design / per-profile
+  C.4 client check   : size only (chosen) / server-only / full client /
+                       neither
+
+Recommendation
+  Adopt the chosen items. Upload-only now (recording deferred to HTTPS /
+  commercial); multipart streamed upload, any ffmpeg-decodable
+  container, size-cap constant; acceptance constants + CapabilitySet
+  tightening; in-app progressive script display with local recording and
+  upload (the script is a helper — unnecessary for embedding, designed
+  for fine-tune); ffmpeg → mono → PCM 16-bit; silenceremove edge-only;
+  loudnorm EBU R128 (I=−16 LUFS constant); model-native sample rate with
+  raw retained for swap; raw + preprocessed retained under the profile
+  dir with a manifest entry; capture contract file + optional stage +
+  optional consent; script as a static frontend constant; consent field
+  reserved ("self" at self-consumption; explicit checkbox at commercial);
+  client checks size only.
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations after partwise
+  consultation (Parts A, B, C), with the secure-context fact and the
+  script-serving-both-paths correction taught before the decisions.
+  Part A : upload now (A.1.2); multipart ffmpeg-decodable (A.2.1);
+           acceptance constants + CapabilitySet (A.3.1); progressive
+           script display, record locally, upload (A.4.1).
+  Part B : ffmpeg → mono → PCM 16-bit (B.1.1); silenceremove edge-only
+           (B.2.1); loudnorm I=−16 LUFS (B.3.1); model-native rate +
+           raw retained (B.4.1); raw + preprocessed + manifest (B.5.1).
+  Part C : file + optional stage + optional consent (C.1.2); script
+           static constant (C.2.1); consent field reserved, "self" now
+           (C.3.1); client size check only (C.4.1).
+  Reason : filters — works over LAN HTTP; fits one-process-per-project;
+           reproducibility (raw retained for swap); public repo safety
+           (data git-ignored); the fine-tune branch's phonetic-coverage
+           need; learner-legibility; no new dependencies beyond the stack.
+
+Contribution to pipeline
+  Phase 2 (voice pipeline) — the entry point — where user audio enters
+  the pipeline.
+
+Expected output
+  A complete capture + preprocessing design: upload-only capture with
+  progressive script display; canonical PCM 16-bit mono samples; edge
+  trim; EBU R128 loudness; model-native rate; raw + preprocessed
+  retained; manifest entry; frontend data obligations. Handles
+  [2.1]-A.1 … [2.1]-C.4 for citation.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — Capture path
+
+  [2.1]-A.1.2   File upload now; browser recording deferred to the HTTPS /
+                commercial phase. (secure-context constraint:
+                getUserMedia needs HTTPS or localhost — LAN HTTP blocks
+                the mic.) The transport accepts any ffmpeg-decodable
+                container — MediaRecorder's WebM/Opus will fit later
+                without a rebuild.
+  [2.1]-A.2.1   multipart/form-data upload (FastAPI UploadFile),
+                streamed to a temp file; accept any container ffmpeg
+                decodes (WAV, FLAC, OGG, MP3, M4A, WebM); upload size
+                cap as a constant (e.g. 50 MB).
+  [2.1]-A.3.1   Acceptance constants at the API boundary:
+                  per-clip duration min 5 s / max 30 s
+                  N_SAMPLES_FOR_CALIBRATION (constant) — sample count
+                  RMS energy gate — rejects near-silence
+                  CapabilitySet per-model bounds where declared
+                    (model-tight wins)
+                rejected → InvalidInputError ([1.3]-B.3.1);
+                API layer ([3.1]) maps to HTTP 4xx.
+  [2.1]-A.4.1   In-app progressive script display (letters → words →
+                sentences → small paragraphs → large paragraphs); user
+                reads from screen, records locally, uploads; no browser
+                recording. The script is a HELPER, not a gate —
+                calibration accepts whatever was uploaded.
+
+Part B — Preprocessing
+
+  [2.1]-B.1.1   ffmpeg decode → mono → canonical WAV PCM 16-bit
+                (pcm_s16le); soundfile/numpy for in-Python processing.
+  [2.1]-B.2.1   ffmpeg silenceremove — edge-only trim; internal pauses
+                kept.
+  [2.1]-B.3.1   ffmpeg loudnorm — EBU R128 target as a constant
+                (I=−16 LUFS, the speech-standard target); one pass.
+  [2.1]-B.4.1   Model-native sample rate from
+                CapabilitySet.native_sample_rate; raw upload retained
+                → re-preprocess on model swap.
+  [2.1]-B.5.1   Both raw + preprocessed retained — raw upload under the
+                profile's raw dir; canonical preprocessed WAV under the
+                profile's samples dir; a manifest entry per sample
+                (id, source, duration, sample rate, processed timestamp);
+                exact dir names settled in [2.2].
+
+Part C — Frontend capture UI surface (data-side only)
+
+  [2.1]-C.1.2   Capture contract: file + optional stage label + optional
+                consent flag; the backend records what arrives in the
+                manifest entry (B.5.1).
+  [2.1]-C.2.1   Script text as a static frontend constant (a constant
+                in frontend/core/constants.ts or a local asset) —
+                model-agnostic; English-only.
+  [2.1]-C.3.1   Manifest reserves a consent field; self-consumption =
+                "self" (the user's own voice, implicit consent); an
+                explicit checkbox + richer consent text at the
+                commercial phase.
+  [2.1]-C.4.1   Client checks size only (file.size against the size-cap
+                constant); server authoritative for duration / format /
+                RMS / CapabilitySet.
+
+Teaching captured (not decisions)
+
+  Secure context (A0)
+    Browsers expose getUserMedia / MediaRecorder ONLY in a secure context
+    — https:// or localhost. Over http://192.168.x.x:8000 (the LAN URL
+    from [1.2]-B.1.2), the browser BLOCKS the microphone. This is why
+    the capture path is upload-first; in-app recording arrives with HTTPS
+    at commercial ([1.2]-B.1.3).
+
+  The script serves both paths — corrected phrasing
+    The earlier "overkill" was imprecise — the correct statement:
+      · Speaker-embedding encoder (CPU-default, [1.1]-A.2.3) — voice
+        identity only, content-agnostic — the script is UNNECESSARY.
+      · Fine-tune (GPU branch, [1.1]-C.1.4) — phonetic coverage —
+        the script is DESIGNED FOR IT.
+    So: unnecessary for embedding; designed for fine-tune. One script
+    display serves both — the fine-tune branch needs it anyway.
+
+  Async is not faster for CPU-bound (recall from [1.3]-A.2)
+    The upload / preprocessing path is I/O + subprocess work (ffmpeg) —
+    the caller-side offload pattern ([1.3]-A.2.1) applies; no need to
+    make the preprocessing async.
+
+  Cross-references (as applied)
+    - [0.2] ffmpeg / soundfile / numpy — the preprocessing stack
+    - [0.4] A1 — sample-set pattern (2–3 clips, manifest.template.json,
+      README provenance + consent) echoed in the manifest + consent
+      field
+    - [0.5] — data/ git-ignored; voicebuddy:hosted 2775
+    - [1.1]-A.2.3 — hybrid (embedding CPU / fine-tune GPU)
+    - [1.1]-C.1.4 — GPU branch = fine-tune capability
+    - [1.3]-B.1.1 — calibrate / extract_embedding operations consume
+      the preprocessed sample
+    - [1.3]-B.3.1 — InvalidInputError raised at the API boundary
+    - [1.3]-C.2.1 — CapabilitySet.native_sample_rate drives B.4.1
+    - [1.2]-B.1.2 — LAN HTTP (the mic-blocking fact)
+    - [1.2]-B.3.2 — RAM 16 GB (the size-cap constant)
+    - [1.2]-D.3.1 — Vite 5173 → API 8000; prod served by FastAPI
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - Profile dir layout — data/profiles/<id>/ raw + samples dirs + manifest
+    location → [2.2]
+  - Calibration training — consumes the preprocessed sample; emits
+    VoiceReference → [2.3]
+  - Upload endpoint path / field names → [3.1]
+  - Calibration UI visual design — the obligations [2.1]-C settled → [4.4]
+  - Consent checkbox + richer consent text → commercial phase
+  - Browser recording (MediaRecorder) → HTTPS / commercial phase
+  - Fine-tune branch's actual training → commercial phase
+  - Exact SynthesisRequest fields if any pipeline-side audio is bundled
+    → [2.5]
+  - Tick [2.1] (writeup accepted) — pending user confirm
+  - Tick 0.1–0.8 + 1.1 + 1.2 + 1.3 — still pending user confirm
+
+================================================================================
+END OF [2.1] AUDIO CAPTURE & PREPROCESSING
+================================================================================
+```
+
+**Filename**: `designTracker-2.1-audio_capture_preprocessing.txt` · directory `gpt/designTracker/`.
+
+Next: prompt **[2.2]** (user profile management) — where the profile dir layout lives.
