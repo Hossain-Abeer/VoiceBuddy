@@ -467,3 +467,39 @@ Effect   : 0.5 decides Linux paths only — Y530 Kali and T460s Ubuntu.
 ================================================================================
 END APPENDIUM A2
 ================================================================================
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A3 — amends [0.3]
+================================================================================
+Appended : 2026-12-24
+Amends   : [0.3] — Machines involved (GPU path)
+Reason   : The GPU-capable-path principle from [0.3]-B6 is elevated to a
+           project-level objective in [0.1] appendium A1. This appendium
+           records the cross-reference and the per-subsection obligation
+           it creates.
+
+CHANGES
+
+  A3.1  Cross-reference to [0.1] appendium A1
+        The dual-capable-foundation principle — CPU-only default +
+        untapped GPU branch — is now objective 8 ([0.1] A1).
+        [0.3]-B6 (native Kali CUDA on Y530; dev path must remain
+        GPU-capable) remains the machine-level decision it was.
+
+  A3.2  Per-subsection obligation (from [0.1] A1.1 / A1.3)
+        Every pipeline subsection that has a GPU-effective path designs
+        both CPU default + GPU branch. The obligation is anchored here
+        at the machine level (Y530 GPU-capable dev path; T460s CPU-only
+        default; commercial-phase GPU host).
+
+================================================================================
+END APPENDIUM A3
+================================================================================

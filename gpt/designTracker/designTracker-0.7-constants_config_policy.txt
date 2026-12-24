@@ -668,3 +668,59 @@ OPEN ITEMS / CARRIED FORWARD
 ================================================================================
 END OF 0.7 CONSTANTS & CONFIG POLICY
 ================================================================================
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A1 — amends [0.7]
+================================================================================
+Appended : 2026-12-24
+Amends   : [0.7] — Constants & config policy
+Reason   : The dual-capable-foundation principle ([0.1] appendium A1)
+           requires an activation mechanism. A config parameter
+           DEVICE=cpu|gpu (default cpu) switches the pipeline branch.
+
+CHANGES
+
+  A1.1  New config parameter — DEVICE
+        - Class        : config ([0.7]-A taxonomy)
+        - Type         : string enum — "cpu" | "gpu"
+        - Default      : "cpu" (constant default in constants module)
+        - Effective val: `.env` (repo-root, tracked) or per-machine
+                         override (shell/systemd env var) — situation-
+                         dependent, per [0.7] Step 3
+        - Where read   : backend `config.py` Settings; frontend not
+                         involved (device is a backend execution choice)
+        - Consumer     : model loading + inference subsections ([2.x]+)
+                         — CPU branch: ONNX Runtime CPU or PyTorch CPU;
+                         GPU branch: CUDA execution provider
+        - Commercial   : DEVICE=gpu on a GPU host
+        - Dev testing  : DEVICE=gpu possible on Y530 (GTX 1050, 16GB
+                         RAM) — noted, not a decision
+
+  A1.2  SETTLED CONTENT — config parameters list extended
+        DEVICE added alongside PORT, LOG_LEVEL, HF_HOME, TORCH_HOME,
+        DB_URL, VITE_API_BASE_URL.
+
+================================================================================
+END APPENDIUM A1
+================================================================================

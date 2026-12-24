@@ -134,3 +134,58 @@ OPEN ITEMS CARRIED FORWARD
 ================================================================================
 END OF 0.1 PROJECT OBJECTIVES
 ================================================================================
+
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A1 — amends [0.1]
+================================================================================
+Appended : 2026-12-24
+Amends   : [0.1] — Project objectives
+Reason   : The dual-capable-foundation principle — established at [0.3]
+           decision 1 / [0.3]-B6 — is elevated here to a project-level
+           objective so every downstream pipeline subsection designs both
+           paths. Previously it was a machine-level note only.
+
+CHANGES
+
+  A1.1  Objective 8 added — DUAL-CAPABLE FOUNDATION
+        VoiceBuddy must work on both device types:
+          - CPU-only (default) — T460s self-consumption target; no GPU
+          - GPU-capable (branch) — untapped by default; activated when
+            the commercial phase brings a GPU host (dedicated SaaS
+            server or self-built GPU server)
+        Every pipeline subsection that has a GPU-effective path designs
+        BOTH — CPU default + GPU branch — so the capability is tapped the
+        moment a GPU host exists. The GPU branch is developed as a
+        capability, not left to be written later.
+        Activation: config parameter DEVICE=cpu|gpu ([0.7] appendium A1);
+        default cpu.
+        Dev-time GPU testing: possible on Y530 (GTX 1050, 16GB RAM) —
+        noted, not a decision.
+
+  A1.2  Runtime dependency note
+        The chosen inference runtime (ONNX Runtime / PyTorch, to be
+        decided at [1.1]) must support both CPU and CUDA execution
+        providers — the GPU branch needs the CUDA provider available.
+
+  A1.3  What this implies downstream
+        Every pipeline subsection ([1.x]+/[2.x]+) that has a GPU-
+        effective path — model loading, inference, audio synthesis —
+        designs both paths and records them in its writeup. Where a
+        subsection is CPU-neutral, no branch is designed.
+
+  A1.4  SETTLED CONTENT — objectives list extended
+        Objectives 1–7 (from [0.1]) unchanged. Objective 8 added as
+        above.
+
+================================================================================
+END APPENDIUM A1
+================================================================================

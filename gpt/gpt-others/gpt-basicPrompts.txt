@@ -170,9 +170,12 @@ valid.
 now proceed to do its .txt writeup, make sure to include everything we've discussed and everything you taught me. be thorough
 
 
-[0.3] 
+[1.1]-B 
 confirm all your recommendations. 
-next part
+next 
+
+part 
+[1.1]-C
 
 [0.3] 
 confirm all your recommendations. 

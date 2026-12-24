@@ -339,17 +339,44 @@ Structure within a subsection [X.Y]:
 
 Global handle form (used in decision lists, Settled Content, appendiums,
 and any cross-subsection reference):
-  [X.Y]-A.1     — decision point
+  [X.Y]-A.1     — decision point (part A)
   [X.Y]-A.1.1   — option under it
+  [X.Y]-B.1     — decision point (part B); C.1 for part C; etc.
+  The part letter in the handle is the part the decision lives in —
+  never reuse A for a part-B decision.
 
 Decision list:
-  - Presented at the end of each part as a list of the SAME handles used
-    in the teaching turn — one line each, no renumbering, 1:1 correspondence.
+  - Presented at the end of each part as a MIRROR of the teaching
+    presentation — same order, same handles, same structure. One line
+    per decision point. No renumbering, no re-derived order.
   - Format: `[X.Y]-A.1: <chosen option / confirm-amend-reject>`.
   - No fresh numbering; no decision without its handle.
 
-Non-decision teaching (pure context, definitions, worked explanation) is
-UNNUMBERED prose — not a handle. Handles mark decisions only.
+Teaching presentation:
+  - The teaching turn has EXACTLY TWO lists — no third list:
+      (1) TEACHING list — numbered bullets (1, 2, 3 …). Each numbered
+          item IS a decision point, carrying its handle (A.1, A.2 …;
+          B.1, B.2 …) with its options nested inline (A.1.1, A.1.2 …)
+          — each option briefly taught — and a mandatory Recommendation.
+      (2) DECISION PROMPT — a mirror of the teaching list: same order,
+          same handles, same structure. One line per decision point.
+  - THERE IS NO STANDALONE CONTEXT / FRAMING SECTION. Context belongs
+    INSIDE the numbered decision item(s) it serves — at the head of the
+    relevant item, before its options. Global context that applies to
+    the whole part is one or two unlabelled lead-in sentences, NOT a
+    labelled section, NOT its own header. A labelled "Context:" /
+    "Framing:" / "Preamble:" block is a violation — it creates a third
+    component.
+  - Two components only, always: (1) the teaching list of numbered
+    decision items — each item carries its own context inline —
+    (2) the decision prompt mirror.
+  - Handles ride on the numbered decision-point bullets — no separate
+    "decision points" list, no separate context list.
+  - No fresh numbering in the decision prompt; no re-derived order.
+  - Comparisons are presented as TABLES, not bullet lists or prose —
+    where options are compared at a decision point (each option row
+    carries its handle in a Handle column); where families / approaches
+    / criteria sets / proposed numbers are compared in the framing.
 
 Subsection references — written as [x.y] everywhere (e.g. [0.5], [1.1]).
 
@@ -390,14 +417,17 @@ PHASE 0 — FIXED (eight subsections)
     Why   : Anchor for every downstream decision.
     How   : TBD — settled at 0.1.
     Where : project-level anchor (no pipeline contribution).
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
+        Appendium A1: objective 8 — dual-capable foundation (CPU default +
+                  untapped GPU branch); per-subsection dual-path
+                  obligation. See [0.1] writeup, appendium A1.
 
 [x] 0.2  TOOLCHAIN & ENVIRONMENT
     What  : Decide OS/runtimes/libraries/versions for dev and runtime.
     Why   : Reproducibility across machines.
     How   : TBD — settled at 0.2.
     Where : development infrastructure.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
     Appendium A1: uv (Python installer), pnpm (Node pm); WSL2-on-Y530
                   WITHDRAWN (dev = Kali per 0.3 B5); one shared toolchain
                   dir concept; per-project deps local; model weights
@@ -413,14 +443,17 @@ PHASE 0 — FIXED (eight subsections)
     Why   : Portability & deployment topology.
     How   : TBD — settled at 0.3.
     Where : deployment topology.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
+        Appendium A3: cross-ref to [0.1] A1 (dual-capable foundation);
+                  per-subsection dual-path obligation anchored here.
+                  See [0.3] writeup, appendium A3.
 
 [x] 0.4  REPO LAYOUT
     What  : Directory/file structure, .gitignore, portfolio-mirror note.
     Why   : Consistent structure across machines; repo doubles as portfolio.
     How   : TBD — settled at 0.4.
     Where : filesystem contract.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
     Appendium A1: .gitignore IDE category refined — .vscode/* ignored
                   except .vscode/settings.json + .vscode/extensions.json
                   (committed). See 0.4 writeup, appendium A1.
@@ -435,7 +468,7 @@ PHASE 0 — FIXED (eight subsections)
     Why   : VoiceBuddy data policy must be declared, not assumed.
     How   : TBD — settled at 0.5.
     Where : data flow contract.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
     Appendium A1: creds/ = secrets only; .env = config at repo root
                   (tracked); sync map + .env → GitHub. See 0.5 writeup,
                   appendium A1.
@@ -445,21 +478,24 @@ PHASE 0 — FIXED (eight subsections)
     Why   : Consistent readability, tooling, and review.
     How   : TBD — settled at 0.6.
     Where : meta-conventions.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 [x] 0.7  CONSTANTS & CONFIG POLICY
     What  : Centralization of constants; no magic numbers; amendment evidence.
     Why   : Reproducibility and traceability.
     How   : TBD — settled at 0.7.
     Where : configuration layer.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
+        Appendium A1: new config parameter DEVICE=cpu|gpu (default cpu);
+                  activation mechanism for the dual-capable foundation.
+                  See [0.7] writeup, appendium A1.
 
 [x] 0.8  APPENDIUM MECHANISM
     What  : Where later decision-changes are logged and back-referenced.
     Why   : Trackers must stay synchronized as decisions evolve.
     How   : TBD — settled at 0.8.
     Where : tracker maintenance mechanism.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 
 ================================================================================
@@ -471,21 +507,21 @@ PHASE 1 — BACKEND — AI MODEL LAYER  (provisional; amendable)
     Why   : Objective 1 — largest efficient model fitting hardware.
     How   : TBD — settled at 1.1.
     Where : pipeline stage 1 — model foundation.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 [ ] 1.2  MODEL HOSTING & SANDBOXING
     What  : Decide how the model process runs isolated per device constraints.
     Why   : Target device may host multiple models / apps; isolation needed.
     How   : TBD — settled at 1.2.
     Where : pipeline stage 1 — model runtime.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 [ ] 1.3  INFERENCE INTERFACE
     What  : Decide the contract between backend logic and the model service.
     Why   : Decouple backend from model internals; enable model swap.
     How   : TBD — settled at 1.3.
     Where : pipeline stage 1 — model I/O boundary.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 
 ================================================================================
@@ -497,42 +533,42 @@ PHASE 2 — BACKEND — VOICE CLONING & TTS PIPELINE  (provisional)
     Why   : Objective 2 — calibration needs sample intake.
     How   : TBD — settled at 2.1.
     Where : pipeline stage 2 — audio input.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 [ ] 2.2  USER PROFILE MANAGEMENT
     What  : Decide per-user profile structure and lifecycle.
     Why   : Objective 2 — calibration per user profile.
     How   : TBD — settled at 2.2.
     Where : pipeline stage 2 — profile data.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 [ ] 2.3  CALIBRATION TRAINING
     What  : Decide the training job consuming samples per profile.
     Why   : Objective 2 — samples train the AI per profile.
     How   : TBD — settled at 2.3.
     Where : pipeline stage 2 — calibration job.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 [ ] 2.4  VOICE CLONING ARTIFACT
     What  : Decide the resulting voice representation produced by calibration.
     Why   : Objective 3 — clone user voice for later TTS.
     How   : TBD — settled at 2.4.
     Where : pipeline stage 2 — voice clone artifact.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 [ ] 2.5  TTS SYNTHESIS
     What  : Decide text-to-speech synthesis using the cloned voice.
     Why   : Objective 3 — provide TTS audio.
     How   : TBD — settled at 2.5.
     Where : pipeline stage 2 — synthesis.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 [ ] 2.6  AUDIO ENCODING & EXPORT
     What  : Decide output encoding in open/non-proprietary formats.
     Why   : Objective 3 — export in open formats.
     How   : TBD — settled at 2.6.
     Where : pipeline stage 2 — output.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 
 ================================================================================
@@ -544,28 +580,28 @@ PHASE 3 — WEBAPP LOGIC  (provisional)
     Why   : Frontend needs a stable service contract.
     How   : TBD — settled at 3.1.
     Where : pipeline stage 3 — service contract.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 [ ] 3.2  FRONTEND–BACKEND BRIDGE
     What  : Decide transport between frontend and backend.
     Why   : WebApp logic needs reliable bidirectional transport.
     How   : TBD — settled at 3.2.
     Where : pipeline stage 3 — transport.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 [ ] 3.3  SESSION & STATE MANAGEMENT
     What  : Decide application state handling (profile, jobs, audio queue).
     Why   : Multi-step flows — upload → calibrate → synthesize → export.
     How   : TBD — settled at 3.3.
     Where : pipeline stage 3 — state.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 [ ] 3.4  JOB QUEUE HANDLING
     What  : Decide async execution for long-running calibration / TTS jobs.
     Why   : CPU inference is slow; UI must stay responsive.
     How   : TBD — settled at 3.4.
     Where : pipeline stage 3 — async execution.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 
 ================================================================================
@@ -577,42 +613,42 @@ PHASE 4 — FRONTEND  (provisional)
     Why   : Objective 5 — simple, user-friendly GUI.
     How   : TBD — settled at 4.1.
     Where : pipeline stage 4 — presentation.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 [ ] 4.2  AESTHETIC SYSTEM
     What  : Decide colors, typography, spacing, iconography.
     Why   : Objective 6 — minimalistic, modern, dark-tone/muted colors.
     How   : TBD — settled at 4.2.
     Where : pipeline stage 4 — visual language.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 [ ] 4.3  ANIMATION & TRANSITIONS
     What  : Decide motion rules for UI feedback.
     Why   : Objective 6 — smooth animations.
     How   : TBD — settled at 4.3.
     Where : pipeline stage 4 — motion.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 [ ] 4.4  CALIBRATION FLOW UI
     What  : Decide UI for sample capture and calibration start.
     Why   : Objective 2 — sample capture per user profile.
     How   : TBD — settled at 4.4.
     Where : pipeline stage 4 — calibration interface.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 [ ] 4.5  TTS & EXPORT FLOW UI
     What  : Decide UI for text input, synthesis, playback, export.
     Why   : Objectives 3 & 5 — TTS output + export + usability.
     How   : TBD — settled at 4.5.
     Where : pipeline stage 4 — synthesis interface.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 [ ] 4.6  LANGUAGE SCOPE (decision-only)
     What  : Decide how English-only scope is represented and extended later.
     Why   : Objective 4 — English only; scope for more later.
     How   : TBD — settled at 4.6.
     Where : pipeline stage 4 — capability boundary.
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 
 ================================================================================
