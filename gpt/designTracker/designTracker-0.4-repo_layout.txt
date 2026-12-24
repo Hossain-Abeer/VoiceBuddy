@@ -623,3 +623,45 @@ CHANGES
 ================================================================================
 END APPENDIUM A2
 ================================================================================
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A3 — amends [0.4]
+================================================================================
+Appended : 2026-12-24
+Amends   : [0.4] — Repo layout (top-level tree)
+Reason   : [1.2]-A.3.1 adds `deploy/` (deployment artefacts) to the repo
+           top level and `.dockerignore` at repo root. [0.4]'s top-level
+           tree did not include them.
+
+CHANGES
+
+  A3.1  Top-level dirs — add `deploy/`
+        deploy/
+          Dockerfile    — the recipe ([1.2]-A.3.1)
+          compose.yaml  — the runbook ([1.2]-A.3.1)
+        Single home for deployment artefacts (Docker assumed at
+        [1.2]-A.1.2).
+
+  A3.2  Top-level files — add `.dockerignore`
+        At repo root — Docker reads it from the build-context root
+        ([1.2]-A.3.1).
+
+  A3.3  SETTLED CONTENT / repo tree — updated
+        Top-level tree now includes `deploy/` and `.dockerignore`.
+
+================================================================================
+END APPENDIUM A3
+================================================================================

@@ -665,3 +665,54 @@ CHANGES
 ================================================================================
 END APPENDIUM A2
 ================================================================================
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A3 — amends [0.2]
+================================================================================
+Appended : 2026-12-24
+Amends   : [0.2] — Toolchain & environment
+Reason   : [0.2] settled "Containers now: none — revisit at 1.2" (and 0.2
+           appendium A1.8 restated it). [1.2] is reached; [1.2]-A.1.2
+           adopted Docker. This appendium retires the "none" and records
+           the Docker adoption.
+
+CHANGES
+
+  A3.1  Containers — RETIRED "none"; ADOPTED Docker
+        Was : "Containers now: none (revisit at 1.2)" — 0.2 SETTLED
+              CONTENT + A1.8.
+        Now : Docker adopted at [1.2]-A.1.2 — one container per project
+              (deployment-time, T460s). Docker installed on BOTH
+              machines via apt ([1.2]-D.1.1) — dev build-testing on
+              either machine. Docker daemon runs as root — accepted
+              for solo self-consumption.
+
+  A3.2  Toolchain — Docker is not in the USB-synced toolchain dir
+        Docker is a system daemon installed via apt; not part of
+        /home/abeer/dev/ ([0.5] sync unaffected).
+
+  A3.3  Prerequisites added
+        - Docker (apt) + abeer added to the docker group — both machines
+        - First build per machine pulls base images (python:3.12-slim;
+          node for the frontend build stage) — internet needed once
+        - First deploy pulls model weights into /opt/models/ — internet
+          needed once ([1.1]-C.5.1 fail-fast names the step)
+
+================================================================================
+END APPENDIUM A3
+================================================================================

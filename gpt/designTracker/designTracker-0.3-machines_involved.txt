@@ -564,3 +564,65 @@ CHANGES
 ================================================================================
 END APPENDIUM A4
 ================================================================================
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A5 — amends [0.3]
+================================================================================
+Appended : 2026-12-24
+Amends   : [0.3] — Machines involved (identity model E15/E16/E21)
+Reason   : [1.2]-A.1.2 (Docker, one container per project) adopted. The
+           container UID carries the isolation E15/E16 designed for
+           systemd + service user. E15's "exists to run one project's
+           systemd unit" is superseded — no systemd unit runs the app;
+           the Docker daemon does, with the container running as the
+           service user's host UID. E16's group remains host-side.
+
+CHANGES
+
+  A5.1  E15 — per-project service user: role narrowed, not removed
+        Was : a system account (no login shell, no sudo) that exists to
+              run one project's systemd unit.
+        Now : the UID the project's container runs as — USER in the
+              Dockerfile = voicebuddy's host UID, via
+              ARG HOST_UID=$(id -u voicebuddy) ([1.2]-B.7.1); owns the
+              mounted data/ and logs/. No systemd unit runs the app —
+              the Docker daemon does ([1.2]-A.1.2).
+        Still: exists on both machines, same UID ([0.5] A2).
+
+  A5.2  E16 — shared group: host-side, unchanged in mechanism
+        Still: group spanning login user + all service users; grants
+        shared path access on the HOST (abeer reads data/logs via
+        hosted 2775; service users read shared caches via hosted).
+        Note: inside a container, visibility is governed by the MOUNT
+        LIST, not by group bits ([1.2]-C.3.1). The group stays
+        host-side.
+
+  A5.3  E21 — non-root + sudo: unchanged
+        abeer remains the login user; sudo for apt; docker commands as
+        abeer via the docker group ([1.2]-D.1.1).
+
+  A5.4  Isolation ownership — moved
+        Was : UID separation + file permissions + systemd hardening
+              directives.
+        Now : Linux namespaces + cgroups (container); UID separation
+              is one boundary among several — the mount list is the
+              file-system boundary, per-project network the network
+              boundary ([1.2]-A.2.3, [1.2]-C.3.1).
+
+================================================================================
+END APPENDIUM A5
+================================================================================
