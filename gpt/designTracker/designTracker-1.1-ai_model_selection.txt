@@ -1,0 +1,705 @@
+================================================================================
+[1.1] — AI MODEL SELECTION & HARDWARE FIT
+companion writeup to designTracker [1.1]
+================================================================================
+
+WHAT
+  IDENTITY
+    The choice of the local AI voice-cloning / TTS model for VoiceBuddy
+    under the T460s hardware scope — plus the decision-making apparatus
+    (criteria, benchmark procedure, quality metric, selection rule) by
+    which that choice is made, and the model-layer infrastructure that
+    surrounds it (runtime stack, weight storage, version pinning,
+    fail-fast, GPU-branch mechanics).
+  SCOPE
+    Includes: the cloning-approach taxonomy; the reading of objective 2
+    ("calibration trains the AI"); the evaluation criteria C1–C11; the
+    efficiency definition ("best possible utilization of available
+    hardware on T460s"); the "largest efficient model" formula; the
+    license posture; the candidate shortlist; the inference-runtime
+    stack; the benchmark procedure; the quality-benchmark metric; the
+    selection rule; the provisional nominees; the GPU-branch mechanics;
+    the GPU-phase target deferral; weight storage; version pinning;
+    startup fail-fast; Y530 GPU-testing note.
+    Excludes: actual measurement runs (devTracker §0 benchmark —
+    numbers that decide B.5.1); the calibration training pipeline
+    ([2.3]); TTS synthesis ([2.5]); audio encoding ([2.6]); the
+    inference interface ([1.3]); model hosting/sandboxing ([1.2]);
+    Docker ([1.2]); the calibration flow UI ([4.4]).
+  QUESTION
+    Which local voice-cloning/TTS model should VoiceBuddy host, on a
+    CPU-only i5 / 20GB / Ubuntu T460s target — judged by measured
+    hardware utilization rather than arbitrary thresholds — while
+    keeping a GPU branch available for the commercial phase (objective
+    8), and with a commercial-compatible license, a public repo, and a
+    dual-provider runtime stack?
+  SETTLED FORM
+    Part A — four-family taxonomy; hybrid calibration reading
+    (embedding = CPU-default; fine-tune = GPU-branch); criteria C1–C11;
+    efficiency = measured on T460s (no a-priori thresholds); "largest"
+    = largest peak-RAM footprint T460s can run; commercial-compatible
+    license mandatory; no family pre-commitment; quality = benchmarked.
+    Part B — shortlist of six (OpenVoice V2, StyleTTS2, Piper,
+    SpeechTTS5, Bark, F5-TTS); both runtimes (ONNX where exported,
+    PyTorch otherwise; CUDA EP for GPU); benchmark procedure (T460s,
+    DEVICE=cpu, 3 texts + fixed reference clip, N=5 median, RTF / peak
+    RAM / disk / cold load); quality = speaker similarity + ASR
+    round-trip + owner listen tie-break; selection = gate →
+    largest measured peak-RAM footprint; provisional nominees
+    OpenVoice V2 + StyleTTS2.
+    Part C — GPU branch: same weights on CUDA provider + fine-tune
+    capability + larger-variant option kept open; GPU-phase targets
+    deferred (revisit trigger = GPU host exists); hybrid weight storage
+    (/opt/models/ + HF cache); pin revision + checksum; fail-fast on
+    missing/corrupt model; Y530 GPU testing noted, optional.
+
+
+WHY
+  DEMAND
+    Objective 1 requires the "largest efficient model in the scope of
+    available hardware" — a phrase with no number. Without this
+    subsection: no criteria, no benchmark procedure, no selection rule,
+    no license posture, no runtime stack, no weight-storage policy.
+    Objective 8 ([0.1] appendium A1) requires the CPU-only default plus
+    an untapped GPU branch — the model layer must expose both. Objective
+    7 (commercial-service posture) requires commercial-compatible
+    licenses. Constraints already fixed: T460s = i5, 20GB @ 2132 MT/s,
+    CPU-only (0.3); Python 3.12 / FastAPI / uv (0.2); weights unsynced
+    per-machine into /opt/models/ (0.3, 0.5); English-only now; open
+    export via ffmpeg; DEVICE=cpu|gpu config parameter ([0.7] A1).
+  OBJECTIVE TIE
+    0.1 obj.1 (model for hardware); obj.2 ("calibration trains");
+    obj.3 (cloning); obj.4 (English now, extensible); obj.7
+    (commercial posture); obj.8 (dual-capable foundation).
+  IF UNDECIDED
+    Model choice happens in devTracker by accident; criteria arbitrary;
+    license breaches discovered late; runtime stack improvised; a
+    CPU-only target gets a GPU-only model; the GPU branch has no design.
+  FILTERS
+    (a) T460s hardware accuracy, (b) dual-capable foundation (obj.8),
+    (c) commercial-compatible license (obj.7), (d) measured-not-decreed
+    efficiency, (e) reproducibility (C8), (f) ecosystem support
+    (Python-native, CPU inference).
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [0.1] appendium A1 — objective 8 (dual-capable foundation):
+      CPU-only default + untapped GPU branch; every pipeline subsection
+      designs both where a GPU-effective path exists.
+    - [0.3] appendium A3 — per-subsection dual-path obligation anchored
+      at the machine level.
+    - [0.7] appendium A1 — DEVICE=cpu|gpu config parameter (default
+      cpu); activation mechanism for the dual-capable foundation.
+    - [0.3]-B6 — Y530 GPU path = native Kali CUDA; not used for
+      self-consumption; dev path must remain GPU-capable.
+    - [0.5] — /opt/models/ shared cache; HF_HOME=/opt/models/hf,
+      TORCH_HOME=/opt/models/torch; unsynced per machine.
+
+
+HOW
+
+  ── Part A — PROBLEM SPACE ──────────────────────────────────────────────
+
+  A1 — [1.1]-A.1 — Cloning-approach taxonomy
+    Voice cloning decomposes into three capabilities:
+      TTS synthesis        — text → audio
+      Speaker conditioning — "in this voice"
+      Calibration          — samples → voice reference
+    Different models cover different subsets; calibration is designed
+    in [2.x]. Objective 1 asks for the *largest efficient local model
+    in available-hardware scope*; objective 8 ([0.1] A1) requires a
+    dual-capable foundation — CPU-only default (T460s) + untapped GPU
+    branch (commercial GPU host).
+
+    Four approaches exist:
+      Zero-shot        — a short reference clip (5–30 s) fed at
+                         inference alongside the text; the model
+                         synthesises in that voice immediately. No
+                         training. Cheap.
+      Speaker embedding — a separate encoder maps any clip → a fixed
+                         vector; the TTS conditions on that vector.
+                         Extraction only; no training. Cheap.
+      Fine-tune /      — pretrained model trained further on the
+        adaptation       user's samples → per-user model (or adapter).
+                         Genuinely trains; GPU-class compute.
+      Hybrid           — base = zero-shot / speaker-embedding; optional
+                         light adaptation per profile. Mixed — fits
+                         the CPU-default + GPU-branch split.
+
+    DECIDED: [1.1]-A.1.1 — adopt the four-family taxonomy. Accurately
+    covers the space; maps cleanly onto [2.x] calibration; hybrid
+    naturally fits the CPU-default + GPU-branch split.
+
+  A2 — [1.1]-A.2 — "Calibration trains the AI" — reading of objective 2
+    Objective 2 says the calibration takes samples which *"trains the
+    AI"*. T460s is CPU-only (i5, 20GB, no GPU, per [0.3]). Genuine
+    fine-tune (family C) on CPU-only is very slow — likely impractical
+    at self-consumption; embedding extraction (B) is cheap. Objective
+    8 ([0.1] A1) confirms: CPU default now; GPU branch untapped;
+    activated at commercial phase (GPU host). The GPU-capable dev path
+    on Y530 is preserved ([0.3]-B6) — dev-side only, not the target.
+
+    DECIDED: [1.1]-A.2.3 — hybrid reading. Speaker embedding is the
+    CPU-default path; fine-tune is the GPU-branch path, developed as a
+    capability and tapped at commercial phase. Honours obj.2 + obj.8;
+    both paths designed.
+
+  A3 — [1.1]-A.3 — Evaluation criteria set
+    Part B benchmarks candidates; the criteria must be settled first
+    and trace to objectives. Stack already settled — Python 3.12,
+    FastAPI, uv ([0.2]); open-format export via ffmpeg ([0.2]);
+    English-only now, extensible ([0.1] obj.4); weights are
+    per-machine downloads into /opt/models/ ([0.3]/[0.5]);
+    dual-capable foundation (obj.8 — [0.1] A1); DEVICE=cpu|gpu config
+    parameter ([0.7] A1).
+
+    Criteria derived from objectives:
+      C1  Hardware fit — CPU, 20GB RAM, disk footprint, load time
+          (obj.1)
+      C2  CPU inference speed — RTF ≤ 1 minimum (obj.1)
+      C3  Cloning fidelity — speaker similarity, naturalness,
+          intelligibility (obj.3)
+      C4  Calibration fit — samples needed; trains or encodes (obj.2)
+      C5  License — commercial-compatible eventually (obj.7)
+      C6  Language scope — English now, extensible (obj.4)
+      C7  Ecosystem — Python-native, active, CPU inference support
+          (practical)
+      C8  Reproducibility — deterministic reload, self-contained
+          (obj.1)
+      C9  Audio format — emits PCM/WAV; ffmpeg handles export (obj.3)
+      C10 Disk footprint — GB-scale OK, tens of GB not
+          ([0.3]/[0.5])
+      C11 Dual-provider support — CPU + CUDA execution paths
+          available (obj.8, [0.1] A1)
+
+    DECIDED: [1.1]-A.3.1 — adopt C1–C11 as listed. Each traces to an
+    objective; Part B evaluates against all; C11 enforces obj.8.
+
+  A4 — [1.1]-A.4 — Efficiency, defined
+    Objective 1 says "efficiency must be optimal" — a sentence with no
+    number. Two paths were compared:
+      · Fixed numeric thresholds (arbitrary figures set before any
+        measurement) — tight (RTF ≤ 1.0 / RAM ≤ 8GB / disk ≤ 4GB /
+        load ≤ 60s), stricter, or loose (RTF ≤ 2.0 / RAM ≤ 12GB /
+        disk ≤ 8GB / load ≤ 120s).
+      · Measured hardware utilization (chosen) — the efficiency is
+        measured on T460s; thresholds are read off the measurements,
+        not decreed beforehand. "Acceptable" is decided in Part B
+        against real data.
+
+    The engineer's definition: *efficiency = best possible utilization
+    of the available hardware in the system* — target device T460s —
+    not any benchmark or figure set a priori.
+
+    DECIDED: [1.1]-A.4.4 — no a-priori thresholds; efficiency =
+    measured hardware utilization on T460s; Part B benchmarks each
+    candidate's RTF, peak RAM, disk, load time on the actual machine
+    and selects by measurement. Thresholds never guessed; "acceptable"
+    fixed in Part B with real data.
+
+  A5 — [1.1]-A.5 — "Largest efficient model" formula
+    The engineer's clarification: "largest" means the most RAM-consuming
+    model — in GB footprint and data-transfer demand — given T460s's
+    RAM (20 GB @ 2132 MT/s), in respect of token speed and quality.
+
+    Mechanics:
+      Memory footprint ≈ parameters × bytes per parameter
+        (fp32 4 B · fp16 2 B · int8 1 B) — footprint is the real
+        capacity proxy; parameter count is only its shadow.
+      Bandwidth bounds speed — each generation step must read the
+        model weights from RAM. Speed ≈ bandwidth ÷ model size. On
+        T460s (≈ 34 GB/s dual-channel, DDR4-2133) a 4 GB model reads
+        in ~0.12 s per step; an 8 GB model in ~0.24 s — twice as slow
+        at the same RAM.
+      Disk ≠ RAM — the model file on disk loads into RAM, plus
+        activations and context; peak RAM at inference is the real
+        ceiling.
+
+    Options compared:
+      A.5.1 Largest parameter count    — count-first; parameters alone
+            don't say footprint (quantisation changes it) nor speed.
+      A.5.2 Best quality-per-GB       — efficiency-first; prefers
+            smaller models; under-reads "largest".
+      A.5.3 Smallest model clearing a quality bar — inverse of obj.1.
+      A.5.4 Largest peak-RAM footprint T460s can actually run — by
+            measurement in Part B, weighed against token speed and
+            quality. Bounded by T460s's RAM (20 GB) and bandwidth
+            (2132 MT/s); disk is a separate number.
+
+    DECIDED: [1.1]-A.5.4 — captures "largest" as the engineer means
+    it: the biggest memory footprint the machine can actually run at
+    the accepted speed, which is also the closest proxy to quality.
+
+  A6 — [1.1]-A.6 — License posture
+    Objective 7 is commercial-service posture; the repo is public from
+    start ([0.4]). Some well-known cloning models are non-commercial
+    by license (research-only / CC-BY-NC) — they'd have to be swapped
+    at commercial phase or break obj.7. The license of the selected
+    model matters.
+
+    DECIDED: [1.1]-A.6.1 — commercial-compatible license mandatory.
+    Research-only / non-commercial candidates excluded from selection
+    (may be studied only). Prevents a mid-project switch.
+
+  A7 — [1.1]-A.7 — Architecture-family preference
+    Three families exist (plus a component, the vocoder):
+      End-to-end neural TTS (VITS / StyleTTS) — single network text →
+        waveform; very compact; often exported to ONNX for CPU speed.
+        Fastest on CPU; quality good but not top tier; cloning varies
+        per model. ONNX Runtime CPU + CUDA providers typical.
+      Autoregressive codec LMs (EnCodec / DAC) — audio → discrete
+        tokens; LM generates sequentially. High quality and cloning;
+        slow per second of audio; RAM heavy. PyTorch CPU + CUDA
+        typical.
+      Diffusion / flow-matching — iterative denoising. Very high
+        quality and cloning; slowest on CPU. PyTorch CPU + CUDA
+        typical.
+      Vocoder (component, not a full model) — spectrogram/latents →
+        waveform (HiFi-GAN, BigVGAN).
+    Quality vs CPU speed runs diffusion > AR codec-LM > VITS/StyleTTS;
+    CPU practicality runs the opposite way. Objective 8 requires the
+    chosen family's inference stack to expose both CPU and CUDA
+    execution paths.
+
+    DECIDED: [1.1]-A.7.1 — no pre-commitment; Part B benchmarks all
+    three families, each checked for dual-provider support (C11).
+    Data-driven selection; obj.8 honoured.
+
+  A8 — [1.1]-A.8 — Quality benchmarking approach
+    The engineer said quality could use "benchmarking of some sort,
+    but not sure what". Four families of quality metric:
+      Subjective listening (MOS-style) — owner listens and rates
+        naturalness / similarity. Ground truth; free. Subjective;
+        slow; one listener.
+      Speaker similarity — speaker-verification encoder (ECAPA-TDNN,
+        WavLM-based) → cosine similarity between reference and
+        synthesised audio. Objective, repeatable. A proxy, not human
+        perception.
+      ASR round-trip (WER) — transcribe synthesised audio via ASR,
+        compare to input text. Objective; catches garbled speech.
+        Doesn't measure voice similarity.
+      Learned naturalness predictors (UTMOS, MOSNet) — model estimates
+        a MOS score. Automatic, cheap. Trained on other data — domain
+        gap.
+
+    DECIDED: [1.1]-A.8.1 — quality judged by benchmark; the specific
+    metric is chosen in Part B (needs the candidate shortlist).
+
+  ── Part B — CANDIDATES, BENCHMARK, SELECTION ───────────────────────────
+
+  B1 — [1.1]-B.1 — Candidate shortlist
+    The gate: A.6.1 (commercial-compatible license mandatory), C11
+    (dual-provider CPU+CUDA support), A.7.1 (no family pre-commitment —
+    all three families benchmarked), A.2.3 (hybrid — embedding-based
+    cloning CPU path). Draft shortlist from model knowledge — licenses
+    flagged verify at install (devTracker), since they can change.
+
+    Candidates:
+      OpenVoice V2      — tone-colour converter + MeloTTS base
+                          (embedding family); zero-shot via converter;
+                          MIT; good — MeloTTS CPU-fast; converter light.
+      StyleTTS2         — end-to-end neural TTS; zero-shot variant;
+                          MIT; moderate (ONNX path).
+      Piper             — VITS (ONNX); fine-tune only — not zero-shot;
+                          MIT code; voice licenses vary; excellent —
+                          fastest CPU.
+      SpeechT5          — encoder-decoder + speaker embedding;
+                          speaker-embedding (x-vector); MIT; moderate.
+      Bark              — AR codec LM (EnCodec); zero-shot (speaker
+                          prompt); MIT; slow.
+      F5-TTS            — flow-matching (diffusion family); zero-shot;
+                          MIT; very slow.
+
+    Excluded (A.6.1 gate):
+      XTTS v2           — CPML — non-commercial. Studied only.
+      ChatTTS           — AGPL-3.0 — webapp copyleft. Excluded.
+
+    Noted:
+      Kokoro            — style TTS; no zero-shot cloning; Apache 2.0;
+                          excellent CPU — fine-tune branch only.
+      Zonos             — diffusion-ish; zero-shot; Apache 2.0; slow;
+                          possible extension.
+
+    DECIDED: [1.1]-B.1.1 — adopt the gated shortlist (six candidates;
+    covers all three families + embedding family; measurement drops
+    the slow ones).
+
+  B2 — [1.1]-B.2 — Inference runtime stack
+    C11 requires CPU + CUDA execution paths. Two runtimes deliver:
+      PyTorch       — native for most models; CUDA available; CPU
+                      inference slow.
+      ONNX Runtime  — CPU execution provider is fast; CUDA EP for the
+                      GPU branch; only models with an ONNX export
+                      (Piper yes; Bark/SpeechT5 maybe not).
+
+    DECIDED: [1.1]-B.2.3 — both runtimes: ONNX where the model exports
+    (Piper, StyleTTS2), PyTorch otherwise; CUDA EP serves the GPU
+    branch. Best CPU speed where possible; widest model support; two
+    stacks to maintain.
+
+  B3 — [1.1]-B.3 — Efficiency benchmark procedure
+    A.4.4: no a-priori thresholds — efficiency is measured on T460s.
+    The procedure:
+      Machine    : T460s, DEVICE=cpu, CPU-only
+      Inputs     : fixed — 3 texts (short ~10 words, medium ~30, long
+                   ~80) + a fixed reference clip (owner's own voice,
+                   15–30 s)
+      Runs       : N=5 per text, median reported
+      Metrics    : RTF (wall-clock synthesis ÷ audio duration);
+                   peak RAM (RSS); disk footprint (weights size);
+                   cold load time (start → first audio)
+      Output     : logged to CSV
+
+    DECIDED: [1.1]-B.3.1 — adopt as described. Fixed inputs make
+    candidates comparable; medians smooth noise.
+
+  B4 — [1.1]-B.4 — Quality benchmark metric
+    A.8.1 deferred the metric to here — with the shortlist in hand.
+    Options: speaker similarity (cosine) · ASR round-trip WER ·
+    subjective listening · UTMOS learned naturalness · combination.
+
+    DECIDED: [1.1]-B.4.5 — combination: speaker similarity (primary)
+    + ASR round-trip (intelligibility) + brief owner listen
+    (tie-break). Objective metrics carry the ranking; the owner's ear
+    decides close calls.
+
+  B5 — [1.1]-B.5 — Selection rule (operationalises A.5.4)
+    A.5.4: largest peak-RAM footprint T460s can run — weighed against
+    token speed and quality. Operationally:
+      Gate  — license (A.6.1) + dual-provider (C11) + measurable to
+              run on T460s.
+      Rank  — by measured peak-RAM footprint.
+
+    DECIDED: [1.1]-B.5.1 — gate → largest measured peak-RAM footprint
+    among those that run; RTF and quality as the weighing/tie-break.
+    Literal A.5.4.
+
+  B6 — [1.1]-B.6 — Provisional selection vs defer
+    The actual measurements run in devTracker (§0 env setup + benchmark).
+    Design can defer the pick or nominate provisionally.
+    Options: defer entirely · provisional nominees now · nominee +
+    fallback list.
+
+    DECIDED: [1.1]-B.6.2 — provisional nominees OpenVoice V2 and
+    StyleTTS2 (the two CPU-plausible + MIT + cloning-capable ones)
+    get installed first; the benchmark decides with B.5.1. Gives
+    devTracker a first install target; rule B.5.1 still decides.
+
+  ── Part C — MODEL-LAYER INFRASTRUCTURE ─────────────────────────────────
+
+  C1 — [1.1]-C.1 — GPU-branch mechanics for the model layer
+    Objective 8 ([0.1] A1) requires the GPU branch to exist, untapped.
+    The activation switch is DEVICE=cpu|gpu ([0.7] A1). What actually
+    changes in the model layer when it flips to gpu?
+    Options: same weights on CUDA provider only · different larger GPU
+    variant · GPU unlocks extra capabilities (fine-tune, streaming) ·
+    combination.
+
+    DECIDED: [1.1]-C.1.4 — combination: same weights on CUDA provider
+    (C.1.1) + GPU unlocks the fine-tune capability (A.2.3) and
+    optionally a larger variant later (C.1.2). Runtime switch for the
+    same model; GPU branch is where fine-tune lives; larger-variant
+    option kept open, not built now.
+
+  C2 — [1.1]-C.2 — GPU-phase efficiency targets
+    A.4.4 set no a-priori CPU thresholds — measurement decides. The
+    GPU phase has no host yet (commercial); its targets cannot be
+    measured.
+    DECIDED: [1.1]-C.2.1 — defer; revisit trigger = a GPU host exists
+    (commercial phase). GPU-phase targets are an appendium at
+    commercial phase.
+
+  C3 — [1.1]-C.3 — Model weights storage and download
+    /opt/models/ was settled as the shared cache ([0.5]);
+    HF_HOME=/opt/models/hf for HF-distributed models. What is still
+    open: how models arrive, and the structure per model.
+    Options: per-model dirs + manifest · HF cache only · pip-installed
+    model packages · hybrid.
+
+    DECIDED: [1.1]-C.3.4 — hybrid — HF cache for HF-distributed models
+    (C.3.2), per-model dirs under /opt/models/<model-name>/ for others
+    (C.3.1); a manifest per model records source URL, version, license,
+    checksum. Covers both distribution styles; provenance recorded for
+    every model.
+
+  C4 — [1.1]-C.4 — Reproducibility pinning (C8)
+    C8 requires deterministic reload and a self-contained model. How
+    is a model *version* pinned so a rebuild picks the same weights?
+    Options: pin revision hash + checksum · pin name/tag only
+    (mutable) · vendor weights into the repo (contradicts [0.3]).
+
+    DECIDED: [1.1]-C.4.1 — pin the model revision (HF commit hash /
+    release tag) + checksum of the weights, recorded in the model
+    manifest. Reproducible; detects weight drift.
+
+  C5 — [1.1]-C.5 — Fallback behaviour at startup
+    What happens if the model file is missing or corrupted at startup?
+    Options: fail-fast · auto-download on first run · graceful
+    degradation.
+
+    DECIDED: [1.1]-C.5.1 — fail-fast; clear startup error naming the
+    expected path and the download instruction. Matches the [0.7]
+    fail-fast pattern; a missing model must not silently degrade.
+
+  C6 — [1.1]-C.6 — Testing the GPU branch
+    Y530 has a GTX 1050 and 16 GB RAM ([0.3]). The GPU branch could be
+    exercised there — but the RAM is tight and the target has no GPU.
+    Options: note only · mandatory GPU-branch test on Y530 ·
+    no testing until a GPU host exists.
+
+    DECIDED: [1.1]-C.6.1 — note only; the GPU branch is testable on
+    Y530 (GTX 1050, 16 GB); testing is optional, not a self-consumption
+    step. Keeps the capability honest without committing to a test
+    regimen on an under-spec'd dev box.
+
+
+WHERE
+  STAGE
+    Phase 1 — Backend — AI Model Layer. This subsection is the model
+    foundation for the rest of the pipeline.
+  POSITION
+    Phase 1, first subsection. After all of Phase 0 ([0.1]–[0.8]);
+    before [1.2] (model hosting & sandboxing), [1.3] (inference
+    interface), and all of [2.x] (voice pipeline).
+  PREDECESSOR
+    [0.1] objectives + A1 (obj.8 dual-capable); [0.2] toolchain;
+    [0.3] machines + A3 (GPU path); [0.5] /opt/models + HF_HOME/
+    TORCH_HOME; [0.7] config + A1 (DEVICE=cpu|gpu).
+  SUCCESSOR
+    [1.2] model hosting & sandboxing (the chosen model's process runs
+    there; DEVICE wiring); [1.3] inference interface (contract around
+    the chosen model); [2.3] calibration training (embedding path on
+    CPU, fine-tune path on GPU); [2.5] TTS synthesis (uses the chosen
+    model); devTracker §0 (benchmark — actual numbers); deployTracker
+    (clone + model download per machine at /opt/models/).
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : [0.1] objectives incl. obj.8 (dual-capable
+                         foundation); [0.2] stack; [0.3] T460s hardware;
+                         [0.5] /opt/models + HF/TORCH env; [0.7] config
+                         + DEVICE parameter.
+  Processing           : settle the cloning-approach taxonomy and the
+                         "trains" reading; settle the criteria; define
+                         efficiency as measured utilization; define the
+                         "largest" formula; settle license posture;
+                         shortlist candidates; settle runtime stack,
+                         benchmark procedure, quality metric, selection
+                         rule; nominate provisionally; settle model-
+                         layer infrastructure (GPU branch, storage,
+                         pinning, fail-fast, testing note).
+  Output               : a model-selection design complete enough for
+                         devTracker to install + benchmark + pick by
+                         the settled rule; model-layer infrastructure
+                         decisions usable by [1.2]/[1.3]/[2.x].
+  Software / libraries : ONNX Runtime + PyTorch (runtime stacks);
+                         speaker-verification encoder (quality metric);
+                         ASR (faster-whisper for round-trip WER).
+  Pipeline position    : Phase 1 (backend, AI model layer) — first
+                         subsection. Runs before the voice pipeline
+                         ([2.x]).
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  Objective 1 asks for the "largest efficient model in the scope of
+  available hardware" — with no number for "efficient" and no formula
+  for "largest". T460s is CPU-only, i5, 20 GB @ 2132 MT/s (slow DDR4-
+  2133). Objective 8 ([0.1] A1) requires a dual-capable foundation —
+  CPU-only default + untapped GPU branch. Objective 7 requires
+  commercial-compatible licenses. Weights are unsynced per-machine into
+  /opt/models/ ([0.3], [0.5]). DEVICE=cpu|gpu is the activation switch
+  ([0.7] A1). The engineer insisted efficiency = measured hardware
+  utilization on T460s (not arbitrary thresholds), and "largest" =
+  biggest RAM footprint the machine can sustain. During consultation
+  the engineer surfaced that quality needs a benchmark but the specific
+  metric is uncertain — deferred to Part B.
+
+Suggestions (if any)
+  A.1 taxonomy        : four-family (chosen) / different / reject
+  A.2 "trains"        : fine-tune (lit.) / embedding / hybrid (chosen)
+  A.3 criteria        : C1–C11 (chosen) / amend / trim
+  A.4 efficiency      : tight fixed / strict / loose fixed /
+                        measured utilization (chosen — A.4.4)
+  A.5 "largest"       : parameter count / quality-per-GB / smallest /
+                        largest peak-RAM footprint (chosen — A.5.4)
+  A.6 license         : commercial-compatible mandatory (chosen) /
+                        research-only now / ignore
+  A.7 family          : no pre-commitment (chosen) / VITS-StyleTTS /
+                        diffusion-or-AR
+  A.8 quality         : benchmarked, metric in B (chosen) / fixed now
+  B.1 shortlist       : gated six (chosen) / trimmed / extended /
+                        different
+  B.2 runtime         : PyTorch / ONNX only / both (chosen)
+  B.3 benchmark       : as described (chosen) / amended / simplified
+  B.4 quality metric  : similarity / WER / listening / UTMOS /
+                        combination (chosen — B.4.5)
+  B.5 selection rule  : footprint-first (chosen) / quality-first /
+                        speed-first
+  B.6 provisional     : defer / nominees now (chosen — OpenVoice V2 +
+                        StyleTTS2) / nominee + fallback
+  C.1 GPU branch      : provider-swap / larger variant / capabilities /
+                        combination (chosen — C.1.4)
+  C.2 GPU targets     : defer (chosen) / provisional now / never
+  C.3 storage         : per-model dirs + manifest / HF cache only /
+                        pip packages / hybrid (chosen)
+  C.4 pinning         : revision + checksum (chosen) / name-tag /
+                        vendored
+  C.5 missing model   : fail-fast (chosen) / auto-download / degrade
+  C.6 Y530 GPU test   : note only (chosen) / mandatory / none until
+                        GPU host
+
+Recommendation
+  Adopt the chosen items. Efficiency is measured on T460s (no arbitrary
+  thresholds). "Largest" = largest peak-RAM footprint T460s can
+  actually run, weighed by token speed and quality. Commercial-
+  compatible license is a gate. No family pre-commitment — Part B
+  benchmarks all three families. Hybrid calibration reading aligns
+  with obj.8: embedding on CPU, fine-tune on GPU branch. Quality is
+  benchmarked (speaker similarity + ASR round-trip + owner listen
+  tie-break). Selection rule operationalises A.5.4: gate → largest
+  measured footprint. Provisional nominees (OpenVoice V2, StyleTTS2)
+  give devTracker a first install target. GPU branch: same weights on
+  CUDA provider + fine-tune capability + larger-variant option kept
+  open. GPU-phase targets deferred (revisit trigger = a GPU host
+  exists). Weight storage hybrid: HF cache + per-model dirs with
+  manifest (source, version, license, checksum). Pin revision +
+  checksum. Fail-fast on missing/corrupt model. Y530 GPU testing
+  noted, optional.
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations after partwise
+  consultation (Parts A, B, C).
+  Part A : four-family taxonomy; hybrid reading of "trains" (A.2.3);
+           C1–C11 (A.3.1); measured efficiency (A.4.4); largest peak-
+           RAM footprint (A.5.4); commercial-compatible license
+           (A.6.1); no family pre-commitment (A.7.1); quality
+           benchmarked, metric in B (A.8.1).
+  Part B : gated six-candidate shortlist (B.1.1); both runtimes
+           (B.2.3); benchmark procedure (B.3.1); quality metric
+           combination (B.4.5); selection rule gate→footprint (B.5.1);
+           provisional nominees OpenVoice V2 + StyleTTS2 (B.6.2).
+  Part C : GPU branch combination (C.1.4); GPU targets deferred
+           (C.2.1); hybrid weight storage (C.3.4); revision +
+           checksum pinning (C.4.1); fail-fast (C.5.1); Y530 GPU
+           testing note (C.6.1).
+  Reason : filters — T460s hardware accuracy; dual-capable foundation
+           (obj.8); commercial-compatible license (obj.7); measured-
+           not-decreed efficiency; reproducibility; ecosystem support.
+
+Contribution to pipeline
+  Phase 1 (backend, AI model layer) — first subsection. Sets the model
+  choice + selection apparatus that [1.2]/[1.3]/[2.x] consume.
+
+Expected output
+  A model-selection design complete enough for devTracker to install,
+  benchmark, and pick by the settled rule (B.5.1). Model-layer
+  infrastructure decisions usable by [1.2]/[1.3]/[2.x]. Handles
+  [1.1]-A.1 … [1.1]-C.6 for citation.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — Problem space
+
+  [1.1]-A.1.1   Cloning-approach taxonomy = four-family
+                (zero-shot · speaker embedding · fine-tune · hybrid)
+  [1.1]-A.2.3   "Calibration trains" = hybrid — embedding = CPU-default
+                path; fine-tune = GPU-branch path (aligns obj.8)
+  [1.1]-A.3.1   Criteria = C1–C11 (C11 = dual-provider CPU+CUDA
+                support, from obj.8)
+  [1.1]-A.4.4   Efficiency = measured hardware utilization on T460s
+                (no a-priori thresholds)
+  [1.1]-A.5.4   "Largest" = largest peak-RAM footprint T460s can run
+                — by measurement, weighed against token speed and
+                quality
+  [1.1]-A.6.1   Commercial-compatible license mandatory (research-
+                only / non-commercial studied only)
+  [1.1]-A.7.1   No family pre-commitment; Part B benchmarks all
+                three families (C11-checked)
+  [1.1]-A.8.1   Quality = benchmarked; specific metric chosen in
+                Part B
+
+Part B — Candidates, benchmark, selection
+
+  [1.1]-B.1.1   Gated shortlist: OpenVoice V2, StyleTTS2, Piper,
+                SpeechT5, Bark, F5-TTS. Excluded: XTTS v2 (CPML),
+                ChatTTS (AGPL). Noted: Kokoro, Zonos. License verify
+                at install.
+  [1.1]-B.2.3   Both runtimes: ONNX where exported (Piper,
+                StyleTTS2), PyTorch otherwise; CUDA EP serves the GPU
+                branch
+  [1.1]-B.3.1   Benchmark procedure: T460s, DEVICE=cpu, fixed inputs
+                (3 texts ~10/~30/~80 words + fixed 15–30 s reference
+                clip), N=5 median; metrics RTF / peak RAM / disk /
+                cold load → CSV
+  [1.1]-B.4.5   Quality metric: speaker similarity (primary) + ASR
+                round-trip WER (intelligibility) + owner listen
+                (tie-break)
+  [1.1]-B.5.1   Selection rule: gate (license A.6.1 + C11 +
+                measurable to run) → largest measured peak-RAM
+                footprint; RTF & quality as weighing/tie-break
+  [1.1]-B.6.2   Provisional nominees: OpenVoice V2 + StyleTTS2;
+                measurement confirms/switches
+
+Part C — Model-layer infrastructure
+
+  [1.1]-C.1.4   GPU branch = same weights on CUDA provider + fine-tune
+                capability (A.2.3) + larger-variant option kept open
+                (not built now)
+  [1.1]-C.2.1   GPU-phase efficiency targets deferred; revisit
+                trigger = a GPU host exists (commercial)
+  [1.1]-C.3.4   Hybrid weight storage: HF cache for HF-distributed
+                models; per-model dirs under /opt/models/<model-name>/
+                for others; a manifest per model (source, version,
+                license, checksum)
+  [1.1]-C.4.1   Pin revision (HF commit / release tag) + checksum in
+                the manifest
+  [1.1]-C.5.1   Fail-fast at startup on missing/corrupt model (clear
+                error naming path + download instruction)
+  [1.1]-C.6.1   Y530 GPU testing noted, optional — not a self-
+                consumption step
+
+Criteria (full list)
+  C1 Hardware fit · C2 CPU inference speed · C3 Cloning fidelity ·
+  C4 Calibration fit · C5 License · C6 Language scope · C7 Ecosystem ·
+  C8 Reproducibility · C9 Audio format · C10 Disk footprint ·
+  C11 Dual-provider support (CPU + CUDA)
+
+Cross-references (as applied)
+  - [0.1] A1 (obj.8 dual-capable foundation) → criteria C11;
+    A.2.3 hybrid; C.1.4 GPU branch
+  - [0.3] A3 (per-subsection dual-path obligation) → Part A/B/C
+  - [0.7] A1 (DEVICE=cpu|gpu) → activation switch used in C.1,
+    C.2, B.3 (benchmark at DEVICE=cpu)
+  - [0.5] /opt/models + HF_HOME/TORCH_HOME → C.3 hybrid storage
+  - [0.3]-B6 (Y530 native Kali CUDA) → C.6 Y530 GPU testing note
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - Benchmark measurements (actual RTF / RAM / disk / load numbers) →
+    devTracker §0; numbers feed B.5.1
+  - License verification at install → devTracker
+  - Model manifest schema details → devTracker implementation
+  - DEVICE wiring into systemd unit / container → [1.2]
+  - Inference interface around the chosen model → [1.3]
+  - GPU-phase efficiency targets → appendium at commercial phase
+    (revisit trigger = GPU host exists)
+  - Larger GPU variant (C.1.4 option) → commercial phase
+  - Streaming capability → commercial phase
+  - Kokoro / Zonos as fine-tune-branch options → if/when needed
+  - Tick [1.1] (writeup accepted) — pending user confirm
+  - Tick 0.1–0.8 — still pending user confirm (Phase 0 writeups
+    accepted)
+
+================================================================================
+END OF [1.1] AI MODEL SELECTION & HARDWARE FIT
+================================================================================
