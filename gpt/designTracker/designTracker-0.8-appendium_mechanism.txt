@@ -1,0 +1,430 @@
+================================================================================
+0.8 — APPENDIUM MECHANISM
+companion writeup to designTracker 0.8
+================================================================================
+
+WHAT
+  IDENTITY
+    The procedure and rules of the appendium mechanism — how later
+    decision-changes are logged, where, by whom, when, and how they are
+    back-referenced to their origin subsection.
+  SCOPE
+    Includes: triggers (and non-triggers); sequence and placement;
+    ownership; initiation; cross-tracker mirroring; retirement
+    procedure; deferral hygiene; version-bump rule; the boundary
+    between appendium and CHANGES APPLIED.
+    Excludes: the appendium FORMAT and field set (0.6 C3); numbering
+    scheme A<n> (0.6 C3); tracker cross-ref line shape (0.6 C3);
+    writeup location (0.6 C8); date format (0.6 C9); constants
+    amendment rule specifics (0.7 D6). 0.8 settles the PROCEDURE, not
+    the format — the format was already in use and codified.
+  QUESTION
+    When a decision recorded in a writeup changes later — value changed,
+    superseded, retired, corrected — how is that change logged, by whom,
+    where does the appendium go, and how is the origin subsection
+    back-referenced?
+  SETTLED FORM
+    Appendiums are per-writeup, sequential A<n>, appended at the bottom
+    of the owning subsection's writeup after the END block. Triggers:
+    decision change · correction · retirement · constant value-change/
+    rename/removal · structural insertion of a subsection. Non-triggers:
+    new constant · new writeup · clarity-only text edits. Initiation
+    follows the standard writeup protocol (teach → prompt → summary →
+    wait → write). Cross-tracker mirror: an update in one tracker is
+    mirrored in the other as an appendium under the relevant subsection
+    (ruleset §2) — deferred until devTracker exists. Retirement:
+    superseded items are retired via appendium under the subsection
+    that OWNED them. Version bump (CHANGES APPLIED) on structural
+    change only — appendiums do not bump the version. Appendium and
+    CHANGES APPLIED are distinct mechanisms: writeup-level vs tracker-
+    level.
+
+
+WHY
+  DEMAND
+    The appendium mechanism is already in use — 0.2 A1/A2, 0.3 A2,
+    0.4 A1/A2, 0.5 A1 have been appended through the project. Ruleset
+    §4 requires 0.8 to cover "how and where later decision-changes are
+    logged and back-referenced". Without the PROCEDURE settled, each
+    new appendium would improvise: when it is warranted, whose writeup
+    it lands in, what counts as a trigger, whether it bumps the
+    version, how the cross-tracker mirror works. The mechanism has
+    been applied consistently by practice — 0.8 formalises the practice
+    so future subsections (1.x+) continue in the same shape.
+  OBJECTIVE TIE
+    0.1 obj.7 (commercial-service posture — an audit trail over design
+    decisions is what makes a durable, reviewable design record).
+  IF UNDECIDED
+    Appendiums might be over- or under-used; ownership ambiguous when
+    a later decision supersedes an earlier one; version bumps applied
+    to the wrong layer; the mirror rule unexercised and unclarified.
+  FILTERS
+    (a) auditability — every change traceable to a record, (b) low
+    friction — the mechanism is lightweight for a solo project,
+    (c) clarity — owning subsection unambiguous, (d) consistency with
+    what has already been practiced.
+
+
+HOW
+
+  ── Triggers — what warrants an appendium ──────────────────────────────
+  An appendium is warranted when a RECORDED DECISION changes or an
+  earlier item is retired:
+
+    T1 — DECISION CHANGE: a settled decision in a subsection is
+         reversed, replaced, or materially altered (e.g. 0.3 A2 —
+         Windows paths retired; 0.4 A2 — .env reclassified from
+         secret to config).
+    T2 — CORRECTION: a factual or wording error in an earlier writeup
+         is corrected (e.g. 0.7 — the .env-file-format-vs-security-
+         class conflation corrected via 0.4 A2 and 0.5 A1).
+    T3 — RETIREMENT: an item from the brief or from a previous
+         subsection is superseded by a later decision (ruleset §2
+         retirement rule; e.g. 0.3 A2 retiring the brief's Windows
+         paths).
+    T4 — CONSTANT AMENDMENT: a constant's value changes, is renamed,
+         or is removed (0.7 D6).
+    T5 — STRUCTURAL INSERTION: a new subsection is inserted into the
+         tracker, or a subsection's position/number changes, affecting
+         the affected writeup's record.
+
+  NON-TRIGGERS — no appendium required:
+
+    N1 — A NEW CONSTANT is introduced — recorded in the subsection's
+         own writeup Settled Content (0.7 D6).
+    N2 — A NEW WRITEUP is created — that is a new subsection's normal
+         production, not an amendment.
+    N3 — CLARITY-ONLY edits to prose that do not change a decision
+         (typo fixes, rewording) — git history captures them.
+    N4 — A new subsection is APPENDED to a tracker (not inserted) —
+         no existing writeup is affected.
+
+  ── Sequence and placement ──────────────────────────────────────────────
+  - Numbered sequentially per writeup: A1, A2, A3 … — never renumbered
+    once assigned (0.6 C3).
+  - Appended at the BOTTOM of the owning writeup, after the END block
+    of that writeup — never inserted in the middle (0.6 C3).
+  - Never edited after the fact — a later change to an appendium itself
+    creates a new appendium that amends the earlier one (rare; may
+    rarely arise).
+  - Order of appendiums in a writeup = chronological order of creation.
+
+  ── Ownership — which writeup receives the appendium ───────────────────
+  The owning subsection is the one that ORIGINALLY recorded the decision
+  being changed.
+    - If subsection X settled value V, and subsection Y later changes it
+      — the appendium goes in writeup X (its owner), with Reason naming
+      Y as the superseding decision. The tracker cross-ref line sits
+      under subsection X.
+    - A constant's owning subsection = the subsection that introduced
+      it (0.7 D6). A later value change goes there.
+    - A retired brief-only item (never owned by a subsection) — the
+      appendium lands under the subsection that MADE it irrelevant
+      (ruleset §2 retirement rule).
+
+  ── Initiation — who triggers, in what protocol ────────────────────────
+  An appendium follows the same writeup protocol as a normal subsection:
+    1. The engineer surfaces a change (or the AI proposes one when a
+       later decision has invalidated an earlier one — consultation).
+    2. TEACH / PROMPT — if the change needs discussion, the same
+       teach → prompt → decisions-list flow applies (in miniature — a
+       one-line prompt is often enough).
+    3. WAIT — the AI does not write the appendium without the
+       engineer's explicit instruction.
+    4. WRITE — the appendium is written per 0.6 C3 format into the
+       owning writeup; the tracker cross-ref line is added.
+    5. The change becomes part of the design record.
+
+  ── Cross-tracker mirroring ────────────────────────────────────────────
+  Ruleset §2: any update in either tracker (new subsection, decision
+  change, correction) is mirrored in the other tracker as an appendium
+  under the relevant subsection. Both trackers stay updated in
+  correspondence.
+  - In practice: devTracker does not yet exist. The mirror rule applies
+    once devTracker exists and a designTracker change affects a
+    devTracker step, or vice versa.
+  - The mirror is an appendium in the OTHER tracker's corresponding
+    subsection — not a rewrite of its settled content.
+  - No mapping table is kept (0.6 C5 — correspondence, not mirror); the
+    relevant subsection is identified by title/topic — flexibility is
+    deliberate.
+
+  ── Retirement procedure ────────────────────────────────────────────────
+  A superseded item is retired, not silently dropped (ruleset §2):
+    - The retirement is recorded as an appendium under the subsection
+      that owned it (or, for a brief-only item, under the subsection
+      that made it irrelevant).
+    - Fields: Appended (date), Amends (subsection), Reason ("superseded
+      by <subsection/title>"), CHANGES (what is retired + effect).
+    - The superseded item stays in place — commented or noted as
+      retired — never deleted from the record.
+  Example: 0.3 A2 retired the brief's Windows paths — Windows not in
+  the VoiceBuddy workflow; Linux-only paths per 0.3.
+
+  ── Deferral hygiene ────────────────────────────────────────────────────
+  Ruleset §2: a deferred item carried to another subsection is
+  RE-EVALUATED at the receiving subsection against decisions made since
+  the deferral — retired if superseded, otherwise decided. Verbatim
+  carry-forward is a violation.
+  - Applied in practice: items deferred from 0.3 → 0.4/0.5 were
+    re-evaluated at each receiving subsection (e.g. the Windows paths
+    were retired; the .env/creds items were re-classified; the port was
+    settled at 0.5 E2).
+  - If a deferred item is found superseded at the receiving subsection
+    → retirement via appendium at the receiving subsection's writeup
+    (or the owning one — per Ownership rule above).
+
+  ── Machine-fact vs project-applicability ──────────────────────────────
+  Ruleset §2: the machines' OS inventory is a spec fact (0.3); whether
+  an OS participates in the project is a project-applicability question
+  (0.2/0.3). Do not let spec facts pull non-applicable paths into a
+  decision.
+  - Applied in practice: Windows exists on both machines (spec fact) but
+    is not used for VoiceBuddy (project applicability — 0.3 A2).
+
+  ── Version bump — CHANGES APPLIED vs appendium ────────────────────────
+  Two distinct mechanisms (0.6 C4 / C3):
+    CHANGES APPLIED — tracker-level, versioned (v1.0, v1.1 …) — records
+      structural changes to the TRACKER: new subsection inserted, phase
+      renumbering, tracker filename change, retitling.
+    Appendium — writeup-level, per-subsection, numbered A<n> — records
+      changes to a SUBSECTION'S DECISION.
+  Rules:
+    - An appendium does NOT bump the tracker version. The version
+      changes only on structural change.
+    - A structural change (e.g. a new subsection inserted, phase
+      restructure) bumps CHANGES APPLIED; appendiums may be added to
+      affected writeups if their decisions were affected.
+    - Never conflate: appendium is a design-change record; CHANGES
+      APPLIED is a tracker-shape record.
+
+  ── What an appendium does NOT do ───────────────────────────────────────
+    - Does NOT rewrite the writeup's Settled Content — that remains the
+      record as originally written (0.7 D7). The appendium is an audit
+      trail layered on top.
+    - Does NOT create a new subsection — it amends an existing one.
+    - Does NOT touch the tracker's key decisions summary — the summary
+      is a fast reference; a superseded item there would be updated
+      only if the summary itself is wrong (a rare clarity edit).
+    - Does NOT duplicate itself — one appendium per change event; if
+      two changes are made in one event, they can be one appendium with
+      multiple CHANGES items (A<n>.1, A<n>.2).
+
+
+WHERE
+  STAGE
+    Phase 0. Not a pipeline component. This subsection governs the
+    maintenance mechanism for the entire designTracker.
+  POSITION
+    Phase 0, after 0.6 (conventions — appendium format) and 0.7
+    (constants — amendment evidence references the appendium); last
+    fixed Phase 0 subsection per ruleset §4.
+  PREDECESSOR
+    0.6 C3 (appendium format), C4 (CHANGES APPLIED), C8 (writeup
+    location), C9 (date format); 0.7 D6 (constant amendment rule);
+    ruleset §2 (retirement rule, deferral hygiene, mirror rule,
+    machine-fact vs project-applicability).
+  SUCCESSOR
+    Every future subsection — any later decision change uses this
+    mechanism. devTracker — mirroring once it exists. 1.x+ pipeline
+    design — amendments happen via appendiums. deployTracker —
+    amendments if a deployment decision contradicts a design decision.
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : the appendium practice so far (0.2 A1/A2, 0.3 A2,
+                         0.4 A1/A2, 0.5 A1); ruleset §2 (mirror, retirement,
+                         deferral hygiene, machine-fact); 0.6 C3/C4 (format
+                         and CHANGES APPLIED); 0.7 D6 (constant amendment
+                         rule).
+  Processing           : formalise triggers and non-triggers; sequence and
+                         placement; ownership; initiation protocol;
+                         cross-tracker mirroring; retirement procedure;
+                         deferral hygiene; version-bump rule; the boundary
+                         between appendium and CHANGES APPLIED.
+  Output               : the appendium PROCEDURE — a complete specification
+                         of when, where, how, and by whom appendiums are
+                         produced.
+  Software / libraries : none — design decision record only.
+  Pipeline position    : none — Phase 0 maintenance mechanism.
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  The appendium mechanism is already in active use (six appendiums
+  written across 0.2, 0.3, 0.4, 0.5). The ruleset §4 requires 0.8 to
+  cover "how and where later decision-changes are logged and
+  back-referenced". What exists: the appendium FORMAT (0.6 C3),
+  numbering (A<n>), tracker cross-ref shape, date format (C9), and
+  specific amendment rules for constants (0.7 D6). What does not exist
+  as codified procedure: triggers, non-triggers, ownership resolution,
+  initiation protocol, cross-tracker mirror specifics, retirement
+  procedure, deferral hygiene, version-bump boundary.
+
+Suggestions (if any)
+  Triggers         : five (T1–T5) — decision change, correction,
+                     retirement, constant amendment, structural
+                     insertion (chosen)
+  Non-triggers     : four (N1–N4) — new constant, new writeup,
+                     clarity-only edit, new subsection appended (chosen)
+  Sequence         : per-writeup sequential A<n>, appended at bottom,
+                     never edited after — a change to an appendium is a
+                     new appendium (chosen)
+  Ownership        : the subsection that originally recorded the
+                     decision (chosen); brief-only retired item →
+                     under the subsection that made it irrelevant
+  Initiation       : same writeup protocol — teach → prompt → wait →
+                     write (chosen)
+  Mirror           : ruleset §2 — mirrored in the other tracker once
+                     devTracker exists; no mapping table (chosen)
+  Retirement       : appendium under the owning subsection; item stays
+                     in place, noted as retired (chosen)
+  Deferral hygiene : re-evaluation at the receiving subsection (chosen)
+  Version bump     : appendium does NOT bump version; CHANGES APPLIED
+                     only on structural change (chosen)
+  Appendium vs CHANGES APPLIED : distinct mechanisms (chosen)
+  What it does NOT do : rewrite Settled Content; create a subsection;
+                     touch the summary; duplicate (chosen)
+
+Recommendation
+  Adopt the chosen items. The procedure formalises what has been the
+  practice: appendiums are lightweight, sequential, owned by the
+  original subsection, and appended (never edited in place); they are
+  the design-change record layered over the writeup, not a rewrite of
+  it; CHANGES APPLIED remains the separate tracker-level version log.
+  Cross-tracker mirror is deferred until devTracker exists; retirement
+  and deferral hygiene follow ruleset §2 as applied (0.3 A2 was the
+  first retirement).
+
+Decision + reason
+  ADOPTED — the engineer instructed the writeup be produced on the
+  basis of settled practice. All the items above were inferred from
+  practice and ruleset §2; the engineer confirmed the procedure by
+  asking for the writeup.
+  Reason : the appendium mechanism has been used consistently; 0.8
+           codifies the procedure so future subsections continue in the
+           same shape. Filters: auditability, low friction, ownership
+           clarity, consistency with practice.
+
+Contribution to pipeline
+  None — Phase 0 maintenance mechanism.
+
+Expected output
+  The appendium procedure — five triggers, four non-triggers, sequence
+  and placement, ownership resolution, initiation protocol, mirror
+  rule, retirement procedure, deferral hygiene, version-bump rule,
+  the appendium↔CHANGES APPLIED boundary.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Triggers (appendium warranted)
+  T1 — Decision change in a subsection (reversed, replaced, materially
+       altered).
+  T2 — Correction to a prior writeup (factual or wording error that
+       affects a recorded decision).
+  T3 — Retirement of a superseded item (from the brief or a previous
+       subsection) — ruleset §2 retirement rule.
+  T4 — Constant amendment — value change, rename, removal (0.7 D6).
+  T5 — Structural insertion — new subsection inserted, or existing
+       subsection's position/number changed.
+
+Non-triggers (no appendium)
+  N1 — New constant introduced (recorded in the subsection's own
+       Settled Content, per 0.7 D6).
+  N2 — New writeup created (normal subsection production).
+  N3 — Clarity-only prose edits that do not change a decision (git
+       history captures them).
+  N4 — New subsection appended to a tracker (not inserted) — no
+       existing writeup affected.
+
+Sequence & placement
+  - Per-writeup sequential A1, A2, A3 … — never renumbered.
+  - Appended at the BOTTOM of the owning writeup, after END block —
+    never inserted in the middle.
+  - Never edited after the fact — a change to an appendium is a new
+    appendium that amends the earlier one.
+  - Appendiums ordered chronologically.
+
+Ownership
+  - The subsection that ORIGINALLY recorded the decision owns the
+    appendium.
+  - If subsection X settles V and subsection Y changes it → appendium
+    in writeup X; Reason names Y; tracker cross-ref under X.
+  - Constants — the subsection that introduced the constant owns it.
+  - Brief-only retired item — the appendium lands under the subsection
+    that made it irrelevant (ruleset §2 retirement rule).
+
+Initiation
+  - Same writeup protocol — teach → prompt → wait → write.
+  - AI does not write an appendium on its own initiative.
+  - Engineer's explicit instruction is required.
+
+Cross-tracker mirror
+  - Ruleset §2: any update in one tracker is mirrored in the other as
+    an appendium under the relevant subsection.
+  - Once devTracker exists — mirrored appendium in the corresponding
+    devTracker subsection; no mapping table (0.6 C5).
+  - Mirror = an appendium in the OTHER tracker — not a rewrite of its
+    settled content.
+  - Current state: devTracker not yet generated; mirror rule deferred
+    until then.
+
+Retirement procedure (ruleset §2)
+  - Appendium under the owning subsection (or the one making it
+    irrelevant).
+  - Fields: Appended (date), Amends (subsection), Reason ("superseded
+    by <subsection/title>"), CHANGES (what is retired + effect).
+  - The superseded item stays in place — noted as retired, never
+    deleted.
+
+Deferral hygiene (ruleset §2)
+  - A deferred item carried to another subsection is RE-EVALUATED at
+    the receiving subsection — retired if superseded, otherwise
+    decided.
+  - Verbatim carry-forward is a violation.
+
+Machine-fact vs project-applicability (ruleset §2)
+  - OS inventory is a spec fact (0.3); whether an OS participates in
+    the project is project-applicability (0.2/0.3).
+  - Spec facts do not pull non-applicable paths into a decision.
+
+Version bump boundary
+  - CHANGES APPLIED — tracker-level, versioned (v1.0, v1.1 …) — records
+    STRUCTURAL tracker changes (new subsection inserted, phase
+    renumbering, filename change, retitling).
+  - Appendium — writeup-level, per-subsection A<n> — records DECISION
+    changes within a subsection.
+  - An appendium does NOT bump the tracker version.
+  - A structural change bumps CHANGES APPLIED; appendiums may also be
+    added if affected decisions changed.
+  - Never conflated.
+
+What an appendium does NOT do
+  - Does not rewrite the writeup's Settled Content (0.7 D7 — Settled
+    Content is the original record; appendium is the audit trail).
+  - Does not create a new subsection.
+  - Does not touch the Key Decisions Summary (unless the summary
+    itself is wrong — rare clarity edit).
+  - Does not duplicate — one appendium per change event; multiple
+    CHANGES items allowed as A<n>.1, A<n>.2.
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - Cross-tracker mirror — exercised once devTracker exists
+  - Tick 0.1–0.8 (writeups accepted) — pending user's confirm
+  - Phase 0 complete → next: devTracker generation or Phase 1.1 of
+    designTracker (AI model selection & hardware fit)
+
+================================================================================
+END OF 0.8 APPENDIUM MECHANISM
+================================================================================

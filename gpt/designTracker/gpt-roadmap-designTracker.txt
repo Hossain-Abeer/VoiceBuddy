@@ -314,6 +314,10 @@ self-initiated rather than a graded assignment:
   per-subsection Writeup fields are retired.
 - Tracker file structure: PART A — AI-RULESET, PART B — <PROJECT> DESIGNTRACKER.
 - Dates in appendiums: ISO YYYY-MM-DD.
+- Timestamps policy: appendiums carry dates (Appended field).
+  designTracker carries no other timestamps — git history is the date
+  source. devTracker's dated entries are its own convention (its
+  ruleset governs).
 
 ================================================================================
 END OF AI-RULESET
