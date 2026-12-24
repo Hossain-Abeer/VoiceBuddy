@@ -1,0 +1,646 @@
+================================================================================
+[1.3] — INFERENCE INTERFACE
+companion writeup to designTracker [1.3]
+================================================================================
+
+WHAT
+  IDENTITY
+    The contract between the backend logic and the model layer — where the
+    boundary sits, what operations it exposes, what types cross it, how
+    failures are modelled, and the adapter/facade machinery that makes a
+    model swap a config change rather than a rewrite.
+  SCOPE
+    Includes: boundary placement (in-process vs subprocess vs internal
+    HTTP); sync vs async execution; the four operations; the typed
+    contract (dataclasses, opaque VoiceReference, CapabilitySet);
+    the error hierarchy; determinism & seeding; the adapter pattern
+    (ABC + registry + factory); capability declaration; device awareness
+    (DEVICE stays behind the interface); multiple models behind one
+    facade (role-based adapters + InferenceService).
+    Excludes: the model choice itself ([1.1]); the hosting/sandboxing
+    ([1.2]); the actual model code, the concrete adapter implementations,
+    the Dockerfile (devTracker); the API routes ([3.1]); the job queue
+    ([3.4]); the voice pipeline behaviour ([2.x]); the frontend ([4.x]);
+    audio encoding ([2.6]).
+  QUESTION
+    How does the backend call the model(s) through a defined contract —
+    so that backend code never touches model internals, so that a model
+    can be swapped (a new model, a hardware upgrade, the GPU branch)
+    without rewriting the API layer — given that one process loads the
+    project's models ([1.2]-C.2.1) and the model candidates span several
+    families ([1.1])?
+  SETTLED FORM
+    Part A — in-process Python interface module; backend calls the
+    interface only; sync functions with caller-side offload.
+    Part B — four operations (synthesize, extract_embedding, calibrate,
+    capabilities); typed dataclasses (SynthesisRequest, SynthesisResult
+    with float32 audio + sample_rate, opaque VoiceReference,
+    CapabilitySet); InferenceError hierarchy; deterministic by default +
+    optional seed + deterministic capability flag.
+    Part C — ABC InferenceModel + one adapter per model + registry +
+    config-selected factory (eager at startup); CapabilitySet
+    declaration; device switch adapter-internal (interface device-free);
+    role-based adapters + InferenceService facade routing on
+    capabilities; calibration composes via the facade.
+
+
+WHY
+  DEMAND
+    [1.1]-A.7.1 chose "no family pre-commitment" and [1.1]-B.6.2 chose
+    "measurement confirms or switches" — both assume a model swap is
+    cheap. [1.3]-A.1's engineer question made the requirement explicit:
+    what if a better model is released, or the server hardware is
+    upgraded? The interface is what makes those transitions cheap.
+    [1.2]-C.2.1 settled one process per project — so the boundary is a
+    Python-level contract, not a network contract. [1.1]-A.2.3 (hybrid:
+    embedding CPU path, fine-tune GPU branch) and [1.1]-B.2.3 (both
+    runtimes — ONNX / PyTorch) mean more than one model may sit behind
+    the interface, and the runtime behind any one model may differ.
+    [1.2]-B.6.1's DEVICE=cpu|gpu switch ([0.7] A1) must not leak into
+    every call site. C8 ([1.1]-A.3.1) requires reproducibility.
+  OBJECTIVE TIE
+    0.1 obj.1 (model for hardware — the interface carries whatever the
+    benchmark selects); obj.8 (dual-capable foundation — device switch
+    behind the interface); obj.7 (commercial posture — the interface
+    survives commercial-phase model/hardware changes).
+  IF UNDECIDED
+    Backend code grows model-specific imports; a model swap is a
+    rewrite; the device branch is plumbed through every call site; the
+    API layer learns model topology; capability differences
+    (zero-shot vs embedding vs fine-tune; sample rates; determinism)
+    are discovered at runtime instead of declared.
+  FILTERS
+    (a) the swap requirement — cheap model/hardware transition,
+    (b) backend never touches model internals, (c) model-agnostic
+    types — no torch.Tensor, no model kwargs, (d) fits one-process
+    hosting ([1.2]-C.2.1), (e) device-agnostic callers, (f)
+    reproducibility (C8), (g) learner-legibility — explicit, hard to get
+    wrong.
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [1.1]-A.1.1 — four-family taxonomy (zero-shot, speaker embedding,
+      fine-tune, hybrid)
+    - [1.1]-A.2.3 — hybrid calibration reading: embedding = CPU-default
+      path; fine-tune = GPU-branch path
+    - [1.1]-A.7.1 — no family pre-commitment; benchmark all three
+    - [1.1]-B.1.1 — shortlist (OpenVoice V2, StyleTTS2, Piper, SpeechT5,
+      Bark, F5-TTS)
+    - [1.1]-B.2.3 — both runtimes: ONNX where exported, PyTorch otherwise
+    - [1.1]-B.6.2 — provisional nominees OpenVoice V2 + StyleTTS2
+    - [1.1]-C.1.4 — GPU branch = same weights on CUDA provider +
+      fine-tune capability + larger-variant option kept open
+    - [1.1]-C.3.4 — hybrid weight storage (/opt/models/ + HF cache)
+    - [1.1]-C.4.1 — pin revision + checksum in manifest
+    - [1.1]-C.5.1 — fail-fast at startup on missing/corrupt model
+    - [1.2]-C.1.1 — eager model load at container startup
+    - [1.2]-C.2.1 — one process loads the project's models; one container
+      per project
+    - [1.2]-B.2.2 — restart: on-failure:5 (the fail-fast recovery path)
+    - [1.2]-B.6.1 — DEVICE=cpu from .env; GPU reservation at commercial
+    - [0.7] A1 — DEVICE=cpu|gpu config parameter (default cpu)
+
+
+HOW
+
+  ── Part A — INTERFACE SHAPE & PLACEMENT ────────────────────────────────
+
+  A0 — The swap requirement (the reason the interface exists)
+    The engineer asked: what if a new, better model is released — or the
+    server hardware is upgraded?
+    Answer: the interface is built for exactly that.
+      - New model released → write a new adapter class that implements
+        the interface; the interface signature is the contract; the
+        adapter is the model-specific implementation. API routes ([3.1]),
+        job queue ([3.4]), frontend ([4.x]) — none change. Swap = pick
+        the new adapter in config. This is why [1.1]-A.7.1 chose "no
+        family pre-commitment" and [1.1]-B.6.2 chose "measurement
+        confirms or switches" — those decisions assume the swap is
+        cheap; [1.3]-A.1.1 is what makes it cheap.
+      - Hardware upgrade (GPU host at commercial; a beefier server) →
+        the adapter's execution provider changes (DEVICE=gpu — [0.7]
+        A1, [1.1]-C.1.4; CUDA EP in ONNX / .cuda() in PyTorch). The
+        interface does not change; the backend does not change; the API
+        does not change. The adapter hides the runtime.
+    Implication — the interface must be STABLE and MODEL-AGNOSTIC: no
+    model-specific types leaking out (no torch.Tensor in the signature,
+    no OpenVoice-specific kwargs), no assumption that only one model
+    exists, no assumption about the model's sample rate / family. This
+    is the design constraint for Part B (the contract) and Part C
+    (adapter pattern + capability declaration).
+
+  A1 — [1.3]-A.1 — Where the boundary sits
+    [1.2]-C.2.1 settled one process loads the project's models — the
+    TTS model, the speaker-embedding encoder, FastAPI all in the same
+    Python process inside the container. So the "contract between
+    backend logic and the model service" is a PYTHON-LEVEL boundary,
+    not a network contract. What matters: backend code (API routes,
+    jobs) calls the model through a defined contract — never touches
+    model internals (no `import torch` in route handlers, no
+    model-specific calls).
+
+    Options compared:
+      In-process Python module — interface module + adapter per model;
+        Python function calls. Fits [1.2]-C.2.1; zero IPC; lowest
+        complexity; model swap = new adapter. A model crash kills the
+        app — accepted (fail-fast + on-failure:5 restarts).
+      Subprocess worker — model in a separate process; IPC (pipes,
+        queue, socket). Crash isolation; separate RAM; but contradicts
+        [1.2]-C.2.1; an IPC protocol to design and maintain.
+      Internal HTTP service — model in its own process/server; backend
+        calls http://127.0.0.1:<port>. Same as subprocess plus a
+        port/health endpoint; contradicts [1.2]-C.2.1; more moving
+        parts.
+
+    DECIDED: [1.3]-A.1.1 — in-process interface: a Python interface
+    module (app/services/inference/ — interface + adapter per model);
+    backend calls the interface only.
+    Reasons: one process per project was already settled ([1.2]-C.2.1);
+    the interface is the Python boundary that keeps model internals out
+    of the API layer; crash-isolation is not required here — a crash is
+    a fail-fast and on-failure:5 ([1.2]-B.2.2) brings the container
+    back.
+
+    Rejected: A.1.2 subprocess (contradicts [1.2]-C.2.1); A.1.3 internal
+    HTTP (same, plus a port/health surface).
+
+  A2 — [1.3]-A.2 — Sync vs async execution
+    FastAPI runs an asyncio event loop: while one request awaits I/O,
+    other requests proceed. Model inference is CPU-bound blocking work —
+    a 5-second synthesis blocks the thread it runs on. Where the
+    interface call runs decides whether the app stays responsive.
+
+    THE MISCONCEPTION (taught — the engineer asked "isn't async
+    faster?"):
+      Async is often described as "faster", but only for I/O-BOUND work
+      — waiting on network, disk, DB. While one request awaits I/O, the
+      event loop runs another. Speed comes from overlap of WAITING, not
+      from the async keyword itself.
+      THIS workload is CPU-BOUND. TTS inference is arithmetic on the
+      CPU — it does not "wait", it computes. An `async def synthesize()`
+      that does the same CPU work and awaits nothing useful is exactly
+      as slow as a `def synthesize()`.
+      The only way to run CPU-bound work under an async event loop is
+      to offload it to a thread/process (`await asyncio.to_thread(...)`)
+      — which is the SAME threadpool the sync route already gets from
+      FastAPI. Same threads, same wall time, plus asyncio sprinkled
+      through every adapter.
+      What FastAPI already does for sync: a `def` route handler runs in
+      a worker threadpool (~40 threads by default) → the event loop is
+      NOT blocked by a sync route call.
+      Where the "faster" intuition breaks: the only speedup possible for
+      CPU-bound work is parallelism across cores. Python's GIL blocks
+      that for pure-Python threads; the heavy work inside these models
+      is C/C++ (ONNX Runtime, PyTorch C++) which releases the GIL — so
+      threads help. But that is CONCURRENCY, not async. And concurrency
+      is NOT wanted here — one project at a time, one inference at a
+      time ([1.2]-C.3.1, [3.4] queue). Parallel inference would contend
+      for the same CPU and the 16 GB cap.
+
+    Options compared:
+      Sync interface + caller offloads — `def` functions; FastAPI runs
+        sync routes in the threadpool; long jobs go through the [3.4]
+        queue. Model code stays plain `def`; adapters simple.
+      Async interface (`async def` + to_thread inside) — loop-safe by
+        construction; asyncio in every adapter; cancellation possible
+        (not needed). Same speed for CPU-bound work, more complexity.
+      Sync interface + global inference lock (mutex) inside — guarantees
+        one inference at a time; a deliberate bottleneck; the caller
+        still must not block the event loop.
+
+    DECIDED: [1.3]-A.2.1 — sync interface functions; the caller
+    offloads (FastAPI threadpool for routes; the [3.4] job queue for
+    long jobs).
+    Reasons: same speed as async for CPU-bound work, simplest adapters,
+    no asyncio tax; the one-at-a-time discipline is the job queue's job
+    ([3.4]); the threadpool covers short route-triggered calls (most
+    inference goes through the queue anyway).
+
+    Rejected: A.2.2 async (same speed for CPU-bound; more complexity);
+    A.2.3 global mutex (a deliberate bottleneck at the wrong layer).
+
+  ── Part B — THE CONTRACT ───────────────────────────────────────────────
+
+  B1 — [1.3]-B.1 — Operations the interface exposes
+    [1.3]-A.1.1 settled the in-process interface. The first contract
+    question: what OPERATIONS does every adapter implement? From the
+    pipeline: synthesis ([2.5]), speaker-embedding extraction ([1.1]-
+    A.2.3 CPU path), calibration ([2.3]), and — per [1.3]-A.1's swap
+    requirement — a capabilities query so the caller knows what a given
+    model supports (different families support different subsets:
+    zero-shot vs embedding vs fine-tune).
+
+    | Operation         | Input → output              | Needed by        | Every model? |
+    | synthesize        | text + voice ref → audio    | [2.5]            | yes — core   |
+    | extract_embedding | samples → embedding vector  | [1.1]-A.2.3      | embedding-capable only |
+    | calibrate         | samples → voice reference   | [2.3]            | fine-tune/embedding; for embedding models composes extract_embedding |
+    | capabilities      | — → CapabilitySet           | the caller ([1.3]-C.2) | yes — every adapter declares its own |
+
+    DECIDED: [1.3]-B.1.1 — four operations: `synthesize`,
+    `extract_embedding`, `calibrate`, `capabilities`; unsupported
+    operations raise `UnsupportedOperationError` (B.3).
+    Reasons: covers every family in the taxonomy; capabilities() makes
+    the subset explicit; model-agnostic.
+    Rejected: B.1.2 minimal (synthesize + capabilities only — breaks the
+    hybrid CPU path); B.1.3 full (adds load/unload/warmup — loading is
+    settled eager at startup, [1.2]-C.1.1 — no caller-facing need).
+
+  B2 — [1.3]-B.2 — Input/output types
+    The signature must be MODEL-AGNOSTIC — no torch.Tensor, no
+    OpenVoice-specific kwargs, no assumption about one model family.
+    Audio output must carry its SAMPLE RATE (models emit 16 / 22.05 /
+    24 / 48 kHz — the downstream chain, [2.6], is rate-agnostic via
+    ffmpeg). The VOICE REFERENCE is the delicate one: depending on the
+    family it is an embedding vector (embedding family), a reference
+    clip (zero-shot), or a per-user adapter (fine-tune) — so the
+    interface should treat it as an OPAQUE type whose contents the
+    adapter owns.
+
+    DECIDED: [1.3]-B.2.1 — typed dataclasses at the interface:
+      SynthesisRequest   — text, voice_ref, seed? (+ any model-neutral
+                           fields the pipeline needs — settled at [2.5])
+      SynthesisResult    — audio: ndarray float32, sample_rate: int
+      VoiceReference     — opaque — the adapter that produced it owns
+                           its content
+      CapabilitySet      — the declared shape for [1.3]-C.2
+    No model-specific types. Audio = ndarray float32 + sample_rate;
+    encoding to WAV/FLAC/OGG stays at [2.6] via ffmpeg.
+    Rejected: B.2.2 dicts (no type safety — undocumented contract);
+    B.2.3 minimal primitives (synthesize(text) -> WAV bytes — loses
+    sample rate, voice ref, typed results); B.2.4 Pydantic (validation +
+    serialisation is an API-layer concern [3.1]; the in-process
+    interface does not need serialisation).
+
+  B3 — [1.3]-B.3 — Error model
+    What happens when an interface call fails. Failure classes: the
+    model isn't there ([1.1]-C.5.1 fail-fast covers startup — a runtime
+    call can still hit a broken model); invalid input (empty text, clip
+    too long); the operation isn't supported by this model; the voice
+    reference doesn't fit this model; the model raised at runtime.
+
+    DECIDED: [1.3]-B.3.1 — exception hierarchy rooted at
+    `InferenceError`, subclasses:
+      ModelNotLoadedError       — model not loaded / failed to load
+      InvalidInputError         — empty text, clip too long, bad input
+      UnsupportedOperationError — this model doesn't implement it
+      VoiceReferenceError       — voice reference doesn't fit this model
+      InferenceRuntimeError     — the model raised at runtime
+    Fail-fast; callers catch precisely; the API layer ([3.1]) maps to
+    HTTP codes; the queue ([3.4]) records them.
+    NO RETRY inside the interface — a deterministic CPU failure is a
+    real bug; the caller (route / queue) decides what to do.
+    Rejected: B.3.2 Result-object return (un-Pythonic; every caller
+    must unwrap); B.3.3 plain exceptions, no hierarchy (callers can't
+    distinguish failure classes).
+
+  B4 — [1.3]-B.4 — Determinism & seeding
+    C8 ([1.1]-A.3.1) requires reproducibility. TTS models can have
+    stochastic components (sampling); some diffusion pipelines accept a
+    seed. The question: is synthesis deterministic by default, and is
+    variation allowed?
+
+    DECIDED: [1.3]-B.4.1 — deterministic by default: fixed default seed;
+    optional explicit `seed: int` in SynthesisRequest for variation;
+    CapabilitySet.deterministic flag records the model's guarantee
+    level. Same text + same voice reference + same seed → same audio
+    (within the model's guarantee).
+    Rejected: B.4.2 no determinism (breaks C8's reproducibility
+    promise); B.4.3 full determinism mandated (excludes naturally
+    stochastic models).
+
+  ── Part C — MODEL ABSTRACTION & SWAP ───────────────────────────────────
+
+  C1 — [1.3]-C.1 — The adapter pattern
+    [1.3]-A.1.1 settled: in-process Python interface; backend calls the
+    interface only. The mechanism that makes the swap real: the
+    interface is a Python abstract base class (`InferenceModel`)
+    declaring the four operations; each model candidate gets one
+    concrete adapter class that implements it. Swapping models = a new
+    adapter + a config change — the API layer, job queue, frontend
+    never change.
+
+    Options compared:
+      ABC + adapter per model + registry + factory — instantiation
+        fails if a method is missing; new adapter + registry entry +
+        config value = swap; type checking against the ABC.
+      Protocol (structural typing) — any object with the methods
+        qualifies; a missing method fails late at call time.
+      One universal adapter with branching — anti-pattern; every swap
+        edits the core.
+      ABC without registry — factory with if/else on config; adding a
+        model edits the factory.
+
+    DECIDED: [1.3]-C.1.1 — ABC `InferenceModel` (four operations) + one
+    concrete adapter per model candidate + a registry (model-name →
+    adapter class) + factory `get_inference_service()` (cached at
+    startup, config-selected).
+    Reasons: contract enforced at instantiation; swap = new adapter +
+    registry + config; the factory runs at startup — matching eager
+    load ([1.2]-C.1.1) and fail-fast ([1.1]-C.5.1).
+    Rejected: C.1.2 Protocol (late failure mode); C.1.3 universal
+    branching adapter (anti-pattern); C.1.4 no registry (adding a model
+    edits the factory).
+
+  C2 — [1.3]-C.2 — Capability declaration
+    `capabilities()` ([1.3]-B.1.1) returns a `CapabilitySet`
+    ([1.3]-B.2.1) — what the adapter declares about itself. The caller
+    needs it to know which operations are meaningful and what the model
+    supports — different families support different subsets
+    ([1.1]-A.1.1); sample rates differ; not all deterministic.
+
+    DECIDED: [1.3]-C.2.1 — `CapabilitySet` dataclass:
+      model_name, model_version, supported_operations,
+      cloning_approaches, languages, native_sample_rate,
+      deterministic (bool), supported_devices (cpu/gpu)
+    Reasons: explicit; callers branch on it; the API/UI ([4.x]) can
+    surface it; [1.3]-C.4 routes on it. The fields map directly to the
+    taxonomy and the criteria — cloning_approaches mirrors [1.1]-A.1.1;
+    native_sample_rate feeds [2.6]; deterministic mirrors [1.3]-B.4.1;
+    supported_devices backs [1.3]-C.3.
+    Rejected: C.2.2 derived from method presence (hasattr — loses the
+    cloning-approach / sample-rate / deterministic info); C.2.3 minimal
+    (model_name + supported_operations only — loses the rest).
+
+  C3 — [1.3]-C.3 — Device awareness (DEVICE stays behind the interface)
+    `DEVICE=cpu|gpu` ([0.7] A1, [1.1]-C.1.4) switches the runtime
+    branch. Where does the switch happen — in the contract, or behind
+    it?
+
+    DECIDED: [1.3]-C.3.1 — adapter-internal: the adapter reads DEVICE at
+    construction (via config), selects the execution provider (ONNX
+    CUDA EP / PyTorch .cuda()); the interface signature has NO device
+    parameter; the backend is device-agnostic; gpu requested but
+    unavailable → fail-fast at construction.
+    Reasons: contract clean; the GPU branch is an adapter concern
+    ([1.1]-C.1.4); no device plumbing through every call site.
+    Rejected: C.3.2 device parameter on every operation (leaks device
+    into every call site); C.3.3 no device awareness (breaks obj.8 /
+    [1.1]-C.1.4).
+
+  C4 — [1.3]-C.4 — Multiple models behind one interface
+    [1.2]-C.2.1: one process loads the project's models — the TTS model
+    + the speaker-embedding encoder ([1.1]-A.2.3 hybrid, CPU path).
+    Both implement the interface ([1.3]-B.1.1: each adapter implements
+    what it supports — UnsupportedOperationError otherwise). Backend
+    needs one entry point.
+
+    DECIDED: [1.3]-C.4.1 — role-based adapters + a facade:
+      `InferenceService` is what the backend calls; it holds one
+      adapter per ROLE (TTS role, embedding role); each operation
+      routes to the adapter that declares it in capabilities();
+      calibration composes via the facade (extract_embedding →
+      VoiceReference → synthesize).
+    Reasons: one entry point; per-role swap = replace that adapter;
+    routing is data-driven (capabilities); calibration = composition,
+    not a model-specific path. A fine-tune-capable adapter (GPU branch,
+    [1.1]-C.1.4) would fill the same roles — the routing does not
+    change when the models behind it do.
+    Rejected: C.4.2 single composite adapter per project (the composite
+    becomes the swap surface — replaces C.1's per-model adapters);
+    C.4.3 caller coordinates adapters directly (the API layer knows
+    model topology — breaks "backend calls the interface only").
+
+
+WHERE
+  STAGE
+    Phase 1 — Backend — AI Model Layer. This subsection is the contract
+    through which the rest of the backend reaches the model chosen at
+    [1.1] and hosted at [1.2].
+  POSITION
+    Phase 1, after [1.1] (model selection) and [1.2] (model hosting);
+    before [2.x] (voice pipeline), [3.1] (API), [3.4] (job queue).
+  PREDECESSOR
+    [1.1] model choice + model-layer decisions; [1.2] hosting (one
+    process, eager load, device switch); [0.7] A1 DEVICE; [0.5] paths.
+  SUCCESSOR
+    [2.5] TTS synthesis (calls `synthesize`); [2.3] calibration (calls
+    `calibrate` / composes via the facade); [2.6] audio encoding (uses
+    SynthesisResult.sample_rate); [3.1] API (maps InferenceError
+    subclasses to HTTP); [3.4] job queue (offloads long inference);
+    [4.x] frontend (surfaces capabilities); devTracker (the concrete
+    adapters); deployTracker (the adapter's execution provider per
+    DEVICE).
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : [1.1] model choice + model-layer decisions; [1.2]
+                         hosting decisions; [0.7] A1 DEVICE; the engineer's
+                         swap question (new model / hardware upgrade).
+  Processing           : settle the boundary placement; settle sync vs
+                         async; settle the four operations; settle the
+                         typed contract, error hierarchy, determinism;
+                         settle the adapter pattern, capability
+                         declaration, device awareness, multi-model
+                         facade.
+  Output               : a complete inference-interface design —
+                         contract + abstraction + swap machinery —
+                         ready for [2.x]/[3.1]/[3.4]/[4.x] to consume.
+  Software / libraries : Python ABC + dataclasses (stdlib); the model
+                         runtimes (ONNX Runtime / PyTorch) behind the
+                         adapters — [1.1]-B.2.3.
+  Pipeline position    : Phase 1 (backend, AI model layer) — the contract
+                         between backend logic and the model.
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  [1.2]-C.2.1 settled one process per project — so the "contract
+  between backend logic and the model service" is a Python-level
+  boundary. [1.1] left the model open (no family pre-commitment; a
+  shortlist; measurement in devTracker will pick) — so the contract
+  must survive a model swap. [1.1]-A.2.3 (hybrid) means one project may
+  have two models behind the interface. [1.1]-B.2.3 means two runtimes
+  behind the adapters. [1.2]-B.6.1's DEVICE switch must not leak into
+  every call site. C8 requires reproducibility. The engineer asked what
+  happens when a better model is released or the hardware is upgraded —
+  the interface's whole purpose. During consultation the engineer
+  challenged the sync recommendation: "isn't async faster?" — the
+  async-not-faster-for-CPU-bound explanation was given and the
+  recommendation reaffirmed.
+
+Suggestions (if any)
+  A.1 placement    : in-process (chosen) / subprocess / internal HTTP
+  A.2 execution    : sync + caller offload (chosen) / async interface /
+                     global mutex
+  B.1 operations   : four ops (chosen) / minimal / full lifecycle
+  B.2 types        : typed dataclasses (chosen) / dicts / primitives /
+                     Pydantic
+  B.3 errors       : InferenceError hierarchy (chosen) / result object /
+                     plain exceptions
+  B.4 determinism  : default + optional seed + flag (chosen) / none /
+                     mandated
+  C.1 adapter      : ABC + adapters + registry + factory (chosen) /
+                     Protocol / universal branching / no registry
+  C.2 capabilities : CapabilitySet dataclass (chosen) / hasattr /
+                     minimal
+  C.3 device       : adapter-internal (chosen) / device parameter /
+                     CPU only
+  C.4 multi-model  : role-based adapters + InferenceService facade
+                     (chosen) / composite adapter / caller coordinates
+
+Recommendation
+  Adopt the chosen items. In-process Python interface (one process
+  settled at [1.2]-C.2.1); sync functions with caller-side offload
+  (async is not faster for CPU-bound work — same threads, more
+  complexity); four operations (synthesize, extract_embedding,
+  calibrate, capabilities); typed dataclasses with opaque
+  VoiceReference and sample-rate-carrying audio; InferenceError
+  hierarchy, no retry; deterministic by default + optional seed +
+  flag; ABC + adapter per model + registry + config-selected factory;
+  CapabilitySet declaration; device switch adapter-internal (interface
+  device-free); role-based adapters + InferenceService facade routing
+  on capabilities.
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations after partwise
+  consultation (Parts A, B, C), with the swap concern raised and
+  answered (the interface exists for exactly that) and the async
+  question answered (not faster for CPU-bound work; the recommendation
+  stands).
+  Part A : in-process interface (A.1.1); sync + caller offload (A.2.1).
+  Part B : four operations (B.1.1); typed dataclasses (B.2.1);
+           InferenceError hierarchy (B.3.1); deterministic by default +
+           seed + flag (B.4.1).
+  Part C : ABC + adapters + registry + factory (C.1.1); CapabilitySet
+           (C.2.1); device adapter-internal (C.3.1); role-based
+           adapters + InferenceService facade (C.4.1).
+  Reason : filters — the swap requirement (new model, hardware
+           upgrade, GPU branch); backend never touches model internals;
+           model-agnostic types; fits one-process hosting; callers
+           device-agnostic; reproducibility (C8); learner-legibility.
+
+Contribution to pipeline
+  Phase 1 (backend, AI model layer) — the contract through which the
+  rest of the backend reaches the model.
+
+Expected output
+  A complete inference-interface design — contract + abstraction + swap
+  machinery. Handles [1.3]-A.1 … [1.3]-C.4 for citation. Consumed by
+  [2.x]/[3.1]/[3.4]/[4.x]/devTracker/deployTracker.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — Interface shape & placement
+
+  [1.3]-A.1.1   In-process Python interface module
+                (app/services/inference/ — interface + adapter per
+                model); backend calls the interface only; model swap =
+                new adapter. Crash-isolation not required — fail-fast +
+                on-failure:5 ([1.2]-B.2.2) restarts the container.
+  [1.3]-A.2.1   Sync interface functions; the caller offloads (FastAPI
+                threadpool for routes; the [3.4] job queue for long
+                jobs). Async is not faster for CPU-bound work.
+
+Part B — The contract
+
+  [1.3]-B.1.1   Four operations: synthesize, extract_embedding,
+                calibrate, capabilities; unsupported →
+                UnsupportedOperationError.
+  [1.3]-B.2.1   Typed dataclasses:
+                  SynthesisRequest  — text, voice_ref, seed?
+                  SynthesisResult   — audio: ndarray float32,
+                                      sample_rate: int
+                  VoiceReference    — opaque
+                  CapabilitySet     — declared shape (see C.2.1)
+                No model-specific types (no torch.Tensor, no model
+                kwargs). Audio encoding stays at [2.6] via ffmpeg.
+  [1.3]-B.3.1   InferenceError hierarchy:
+                  ModelNotLoadedError
+                  InvalidInputError
+                  UnsupportedOperationError
+                  VoiceReferenceError
+                  InferenceRuntimeError
+                No retry inside the interface.
+  [1.3]-B.4.1   Deterministic by default; optional seed in
+                SynthesisRequest; CapabilitySet.deterministic flag
+                records the guarantee level.
+
+Part C — Model abstraction & swap
+
+  [1.3]-C.1.1   ABC `InferenceModel` (four operations) + one concrete
+                adapter per model candidate + registry (model-name →
+                adapter class) + factory `get_inference_service()`
+                (cached at startup, config-selected).
+  [1.3]-C.2.1   CapabilitySet dataclass:
+                  model_name, model_version, supported_operations,
+                  cloning_approaches, languages, native_sample_rate,
+                  deterministic (bool), supported_devices (cpu/gpu)
+  [1.3]-C.3.1   Device switch adapter-internal: the adapter reads
+                DEVICE at construction (via config), selects the
+                execution provider (ONNX CUDA EP / PyTorch .cuda());
+                the interface signature has NO device parameter;
+                backend device-agnostic; gpu requested but unavailable
+                → fail-fast at construction.
+  [1.3]-C.4.1   Role-based adapters + `InferenceService` facade:
+                backend calls the facade; one adapter per role (TTS,
+                embedding); each operation routes to the adapter that
+                declares it in capabilities(); calibration composes
+                via the facade (extract_embedding → VoiceReference →
+                synthesize).
+
+The swap requirement (the reason the interface exists)
+  - New model released → a new adapter class; interface + API + queue
+    + frontend unchanged; swap = config.
+  - Hardware upgrade (GPU host; beefier server) → the adapter's
+    execution provider changes (DEVICE=gpu); the interface, backend,
+    API unchanged.
+  - Implication: the interface is STABLE and MODEL-AGNOSTIC — no
+    model-specific types, no single-model assumption, no sample-rate
+    or family assumption.
+
+Async is not faster for CPU-bound work (taught)
+  - Async speed comes from overlap of I/O WAITING — not from the
+    keyword. TTS inference is arithmetic on the CPU — it does not wait.
+  - `async def` doing the same CPU work is exactly as slow as `def`.
+  - The only way to run CPU-bound work under an async loop is to
+    offload to a thread (`asyncio.to_thread`) — the same threadpool a
+    sync route already gets from FastAPI.
+  - The only real speedup for CPU-bound work is parallelism across
+    cores — and concurrency is NOT wanted here (one project at a time,
+    one inference at a time).
+  - Hence: sync interface + caller-side offload.
+
+Cross-references (as applied)
+  - [1.1]-A.1.1 four-family taxonomy → CapabilitySet.cloning_approaches
+  - [1.1]-A.2.3 hybrid reading → C.4.1 roles (TTS + embedding)
+  - [1.1]-A.7.1 no family pre-commitment → the swap requirement
+  - [1.1]-B.1.1 shortlist → adapters to be written
+  - [1.1]-B.2.3 both runtimes → adapter-internal provider choice (C.3.1)
+  - [1.1]-B.6.2 provisional nominees → the first adapters
+  - [1.1]-C.1.4 GPU branch → adapter-internal provider switch (C.3.1)
+  - [1.1]-C.5.1 fail-fast → ModelNotLoadedError; factory at startup
+  - [1.2]-C.1.1 eager load → factory at startup (C.1.1)
+  - [1.2]-C.2.1 one process → in-process interface (A.1.1)
+  - [1.2]-B.2.2 on-failure:5 → the crash-recovery path (A.1.1)
+  - [1.2]-B.6.1 DEVICE → adapter-internal (C.3.1)
+  - [0.7] A1 DEVICE=cpu|gpu → config consumed by the adapter
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - The concrete adapter implementations → devTracker
+  - [2.5] TTS synthesis — calls `synthesize`; settles the full
+    SynthesisRequest fields
+  - [2.3] calibration — calls `calibrate` / composes via the facade
+  - [2.6] audio encoding — uses SynthesisResult.sample_rate via ffmpeg
+  - [3.1] API — maps InferenceError subclasses to HTTP codes
+  - [3.4] job queue — offloads long inference; one-at-a-time discipline
+  - [4.x] frontend — may surface CapabilitySet
+  - Registration/config shape of the registry (model-name →
+    adapter class) → devTracker
+  - The GPU-branch adapter (fine-tune capability, [1.1]-C.1.4) →
+    commercial phase
+  - Tick [1.3] (writeup accepted) — pending user confirm
+  - Tick 0.1–0.8 + 1.1 + 1.2 — still pending user confirm
+
+================================================================================
+END OF [1.3] INFERENCE INTERFACE
+================================================================================
