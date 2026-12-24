@@ -565,3 +565,61 @@ CHANGES
 ================================================================================
 END APPENDIUM A1
 ================================================================================
+
+
+
+
+
+================================================================================
+APPENDIUM A2 — amends 0.4
+================================================================================
+Appended : 2026-12-24
+Amends   : 0.4 — Repo layout
+Reason   : 0.7 Part A/B established a three-class taxonomy — constants /
+           config / secrets. `.env` is the CONFIG class (non-secret values,
+           tracked in the repo). `creds/` holds SECRETS ONLY (app secrets in
+           creds/secrets.env + infra creds as files). The 0.4 wording
+           conflated `.env` (a file format) with secrets (a security class).
+           Corrections follow.
+
+CHANGES
+
+  A2.1  C1 wording corrected — creds/ holds SECRETS ONLY; .env = config
+        Was : "all secrets incl. `.env` live in `creds/`; top-level
+               carries only `.env.example` (committed template, no values)."
+        Now : `creds/` holds secrets only — app secrets in
+              `creds/secrets.env` (env-var format) + infrastructure
+              credentials (SSH keys, machine passwords, certs) as files.
+              `.env` at repo root is CONFIG — non-secret values, tracked.
+              `.env.example` is dropped (nothing to template — `.env` is
+              committed).
+
+  A2.2  Top-level files — add .env; drop .env.example
+        Top-level files now:
+          README.md, LICENSE, .gitignore, .editorconfig, .env
+        (`creds/README.md` lists the expected secret key NAMES — no
+        values.)
+
+  A2.3  .gitignore — Env/secrets category corrected
+        Was : .env, .env.* (except .env.example)
+        Now : .env tracked (removed from ignore);
+              .env.* kept ignored (defensive — catches accidental
+              .env.local, .env.prod, etc.);
+              no .env.example entry (file dropped).
+
+  A2.4  Repo tree — add .env
+        Top-level tree now includes `.env` alongside `.gitignore`,
+        `.editorconfig`, `README.md`, `LICENSE`.
+
+  A2.5  SETTLED CONTENT corrections
+        - Creds section   : "all secrets incl. `.env` live in `creds/`"
+                            → `creds/` = secrets only; `.env` = config
+                              at repo root (tracked).
+        - Top-level files : `.env.example` → `.env`
+        - .gitignore      : Env/secrets category → `.env` tracked;
+                            `.env.*` ignored; `.env.example` entry removed
+        - Tree            : + `.env`
+
+================================================================================
+END APPENDIUM A2
+================================================================================

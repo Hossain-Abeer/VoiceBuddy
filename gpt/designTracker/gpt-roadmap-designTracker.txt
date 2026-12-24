@@ -349,35 +349,44 @@ PHASE 0 — FIXED (eight subsections)
     Why   : Anchor for every downstream decision.
     How   : TBD — settled at 0.1.
     Where : project-level anchor (no pipeline contribution).
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 0.2  TOOLCHAIN & ENVIRONMENT
     What  : Decide OS/runtimes/libraries/versions for dev and runtime.
     Why   : Reproducibility across machines.
     How   : TBD — settled at 0.2.
     Where : development infrastructure.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
     Appendium A1: uv (Python installer), pnpm (Node pm); WSL2-on-Y530
                   WITHDRAWN (dev = Kali per 0.3 B5); one shared toolchain
                   dir concept; per-project deps local; model weights
                   unsynced (per-machine); service-user read access via
                   group. Paths → 0.5. See 0.2 writeup, appendium A1.
-    Appendium A1: uv (Python installer), pnpm (Node pm); WSL2-on-Y530
-                  REOPENED pending 0.3 B5. See writeup 0.2, appendium A1.
+    Appendium A2: VS Code as editor/IDE; recommended extensions list
+                  (committed extensions.json); .vscode/settings.json +
+                  extensions.json committed; rest of .vscode/ ignored.
+                  See 0.2 writeup, appendium A2.
 
 [ ] 0.3  MACHINES INVOLVED
     What  : Roles and relevant specs of the devices involved.
     Why   : Portability & deployment topology.
     How   : TBD — settled at 0.3.
     Where : deployment topology.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 0.4  REPO LAYOUT
     What  : Directory/file structure, .gitignore, portfolio-mirror note.
     Why   : Consistent structure across machines; repo doubles as portfolio.
     How   : TBD — settled at 0.4.
     Where : filesystem contract.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Appendium A1: .gitignore IDE category refined — .vscode/* ignored
+                  except .vscode/settings.json + .vscode/extensions.json
+                  (committed). See 0.4 writeup, appendium A1.
+    Appendium A2: .env = config at repo root (tracked); creds/ = secrets
+                  only (creds/secrets.env + infra creds); .env.example
+                  dropped; .gitignore Env/secrets corrected. See 0.4
+                  writeup, appendium A2.
 
 [ ] 0.5  DATA LOCATIONS & SYNC
     What  : Data root, read/write paths, cross-device sync; state data-in-repo
@@ -385,28 +394,31 @@ PHASE 0 — FIXED (eight subsections)
     Why   : VoiceBuddy data policy must be declared, not assumed.
     How   : TBD — settled at 0.5.
     Where : data flow contract.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
+    Appendium A1: creds/ = secrets only; .env = config at repo root
+                  (tracked); sync map + .env → GitHub. See 0.5 writeup,
+                  appendium A1.
 
 [ ] 0.6  CONVENTIONS
     What  : Naming, paths, numbering, encoding; declaration of inline tags.
     Why   : Consistent readability, tooling, and review.
     How   : TBD — settled at 0.6.
     Where : meta-conventions.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 0.7  CONSTANTS & CONFIG POLICY
     What  : Centralization of constants; no magic numbers; amendment evidence.
     Why   : Reproducibility and traceability.
     How   : TBD — settled at 0.7.
     Where : configuration layer.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 0.8  APPENDIUM MECHANISM
     What  : Where later decision-changes are logged and back-referenced.
     Why   : Trackers must stay synchronized as decisions evolve.
     How   : TBD — settled at 0.8.
     Where : tracker maintenance mechanism.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 
 ================================================================================
@@ -418,21 +430,21 @@ PHASE 1 — BACKEND — AI MODEL LAYER  (provisional; amendable)
     Why   : Objective 1 — largest efficient model fitting hardware.
     How   : TBD — settled at 1.1.
     Where : pipeline stage 1 — model foundation.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 1.2  MODEL HOSTING & SANDBOXING
     What  : Decide how the model process runs isolated per device constraints.
     Why   : Target device may host multiple models / apps; isolation needed.
     How   : TBD — settled at 1.2.
     Where : pipeline stage 1 — model runtime.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 1.3  INFERENCE INTERFACE
     What  : Decide the contract between backend logic and the model service.
     Why   : Decouple backend from model internals; enable model swap.
     How   : TBD — settled at 1.3.
     Where : pipeline stage 1 — model I/O boundary.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 
 ================================================================================
@@ -444,42 +456,42 @@ PHASE 2 — BACKEND — VOICE CLONING & TTS PIPELINE  (provisional)
     Why   : Objective 2 — calibration needs sample intake.
     How   : TBD — settled at 2.1.
     Where : pipeline stage 2 — audio input.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 2.2  USER PROFILE MANAGEMENT
     What  : Decide per-user profile structure and lifecycle.
     Why   : Objective 2 — calibration per user profile.
     How   : TBD — settled at 2.2.
     Where : pipeline stage 2 — profile data.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 2.3  CALIBRATION TRAINING
     What  : Decide the training job consuming samples per profile.
     Why   : Objective 2 — samples train the AI per profile.
     How   : TBD — settled at 2.3.
     Where : pipeline stage 2 — calibration job.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 2.4  VOICE CLONING ARTIFACT
     What  : Decide the resulting voice representation produced by calibration.
     Why   : Objective 3 — clone user voice for later TTS.
     How   : TBD — settled at 2.4.
     Where : pipeline stage 2 — voice clone artifact.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 2.5  TTS SYNTHESIS
     What  : Decide text-to-speech synthesis using the cloned voice.
     Why   : Objective 3 — provide TTS audio.
     How   : TBD — settled at 2.5.
     Where : pipeline stage 2 — synthesis.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 2.6  AUDIO ENCODING & EXPORT
     What  : Decide output encoding in open/non-proprietary formats.
     Why   : Objective 3 — export in open formats.
     How   : TBD — settled at 2.6.
     Where : pipeline stage 2 — output.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 
 ================================================================================
@@ -491,28 +503,28 @@ PHASE 3 — WEBAPP LOGIC  (provisional)
     Why   : Frontend needs a stable service contract.
     How   : TBD — settled at 3.1.
     Where : pipeline stage 3 — service contract.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 3.2  FRONTEND–BACKEND BRIDGE
     What  : Decide transport between frontend and backend.
     Why   : WebApp logic needs reliable bidirectional transport.
     How   : TBD — settled at 3.2.
     Where : pipeline stage 3 — transport.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 3.3  SESSION & STATE MANAGEMENT
     What  : Decide application state handling (profile, jobs, audio queue).
     Why   : Multi-step flows — upload → calibrate → synthesize → export.
     How   : TBD — settled at 3.3.
     Where : pipeline stage 3 — state.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 3.4  JOB QUEUE HANDLING
     What  : Decide async execution for long-running calibration / TTS jobs.
     Why   : CPU inference is slow; UI must stay responsive.
     How   : TBD — settled at 3.4.
     Where : pipeline stage 3 — async execution.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 
 ================================================================================
@@ -524,42 +536,42 @@ PHASE 4 — FRONTEND  (provisional)
     Why   : Objective 5 — simple, user-friendly GUI.
     How   : TBD — settled at 4.1.
     Where : pipeline stage 4 — presentation.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 4.2  AESTHETIC SYSTEM
     What  : Decide colors, typography, spacing, iconography.
     Why   : Objective 6 — minimalistic, modern, dark-tone/muted colors.
     How   : TBD — settled at 4.2.
     Where : pipeline stage 4 — visual language.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 4.3  ANIMATION & TRANSITIONS
     What  : Decide motion rules for UI feedback.
     Why   : Objective 6 — smooth animations.
     How   : TBD — settled at 4.3.
     Where : pipeline stage 4 — motion.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 4.4  CALIBRATION FLOW UI
     What  : Decide UI for sample capture and calibration start.
     Why   : Objective 2 — sample capture per user profile.
     How   : TBD — settled at 4.4.
     Where : pipeline stage 4 — calibration interface.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 4.5  TTS & EXPORT FLOW UI
     What  : Decide UI for text input, synthesis, playback, export.
     Why   : Objectives 3 & 5 — TTS output + export + usability.
     How   : TBD — settled at 4.5.
     Where : pipeline stage 4 — synthesis interface.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 [ ] 4.6  LANGUAGE SCOPE (decision-only)
     What  : Decide how English-only scope is represented and extended later.
     Why   : Objective 4 — English only; scope for more later.
     How   : TBD — settled at 4.6.
     Where : pipeline stage 4 — capability boundary.
-    Writeup: TBD
+    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker
 
 
 ================================================================================

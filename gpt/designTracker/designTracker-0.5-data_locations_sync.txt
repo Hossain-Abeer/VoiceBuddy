@@ -471,3 +471,49 @@ OPEN ITEMS / CARRIED FORWARD
 ================================================================================
 END OF 0.5 DATA LOCATIONS & SYNC
 ================================================================================
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A1 — amends 0.5
+================================================================================
+Appended : 2026-12-24
+Amends   : 0.5 — Data locations & sync
+Reason   : 0.7 Part A/B established a three-class taxonomy — constants /
+           config / secrets. `.env` is config (tracked in repo); `creds/`
+           holds secrets only. The 0.5 creds section reflected the old
+           0.4 C1 wording; the sync map omitted `.env` explicitly.
+
+CHANGES
+
+  A1.1  Creds section — .env removed from creds
+        Was : "All secrets incl. `.env` live in `creds/` (0.4 C1)"
+        Now : `creds/` holds secrets only — app secrets in
+              `creds/secrets.env` + infra creds as files. `.env` at
+              repo root is config — tracked in the repo (non-secret).
+
+  A1.2  Sync map — add .env line
+        Sync map revised:
+        | Content                                                | Sync path  |
+        | Repo (code, docs, trackers, manifests, samples, .env) | GitHub     |
+        | Toolchain dir (/home/abeer/dev/)                       | USB (S1)   |
+        | Model weights (/opt/models/)                           | none — per-machine download |
+        | Data (<repo>/data/ except samples)                     | none — local |
+        | Logs (<repo>/logs/)                                    | none — local |
+        | Creds (<repo>/creds/)                                  | manual USB |
+
+  A1.3  SETTLED CONTENT corrections
+        - Creds         : "All secrets incl. `.env` live in `creds/`"
+                          → creds = secrets only; .env = config tracked
+        - Sync map      : + .env → GitHub line
+        - Sync / Creds  : "manual USB copy, on-demand"
+                          → still true for creds/; .env now via GitHub
+
+================================================================================
+END APPENDIUM A1
+================================================================================

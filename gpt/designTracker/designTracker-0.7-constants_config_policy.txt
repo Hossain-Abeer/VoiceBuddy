@@ -1,0 +1,670 @@
+================================================================================
+0.7 — CONSTANTS & CONFIG POLICY
+companion writeup to designTracker 0.7
+================================================================================
+
+WHAT
+  IDENTITY
+    The classification of every fixed value in VoiceBuddy into three
+    classes — constants, config, secrets — where each lives, how each
+    is loaded per side (backend / frontend), the no-magic-numbers
+    policy, and the evidence trail when a constant is amended.
+  SCOPE
+    Includes: the three-class taxonomy and the tests that separate
+    them; backend config approach (pydantic-settings, module layout,
+    precedence, .env resolution, validation, env naming, test
+    overrides, systemd tie-in); frontend config approach (Vite env
+    mechanics, VITE_ secret boundary, envDir, config module, constants,
+    TS typing); the extended three-step security rule; no-magic-numbers
+    policy; enforcement (ruff PLR2004); amendment evidence trail.
+    Excludes: the values themselves for pipeline components (1.x+);
+    naming (0.6); paths (0.5); repo layout (0.4); the appendium
+    mechanism as a procedure (0.8); Docker/sandboxing (1.2).
+  QUESTION
+    Which values belong in code, which in a tracked env file, which in
+    a secrets store — and how do backend (Python / pydantic-settings)
+    and frontend (TypeScript / Vite) each read them, given a public
+    repo, two Linux machines with identical paths, and a learner
+    workflow?
+  SETTLED FORM
+    Three classes: constants (code) · config (repo-root `.env`, tracked,
+    non-secret) · secrets (creds/secrets.env + infra creds, USB-synced,
+    never committed). Backend: pydantic-settings, config.py +
+    constants.py, precedence init > env > .env > defaults, repo-root
+    .env resolved by relative path, no ENV_FILE var, validation fail-
+    fast, SecretStr, dependency-override tests. Frontend: VITE_ prefix
+    is the secret boundary, envDir points at repo-root .env, config.ts +
+    constants.ts + env.d.ts committed. Extended 3-step security rule.
+    No magic numbers — named constants with units, ruff PLR2004 enabled,
+    ESLint no-magic-numbers skipped. Amendments via appendium to the
+    owning subsection + tracker cross-ref + commit body old→new.
+
+
+WHY
+  DEMAND
+    Two machines with identical paths (0.5), a public repo (0.4) whose
+    every file is visible, and a mixed Python + TypeScript stack need
+    one clear rule for "what goes where". Without it: secrets leak into
+    the public repo; machine-dependent values get hard-coded;
+    non-obvious literals turn into archaeology; a constant change
+    happens silently with no record. The ruleset §4 requires this
+    subsection to cover centralization, no-magic-numbers, and evidence
+    recorded when a constant is amended.
+  OBJECTIVE TIE
+    0.1 obj.7 (commercial-service posture — config/secret separation is
+    what a commercial SaaS does); obj.3 (open-format export — a config/
+    constant boundary governs format options).
+  IF UNDECIDED
+    .env is mistaken for a secret file (the exact conflation corrected
+    during consultation); secrets end up in git; per-machine values
+    hard-coded into source; amendment trail absent.
+  FILTERS
+    (a) public-repo safety, (b) two-machine parity, (c) learner-friendly
+    — mechanisms that fail loudly, (d) ecosystem-standard tools
+    (pydantic-settings, Vite), (e) minimal per-edit friction,
+    (f) ruleset §4 compliance.
+
+  CORRECTION NOTES (what this subsection had to undo)
+    - 0.4 C1 originally said "all secrets incl. .env live in creds/".
+      That conflated a FILE FORMAT (.env) with a SECURITY CLASS
+      (secret). .env is a plaintext KEY=value file that a tool loads
+      into the process environment; nothing about the format says
+      "secret". It is the conventional home for ENVIRONMENT-DEPENDENT
+      values — which may or may not be sensitive.
+    - 0.7 Part A item 3 originally put config values in creds/.env and
+      templates in .env.example. Corrected: config → repo-root .env
+      (tracked); secrets → creds/secrets.env (USB-synced).
+    - 0.7 Part B item 4 originally proposed an ENV_FILE env var to
+      locate the .env. Rejected — with .env at a fixed repo-relative
+      path, resolution is trivial in code.
+    - Amendments recorded in 0.4 appendium A2 and 0.5 appendium A1.
+
+
+HOW
+
+  ── Part A — TAXONOMY ──────────────────────────────────────────────────
+
+  A1 The three classes
+    CONSTANT — a value fixed at design time. Does not differ per
+      machine, per environment, or over time without a code edit.
+      Lives in code (constants module). UPPER_SNAKE_CASE.
+    CONFIG — a PARAMETER whose effective value might differ per machine
+      or environment, or that you want to override without a code
+      edit. The DEFAULT lives in code (a constant default); the
+      EFFECTIVE value comes from the environment (.env or shell).
+    SECRET — a credential. Handling rules distinguish it: never logged,
+      never committed, never in a template with values, rotated on
+      leak. Lives in creds/secrets.env (env-var format) or as files in
+      creds/ (SSH keys, machine passwords, certs).
+
+  A1.1 The conflation that was corrected
+    "`.env` = secrets" is a habit, not a property of the format. `.env`
+    can equally hold non-secret config (PORT=8000, LOG_LEVEL=info,
+    HF_HOME=/opt/models/hf, API_BASE_URL=http://localhost:8000).
+    People gitignore .env because they commonly stuff secrets into it —
+    not because the format is a secret. The clean split is by CONTENTS,
+    not by FILENAME:
+
+      | File                     | Contents                    | Class  | Git |
+      | .env (repo root)         | non-secret config           | config | tracked |
+      | creds/secrets.env        | SECRET_KEY, DB password,   | secret | ignored |
+      |                          | API keys                    |        |         |
+      | creds/ (other files)     | certs, SSH keys, infra      | secret | ignored |
+      |                          | credentials                 |        |         |
+
+    creds/ serves two kinds of secrets:
+      - app secrets (loaded into the app's environment via
+        creds/secrets.env)
+      - infrastructure credentials (SSH keys, machine passwords —
+        used by the human, not loaded into the app)
+    The public-repo consequence: putting SECRET_KEY in the same
+    committed .env as PORT=8000 would leak it to every cloner.
+
+  A1.2 Constants — settled
+    Location: backend/app/core/constants.py · frontend/core/constants.ts
+    Style: UPPER_SNAKE_CASE (0.6 A).
+    Examples: DEFAULT_SAMPLE_RATE, MAX_CLIP_SECONDS, MODEL_INPUT_DIM,
+      EXPORT_FORMATS = ["wav","flac","ogg"], N_SAMPLES_FOR_CALIBRATION,
+      APP_NAME, API_VERSION, DEFAULT_VOICE_MODEL_NAME.
+
+  A1.3 Config — settled
+    Location of values: repo-root `.env` (tracked, non-secret).
+    Loaded via a config module per side (Part B / Part C).
+    `.env.example` is DROPPED — `.env` is committed, so there is
+    nothing to template. creds/README.md lists the expected secret KEY
+    NAMES (names, no values).
+    Examples of config parameters: PORT (8000), LOG_LEVEL ("info"),
+      HF_HOME ("/opt/models/hf"), TORCH_HOME ("/opt/models/torch"),
+      DB_URL, CORS_ORIGINS, API_BASE_URL, MAX_UPLOAD_SIZE_MB.
+
+  A1.4 Secrets — settled (S1 — secrets are a distinct third class)
+    Handling rules: never logged (use SecretStr), never committed,
+    never in a template with values, rotated on leak.
+    Location: creds/secrets.env (env-var format) + infra creds as files.
+    USB-synced (0.5 CS1) — never through git.
+
+  A1.5 Config-class reality check (honesty note)
+    For self-consumption, almost nothing actually differs between Y530
+    and T460s: paths are identical (0.5), port 8000, local DB. The ONE
+    genuine per-environment difference is LOG_LEVEL (dev debug / prod
+    info). The config class exists for (a) that flexibility, (b)
+    forward-looking commercial differences across environments (dev /
+    staging / prod: DB_URL, API_BASE_URL, CORS_ORIGINS), (c) override-
+    without-code-edit. For a single-environment value the default in
+    code is a constant; the parameter is config.
+
+  A1.6 The constant-vs-config test
+    "Would this change between machines, or between environments
+    (dev / prod), or over time without a code edit?"
+    No → constant.   Yes → config parameter (default constant in code).
+
+  A1.7 The extended three-step security rule (the test, conclusive form)
+    Step 1 — SECRET OR NOT?
+      "Would cloning the repo and running the app immediately work with
+      no extra input?"
+      No → SECRET → creds/ (USB, never tracked).
+      Yes → non-secret → Step 2.
+    Step 2 — CONSTANT OR CONFIG?
+      "Might this differ per machine/environment, or change over time
+      without a code edit?"
+      No → CONSTANT → in code.
+      Yes → CONFIG → Step 3.
+    Step 3 — WHERE DOES CONFIG LIVE?
+      Same across machines by default → repo-root `.env` (tracked;
+      default constant in code).
+      Differs per machine → situation-dependent override via a
+      shell/systemd env var (not tracked) — NOT by default.
+
+    The original "clone-and-run" rule handled the secret boundary well
+    but was inconclusive for non-secret per-machine values; the three
+    steps extend it.
+
+  A1.8 Frontend config posture (flagging what Part C realises)
+    The frontend receives only NON-SECRET config — in practice one
+    value, the API base URL — via VITE_ vars. Secrets are backend-only
+    and reached through the API. Consequence of Vite's build-time
+    inlining (Part C).
+
+  ── Part B — BACKEND CONFIG APPROACH ───────────────────────────────────
+
+  B1 Library: pydantic-settings (`BaseSettings`)
+    WHAT: the FastAPI-native settings loader.
+    HOW : a `Settings` class declares fields with types and defaults;
+          the library reads environment variables and a `.env` file,
+          coerces types, validates, and fails fast on a bad/missing
+          value. Field names map to env vars case-insensitively
+          (`PORT: int = 8000` reads `PORT`). Precedence is
+          init args > env vars > .env file > field defaults.
+          `SecretStr` masks secrets in logs and reprs.
+    OPTIONS compared:
+      pydantic-settings (chosen) — same paradigm already in the stack
+        (FastAPI uses Pydantic for request/response models), typed,
+        validated, fail-fast.
+      python-dotenv + os.environ — tiny, but no validation, no typing;
+        a missing var becomes a KeyError deep in a request instead of
+        a startup error.
+      dynaconf — layered settings; powerful but another paradigm;
+        overkill.
+      hydra — YAML composition; ML-config shape; wrong for a webapp.
+    WHY: zero new paradigm; fail-fast validation is exactly what a
+         public-repo + two-machine setup wants.
+
+  B2 Module layout
+    backend/app/core/config.py — the `Settings` class + `get_settings()`
+      (cached singleton — `@lru_cache` or FastAPI dependency) so config
+      is read once at startup, not per request.
+    backend/app/core/constants.py — true constants (Part A).
+
+  B3 Precedence
+    init args > env vars > .env > field defaults.
+    A default in code (e.g. PORT 8000 — the 0.5 constant) can always be
+    overridden by env; a required secret with no default fails at
+    startup if absent.
+
+  B4 `.env` location resolution — NO ENV_FILE variable
+    `.env` is at repo root: /home/abeer/DevApps/VoiceBuddy/.env,
+    resolved relative from repo root — e.g.
+    `Path(__file__).resolve().parents[3] / ".env"`, or
+    `SettingsConfigDict(env_file=...)` pointing at the same.
+    Rejected — the earlier ENV_FILE env var (one more per-machine thing
+    to set; absolute path in env when a relative path suffices).
+    Honours 0.6 B6 — paths from config/env, not hard-coded absolute in
+    source; a repo-relative path is not an absolute path.
+
+  B5 Validation and fail-fast
+    Required fields with no default (e.g. SECRET_KEY) → startup error
+    if missing.
+    Typed coercion (`PORT: int`) → bad value = startup error.
+    Secrets typed SecretStr → masked in logs/reprs.
+    No silent fallbacks for secrets — a missing secret crashes loudly at
+    startup and never degrades quietly.
+
+  B6 Env var naming
+    UPPER_SNAKE_CASE, no project prefix (0.6 A6) — `PORT`, `DB_URL`,
+    `HF_HOME`, `TORCH_HOME`. pydantic-settings maps them to lowercase
+    field names automatically.
+    Note: a bare PORT could collide on a multi-project host — but each
+    service runs under its own systemd unit with its own
+    EnvironmentFile=, so the collision is moot. Revisit with a prefix
+    only if a shared env file is ever used.
+
+  B7 Test overrides
+    Tests set env vars (monkeypatch) before `get_settings()`, or
+    override the FastAPI dependency (`app.dependency_overrides
+    [get_settings]`) with a test Settings instance; call
+    `get_settings.cache_clear()` in fixtures so a fresh env is read.
+    Tests may override constants by monkeypatch / DI — not by editing
+    source (Part D).
+
+  B8 `.env.example` — dropped
+    `.env` is committed; nothing to template. creds/README.md lists the
+    expected secret key NAMES (no values) as the substitute.
+
+  B9 Two env files read
+    pydantic-settings reads `.env` (config, tracked) +
+    `creds/secrets.env` (secrets, ignored) —
+    `SettingsConfigDict(env_file=(".env", "creds/secrets.env"))`.
+    One mechanism, two files: config and secrets separated by git
+    posture, not by loader.
+
+  B10 Systemd tie-in (forward reference to 1.2)
+    `EnvironmentFile=<repo>/creds/.env` (for the secrets) — the env
+    file shape must be systemd-compatible: plain `KEY=value` lines, no
+    `export`. Implemented at 1.2.
+
+  ── Part C — FRONTEND CONFIG APPROACH ──────────────────────────────────
+
+  C1 Vite env mechanics (teaching)
+    HOW: Vite loads `.env` files at build/dev start and exposes vars to
+      client code via `import.meta.env`. Only `VITE_`-prefixed vars are
+      exposed — `PORT` is invisible to frontend code,
+      `VITE_API_BASE_URL` is visible. Values are inlined into the
+      bundle at BUILD time (not read at runtime).
+    CONSEQUENCE: anything `VITE_`-prefixed is PUBLIC — it ships in the
+      JS bundle, readable by anyone in DevTools.
+    THE SECRET BOUNDARY: the `VITE_` prefix. Secrets never get it and
+      never reach the frontend; the frontend reaches the backend via
+      the API and the backend holds the secrets.
+    RULE: if a value would embarrass you in DevTools → not VITE_.
+
+  C2 Env file location — envDir points at repo root
+    Vite by default reads `.env` from the Vite root (frontend/), not
+    the repo root. In `vite.config.ts`:
+    `envDir: path.resolve(__dirname, '..')` (or `'..'`).
+    One `.env` file serves both sides: the backend reads PORT,
+    LOG_LEVEL, …; the frontend reads VITE_API_BASE_URL, … from the same
+    file.
+    Options compared:
+      A envDir → repo root (chosen) — one file, one place.
+      B separate frontend/.env — two files to keep straight;
+        contradicts "one .env at repo root".
+      C hard-coded API URL in config.ts — no env for frontend;
+        contradicts the config class.
+    WHY A: matches 0.7 Part A/B; one file, two readers.
+
+  C3 Config module — frontend/core/config.ts
+    Reads `import.meta.env.VITE_API_BASE_URL` etc.; falls back to
+    constants (`import.meta.env.VITE_API_BASE_URL ?? DEFAULT_API_BASE_URL`);
+    exports a typed `config` object:
+      export const config = { apiBaseUrl: ... }
+    Lives in frontend/core/ (platform-agnostic, no DOM — fits the 0.2
+    core layer).
+    For self-consumption the only env-dependent frontend value is the
+    API base URL.
+
+  C4 Constants — frontend/core/constants.ts
+    True constants (Part A): DEFAULT_API_BASE_URL, APP_NAME,
+    POLL_INTERVAL_MS, etc. UPPER_SNAKE_CASE (0.6 A). In frontend/core/.
+
+  C5 TypeScript typing — env.d.ts
+    Committed `env.d.ts` declares ImportMetaEnv:
+      interface ImportMetaEnv {
+        readonly VITE_API_BASE_URL?: string
+      }
+      interface ImportMeta { readonly env: ImportMetaEnv }
+    Gives autocomplete + type checking on import.meta.env.
+    Vite's default `vite/client` types cover base env (MODE, DEV, PROD);
+    the custom interface adds our vars.
+
+  C6 Combined `.env` shape (one file, two readers)
+    # backend config (pydantic-settings reads by field name)
+    PORT=8000
+    LOG_LEVEL=info
+    HF_HOME=/opt/models/hf
+    TORCH_HOME=/opt/models/torch
+    DB_URL=sqlite:///data/voicebuddy.sqlite
+
+    # frontend config (Vite exposes VITE_-prefixed)
+    VITE_API_BASE_URL=http://localhost:8000
+
+    Backend ignores VITE_* (not a field); Vite exposes only VITE_*.
+
+  C7 Build-time note
+    Vite inlines env at build time — changing `.env` requires a rebuild
+    (dev: restart the dev server). Prod build on T460s uses T460s's
+    .env values; dev build on Y530 uses Y530's. Identical today (0.5)
+    → no practical difference; commercial phase revisits.
+    Dev-mode override (`VITE_API_BASE_URL=… pnpm dev`) works naturally —
+    the Part B step-3 per-machine override mechanism applies here too.
+
+  ── Part D — NO-MAGIC-NUMBERS + AMENDMENT EVIDENCE ─────────────────────
+
+  D1 What is a magic number
+    A literal whose meaning is not self-evident — `if samples > 3:`
+    (why 3?), `time.sleep(0.05)` (why 50 ms?). The value's reason is
+    missing: a reader cannot tell whether it is right, and a change
+    needs archaeology.
+    NOT every literal — 0, 1, -1 in trivial contexts (index, off-by-
+    one, empty check), True/False, "".
+    THE TEST: "would a reader ask why this number?" — yes → constant;
+    no → fine inline.
+
+  D2 Where a magic number becomes a constant
+    Shared values → the constants module.
+    Function-local non-obvious values → a local named constant inside
+    the function (acceptable when genuinely local-only and used once,
+    still needs a name + comment if non-obvious).
+    Never a bare literal.
+
+  D3 Name rules
+    Meaning in the name — `MAX_CLIP_SECONDS`, not `MAX`.
+    Units in the name — `_MS`, `_SECONDS`, `_MB`, `_PX`.
+    UPPER_SNAKE_CASE (0.6 A).
+    No `MAGIC_NUMBER_1`-style names.
+
+  D4 Enforcement
+    ruff — PLR2004 magic-value-comparison enabled (in pyproject.toml).
+      Catches comparisons (`x > 3`); low noise; high value.
+    ESLint no-magic-numbers — SKIPPED. It is noisy (ignore lists for
+      0/1/-1 grow forever); review-time discipline is better in TS/
+      React.
+    Note: ruff PLR2004 does not catch assignments (`y = 3`); the test
+      + review carries that.
+
+  D5 Constants-vs-config boundary (reprise)
+    Fixed forever → constant in the constants module.
+    Might differ per machine/environment → config parameter; the
+    default is a constant in code; the effective value from `.env`.
+    Tests override constants via monkeypatch / DI — never by editing
+    source.
+
+  D6 Amendment evidence trail
+    When a constant is CHANGED — value change, rename, or removal:
+      - an appendium to the OWNING subsection's writeup (0.6 C3
+        format) — Appended date, Amends <X.Y>, Reason, CHANGES old →
+        new;
+      - a tracker cross-ref line under that subsection;
+      - the commit body states old → new and the reason (Conventional
+        Commits per 0.6 D1; type fix/feat/chore as appropriate).
+    ADDING a new constant → no appendium — it is a new decision inside
+    the subsection's own work; the writeup records it when first
+    introduced.
+
+  D7 Writeup record rule
+    Each writeup's Settled Content lists the constants it introduces
+    (name, value, why).
+    Later amendments use the appendium trail — the writeup's Settled
+    Content is NOT rewritten (appendium is an audit trail, not a living
+    document).
+    Owning subsection = the subsection that introduced the constant
+    (e.g. N_SAMPLES_FOR_CALIBRATION is owned by whichever of 2.1 / 2.3
+    first introduces it).
+
+
+WHERE
+  STAGE
+    Phase 0. Not a pipeline component. Cited by every later subsection
+    that defines a value, loads config, handles a secret, or changes a
+    constant.
+  POSITION
+    Phase 0, after 0.4 (repo layout), 0.5 (paths), 0.6 (conventions);
+    before 0.8 (appendium mechanism — the procedure D6 references).
+  PREDECESSOR
+    0.4 (repo layout — creds/, .gitignore, top-level files — amended by
+    0.4 A2); 0.5 (paths — repo root, creds/; 0.5 A1); 0.6 (naming;
+    Conventional Commits; appendium format).
+  SUCCESSOR
+    0.8 (appendium mechanism — D6's procedure); 1.x+ (constants and
+    config parameters defined in pipeline subsections); 1.2 (systemd
+    EnvironmentFile); devTracker (env setup; .env contents);
+    deployTracker (per-machine env; secrets via USB).
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : 0.4 repo layout (+ A2); 0.5 paths (+ A1);
+                         0.6 conventions; user's corrections during
+                         consultation (the .env-is-not-secrets point;
+                         the clone-and-run test; USB-for-secrets only).
+  Processing           : classify values into three classes; choose the
+                         config loader per side; settle .env location
+                         and resolution; settle validation; settle the
+                         extended security rule; settle the no-magic-
+                         numbers policy and the amendment trail.
+  Output               : a complete constants/config/secret policy for
+                         both sides, plus the amendment procedure.
+  Software / libraries : pydantic-settings (backend);
+                         Vite env mechanism (frontend); ruff PLR2004.
+  Pipeline position    : none — Phase 0 infrastructure.
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  VoiceBuddy is a public repo (0.4) with two machines sharing identical
+  paths (0.5) and a mixed Python + TypeScript stack. Secrets must stay
+  out of git; machine-dependent values must not be hard-coded; non-
+  obvious literals need names and reasons; constant changes need an
+  audit record. Ruleset §4 requires this subsection to cover
+  centralization, no-magic-numbers, and amendment evidence. During
+  consultation the user surfaced the .env-is-not-secrets insight — a
+  FILE FORMAT is not a SECURITY CLASS — which corrected 0.4 C1.
+
+Suggestions (if any)
+  Part A — taxonomy:
+    Classes         : three — constants · config · secrets (chosen)
+    Constants loc.  : code; constants.py / constants.ts (chosen)
+    Config loc.     : repo-root .env, tracked; no .env.example (chosen)
+    Secrets loc.    : creds/secrets.env + infra creds; USB (chosen, S1)
+    Security rule   : extended 3-step (chosen)
+    Frontend config : VITE_ vars, non-secret only (chosen)
+
+  Part B — backend:
+    Library         : pydantic-settings (chosen) / dotenv / dynaconf /
+                      hydra
+    Layout          : config.py + constants.py; cached get_settings()
+                      (chosen)
+    Precedence      : init > env > .env > defaults (chosen)
+    .env resolution : repo-relative path; no ENV_FILE var (chosen)
+    Validation      : fail-fast; SecretStr; no silent secret fallback
+                      (chosen)
+    Env naming      : UPPER_SNAKE_CASE, no prefix; per-unit isolation
+                      (chosen)
+    Test overrides  : dependency override + cache_clear (chosen)
+    .env.example    : dropped (chosen)
+    Env files read  : .env + creds/secrets.env (chosen)
+    Systemd         : EnvironmentFile= at 1.2 (chosen)
+
+  Part C — frontend:
+    Vite mechanics  : VITE_ = secret boundary; build-time inline
+                      (accepted)
+    Env location    : envDir → repo root (chosen) / separate / hard-code
+    Config module   : core/config.ts; falls back to constants (chosen)
+    Constants       : core/constants.ts; UPPER_SNAKE_CASE (chosen)
+    TS typing       : env.d.ts ImportMetaEnv (chosen)
+    Combined .env   : backend keys + VITE_API_BASE_URL (chosen)
+    Build-time note : accepted
+
+  Part D — no-magic-numbers + amendment evidence:
+    Test            : "would a reader ask why this number?" (chosen)
+    Where           : constants module / local named constant / never
+                      bare literal (chosen)
+    Name rules      : meaning + units + UPPER_SNAKE_CASE (chosen)
+    Enforcement     : ruff PLR2004 enabled; ESLint skipped (chosen)
+    Amendment trail : appendium + tracker cross-ref + commit body old→
+                      new; new constant → no appendium (chosen)
+    Writeup record  : Settled Content lists constants; amendments via
+                      appendium only (chosen)
+    Tests override  : monkeypatch / DI (chosen)
+
+Recommendation
+  Adopt the chosen items. pydantic-settings is the FastAPI-native
+  loader (typed, validated, fail-fast, SecretStr). Vite's VITE_ prefix
+  is the secret boundary for the frontend — anything prefixed is
+  public. One repo-root .env serves both sides (envDir), with secrets
+  in a separate ignored creds/secrets.env. The extended 3-step security
+  rule makes the secret/config/constant decision conclusive. The
+  no-magic-numbers policy uses the one low-noise lint rule (ruff
+  PLR2004) and review discipline elsewhere; amendment evidence goes
+  through appendiums.
+
+Decision + reason
+  ADOPTED — user confirmed Parts A–D after partwise consultation.
+  Part A : three classes; constants in code; config in repo-root .env
+           (tracked); secrets in creds/secrets.env + infra creds (USB);
+           constant-vs-config test; extended 3-step rule; frontend
+           VITE_ posture.
+  Part B : pydantic-settings; config.py + constants.py; precedence;
+           repo-relative .env (ENV_FILE rejected); fail-fast; SecretStr;
+           UPPER_SNAKE_CASE no prefix; dependency-override tests;
+           .env.example dropped; two env files; systemd at 1.2.
+  Part C : VITE_ boundary; envDir → repo root; config.ts + constants.ts
+           + env.d.ts; combined .env shape; build-time note.
+  Part D : magic-number test; name/units rules; ruff PLR2004 enabled,
+           ESLint skipped; amendment evidence via appendium; Settled
+           Content not rewritten; tests via monkeypatch/DI.
+  Reason : filters — public-repo safety, two-machine parity, fail-loud
+           mechanisms, ecosystem-standard tools, low per-edit friction,
+           ruleset §4 compliance. The 0.4 C1 / 0.7 Part A item 3 / 0.7
+           Part B item 4 errors were corrected (file format ≠ security
+           class); amendments recorded in 0.4 A2 and 0.5 A1.
+
+Contribution to pipeline
+  None — Phase 0 infrastructure.
+
+Expected output
+  A complete constants/config/secret policy: three classes; .env at
+  repo root; creds/secrets.env; pydantic-settings on the backend;
+  VITE_ boundary on the frontend; extended security rule; no-magic-
+  numbers policy; amendment trail. Consumed by 0.8, 1.x+, devTracker
+  Section 0, deployTracker.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Taxonomy
+  - Three classes   : constants · config · secrets
+  - Constant vs config test : would it change between machines /
+                              environments / over time without a code
+                              edit? No → constant. Yes → config.
+  - Extended 3-step security rule
+      Step 1 secret or not?       clone-and-run test → no → secret
+      Step 2 constant or config?  differs per machine/env? → config
+      Step 3 config location      same across machines by default →
+                                  .env (tracked); differs per machine →
+                                  situation-dependent shell/systemd
+                                  env-var override, not by default
+
+Constants
+  - Backend         : backend/app/core/constants.py
+  - Frontend        : frontend/core/constants.ts
+  - Style           : UPPER_SNAKE_CASE; meaning + units in the name
+  - Examples        : DEFAULT_SAMPLE_RATE, MAX_CLIP_SECONDS,
+                      MODEL_INPUT_DIM, EXPORT_FORMATS,
+                      N_SAMPLES_FOR_CALIBRATION, APP_NAME, API_VERSION,
+                      DEFAULT_VOICE_MODEL_NAME, DEFAULT_API_BASE_URL
+
+Config
+  - Values file     : repo-root `.env` — tracked, non-secret
+  - `.env.example`  : dropped (nothing to template)
+  - creds/README.md : lists expected secret key NAMES (no values)
+  - Backend module  : backend/app/core/config.py — Settings class +
+                      get_settings() (cached singleton)
+  - Frontend module : frontend/core/config.ts — reads
+                      import.meta.env.VITE_*; falls back to constants;
+                      exports typed config object
+  - Precedence      : init args > env vars > .env > field defaults
+  - .env resolution : repo-relative from repo root; no ENV_FILE var
+  - Env naming      : UPPER_SNAKE_CASE, no project prefix
+  - Validation      : required-no-default fields fail at startup;
+                      typed coercion; SecretStr; no silent secret
+                      fallback
+  - Two env files   : .env + creds/secrets.env via pydantic-settings
+                      env_file=(...)
+  - Test overrides  : dependency override + get_settings.cache_clear()
+  - Systemd         : EnvironmentFile= at 1.2; .env plain KEY=value,
+                      no `export`
+
+Secrets
+  - App secrets     : creds/secrets.env (env-var format)
+  - Infra creds     : files in creds/ (SSH keys, machine passwords,
+                      certs)
+  - Handling rules  : never logged; never committed; never in a
+                      template with values; rotated on leak
+  - Sync            : USB (0.5 CS1) — never through git
+
+Frontend (Vite)
+  - Secret boundary : VITE_ prefix — anything prefixed is public
+  - envDir          : vite.config.ts → repo root (path.resolve
+                      (__dirname, '..'))
+  - Typing          : committed env.d.ts declaring ImportMetaEnv
+                      (VITE_API_BASE_URL?: string)
+  - Build-time      : env inlined at build; change requires rebuild /
+                      dev restart
+  - Combined .env   : backend keys + VITE_API_BASE_URL (one file, two
+                      readers)
+  - Dev override    : VITE_API_BASE_URL=… pnpm dev works naturally
+
+No-magic-numbers policy
+  - Test            : "would a reader ask why this number?"
+  - Where           : shared → constants module; function-local
+                      non-obvious → local named constant; never bare
+                      literal
+  - Naming          : meaning + units + UPPER_SNAKE_CASE
+  - Enforcement     : ruff PLR2004 enabled; ESLint no-magic-numbers
+                      skipped
+  - Tests override  : monkeypatch / DI, not editing source
+
+Amendment evidence
+  - Value change / rename / removal of a constant → appendium to the
+    owning subsection + tracker cross-ref + commit body old → new and
+    the reason
+  - New constant → no appendium (recorded in the subsection's own
+    writeup when first introduced)
+  - Writeup Settled Content lists constants introduced; NOT rewritten
+    on amendment (appendium is the audit trail)
+  - Owning subsection = the subsection that introduced the constant
+
+Contradictions amended
+  - 0.4 C1 (creds = secrets only; .env = config tracked) — 0.4 A2
+  - 0.4 top-level files (+ .env; − .env.example) — 0.4 A2
+  - 0.4 .gitignore Env/secrets (.env tracked; .env.* ignored;
+    .env.example entry removed) — 0.4 A2
+  - 0.5 creds section + sync map (.env → GitHub; creds/ → USB) —
+    0.5 A1
+  - 0.7 Part A item 3–4, Part B item 4, item 8 — reflected in this
+    writeup
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - Appendium mechanism (procedure) — 0.8
+  - Constants for pipeline components — defined in 1.x+ as they arise
+  - EnvironmentFile= / systemd env wiring — 1.2
+  - Per-machine override via shell/systemd env var — used only
+    situation-dependent, not by default
+  - Tick 0.1–0.7 (writeups accepted) — pending user's confirm
+  - Per-subsection "Writeup:" lines — retired per 0.6 C8; user edited
+    to point at the tracker directory
+  - .github/ CI — deferred (0.4)
+  - Release tags — commercial phase
+
+================================================================================
+END OF 0.7 CONSTANTS & CONFIG POLICY
+================================================================================
