@@ -17,9 +17,7 @@ I have 3 work devices:
 2. Thinkpad T460s -> core i5, 20GB RAM (2132MT/s), 256 NVMe SSD having (C:) & (D: of 10GB for temporary storing of data) virtual partitions, Windows 10. Secondary, mobile machine. for hosting local AI models and AI-based webApps. need each AI model to be sandboxed, as this device could be hosting multiple different models serving multiple different webApps for self-consumption. 
 3. EliteBook 8570p (solely for testing) -> dual boot (windows 10, kali linux), dual SATA SSD 500GB for each OS, one via caddy; 12GB (666MT/s) RAM; core-i5. intended to  serve (for self) as a cyber security lab: hosting docker instances, VMs, windows AD instances, databases for cyber security purposes. could also be sanctioned/sandboxed and serve as a database server.
 
-Work will need to be synced across devices, since we be cloning Github repo locally. and so all development-related software, "C:\dev", and repo files,"D:\DevApps", path must be consistent across devices. for this particular project, we have the repo files at "D:\DevApps\VoiceBuddy". "C:\dev" are synced via USB drive (external NVMe M.2 drive via an USB adapter).
-
-for this particular project, design for T460s, assume no usage for GPU. 
+Work will need to be synced across devices, since we be cloning Github repo locally. and so all development-related software, "~/dev/", and repo files,"~/DevApps/[repo]/", path must be consistent across devices. for this particular project, we have the repo files at "D:\DevApps\1vid1ad". "~/dev/" are synced via USB drive (external NVMe M.2 drive via an USB adapter).
 
 
 about-me:
