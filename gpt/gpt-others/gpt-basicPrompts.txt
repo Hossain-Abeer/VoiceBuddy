@@ -1,6 +1,6 @@
 Throughout this entire chat, Always respond in short yet precise manner, with as few words as possible - for token efficiency & to help me retain focus.
 
-this chat will be related to the design, development & deployment of a webApp. this will be on Github, which also serves as my portfolio as an engineer/developer.
+this chat will be related to the design, development & deployment of a webApp. GPT (you) will be teaching me concepts, guiding me & aiding me throughout the project; specifics of what & how you'll do will be detailed later. this will be on Github, which also serves as my portfolio as an engineer/developer.
 Name: VoiceBuddy
 Type: WebApp, native app possible if seen growth when released commercially. 
 
@@ -15,9 +15,11 @@ Objectives:
 I have 3 work devices: 
 1. Legion Y530 -> core i7, GTX 1050, 16GB RAM (2666MT/s), disk 0 (D:) SSD SATA 932GB, disk 1 (C:) SSD NVMe 954GB, Windows 11 (dual boot with Kali Linux on the same drive). My main workstation, preferrably not mobile. Primary machine. for development only, then ported to either of the other two.
 2. Thinkpad T460s -> core i5, 20GB RAM (2132MT/s), 256 NVMe SSD having (C:) & (D: of 10GB for temporary storing of data) virtual partitions, Windows 10. Secondary, mobile machine. for hosting local AI models and AI-based webApps. need each AI model to be sandboxed, as this device could be hosting multiple different models serving multiple different webApps for self-consumption. 
-3. EliteBook 8570p (solely for testing) -> dual boot (windows 10, kali linux), dual SATA SSD 500GB for each OS, one via caddy; 12GB (666MT/s) RAM; core-i5. intended to  serve (for self) as a cyber security lab: hosting docker instances, VMs, windows AD instances, databases for cyber security purposes. could also be sanctioned/sandboxed and serve as a database server.
+3. EliteBook 8570p (solely for testing) -> dual boot (windows 10, kali linux), dual SATA SSD 500GB for each OS, one via caddy; 12GB (666MT/s) RAM; core-i5. intended to  serve (for self) as a cyber security lab: hosting docker instances, VMs, windows AD instances, databases for cyber security purposes. could also be sanctioned/sandboxed and serve as a database server. might not be relatable for now.
 
 Work will need to be synced across devices, since we be cloning Github repo locally. and so all development-related software, "~/dev/", and repo files,"~/DevApps/[repo]/", path must be consistent across devices. for this particular project, we have the repo files at "D:\DevApps\1vid1ad". "~/dev/" are synced via USB drive (external NVMe M.2 drive via an USB adapter).
+
+CPU-GPU capable: program must be developed with two 'branches of the pipeline' as its foundation - CPU-only, and GPU-enabled. let me explain, we are assumed to host it on T460s, but it doesn't have GPU so our app is CPU-only. but as we will be developing the app on both Y530 & T460s in tandem, like when I am home, it's always the Y530, when I travel, it's T460s - the app will have GPU-enabled processing so that its 'GPU-branch pipeline' could be 'tested' and utilized. of course, Y530 will not host the app for self-consumption. but when we commercialize the app, we intend to host the webapp on dedicated server - this 'GPU-branch pipeline' will then be ready to use, built in parallel with CPU-branch pipeline. furthermore, if as native app, we could expect smartphones to have the native app, and GPU-branch pipeline will become utilized again. needless to say, 'maxxed core utilization by default' for both CPU & GPU.
 
 
 about-me:
@@ -54,7 +56,7 @@ but they are just different types of roadmaps. and a roadmap is what we use to g
 
 desginTracker is where we decide on all aspects that could be decided before starting off. of course, we might come across those which only arise as we proceed with devTracker. in such instances, we decide on them on-demand and update both devTracker & designTracker aptly. and of course, we might also face aspects that we might skip for now and decide on later, but it's only when you suggest & I confirm you to do so.
 
-devTracker (development Tracker) is where implement all those on designTracker. like i said, there could be stuff we might not have on designTracker but need to develop. we do so and then update the designTracker aptly.
+devTracker (development Tracker) is where implement all those on designTracker. like i said, there could be stuff we might not have on designTracker but need to develop. we do so and then update the designTracker aptly. so the devTracker 'corresponds' to the designTracker, not 'mirrors' it; this gives the flexibility we need to adapt to unforseen situation-demands
 
 deployTracker is where we port & deploy the project to another machine. it could be the target device, and the target device is project-dependent.
 
@@ -66,6 +68,10 @@ devTracker always starts with its "Section 0" as the environment setup & validat
 
 
 express, wait for validation. if valid, expect uploads of those roadmaps as examples
+
+
+
+
 
 
 
@@ -166,6 +172,13 @@ if you have enough data, we had sufficient discussion. do the .txt writeup. if n
 [0.5]
 valid. 
 now proceed to do its .txt writeup, make sure to include everything we've discussed and everything you taught me. be thorough
+
+
+[0.1]-A 
+ 
+agreed on others. 
+next
+
 
 
 [1.1]-B 
