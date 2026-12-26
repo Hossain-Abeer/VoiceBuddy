@@ -1,0 +1,661 @@
+================================================================================
+[2.2] — USER PROFILE MANAGEMENT
+companion writeup to designTracker [2.2]
+================================================================================
+
+WHAT
+  IDENTITY
+    The per-user profile — its identity, its storage, its directory
+    layout and metadata, its lifecycle (states, create/delete,
+    re-calibration triggers), its multiplicity, and its adjacencies
+    (the voice-reference storage convention, the committed demo set,
+    the deferred user entity, ownership).
+  SCOPE
+    Includes: profile identity (UUID + display name); the storage
+    substrate (SQLite metadata + filesystem audio); the profile
+    directory layout (raw/, samples/, voice/); the metadata schema
+    (tables, fields, schema_version); the state machine; create/delete
+    semantics; re-calibration triggers; multiplicity + name uniqueness;
+    the voice-reference storage convention (and the [1.3] appendium it
+    forces); the data/samples/ relationship; the deferred user entity;
+    ownership + cross-profile isolation.
+    Excludes: the capture and preprocessing themselves ([2.1]); the
+    calibration training ([2.3]); the voice clone artifact ([2.4]); TTS
+    synthesis ([2.5]); audio encoding ([2.6]); the upload endpoint path
+    / field names ([3.1]); the calibration UI visual design ([4.4]); the
+    user entity / multi-user auth (commercial phase); the fine-tune
+    branch (commercial); the committed demo set's content ([0.4] A1).
+  QUESTION
+    Given that a profile holds one speaker's samples and voice artifact
+    — where samples arrive via [2.1]'s upload path, the voice artifact
+    is produced by [2.3]'s calibration and consumed by [2.5]'s synthesis
+    — how is a profile identified, where and how is it stored, what is
+    its lifecycle, how many can exist, and what does it carry into the
+    commercial phase?
+  SETTLED FORM
+    Part A — UUID (v4) identity + optional display name; SQLite
+    (metadata) + filesystem (audio); profile dir
+    data/profiles/<id>/{raw,samples,voice}/; tables profiles, samples,
+    meta (schema_version) via SQLAlchemy; Alembic migrations.
+    Part B — 3-state machine (uncalibrated → calibrated → stale);
+    sample-collection progress derived (count vs N_SAMPLES_FOR_
+    CALIBRATION); explicit create + hard delete (rows + dirs; in-flight
+    jobs cancelled; UI confirm); manual calibration trigger + auto-stale
+    on model swap (new samples do not invalidate); multiple profiles,
+    names need not be unique, UUID is the key.
+    Part C — voice reference persisted via the two new interface
+    operations (appendium to [1.3]); adapter owns the format; file under
+    voice/; voice_ref_model column records the producing model;
+    data/samples/ kept separate (public demo set); no user entity now
+    (user_id via migration at commercial); ownership inherited
+    (voicebuddy:hosted 2775), no per-profile auth.
+
+
+WHY
+  DEMAND
+    Objective 2 says "calibration per user profile" — the profile is the
+    unit that holds one speaker's samples and voice artifact. [2.1]
+    settled capture + preprocessing and deferred the exact dir names to
+    here ([2.1]-B.5.1: "raw upload under the profile's raw dir;
+    canonical preprocessed WAV under the profile's samples dir; exact
+    dir names settled in [2.2]"). [2.1]-C.3.1 reserved a consent field
+    the manifest carries; [2.1]-C.1.2 an optional stage label. [1.3]-B.2.1
+    made VoiceReference opaque — the adapter owns its content; [1.3]-B.1.1
+    lists four operations that PRODUCE it but none that persists it —
+    [2.2]-C.1 surfaced that gap. [0.4] established
+    backend/app/database/{migrations/, models.py, connection.py} — "the
+    backend will have a DB layer". [0.5] settled data/ ownership
+    (voicebuddy:hosted 2775); [1.2]-B.7.1 the container UID. Objective 7
+    requires commercial-service posture (users → accounts later —
+    [0.1] non-objectives defer multi-user auth). The engineer's MERN
+    orientation raised MongoDB at Part A — the daemon consequence was
+    taught, and the engineer chose SQLite.
+  OBJECTIVE TIE
+    0.1 obj.2 (calibration per user profile); obj.3 (cloning — the
+    artifact lives here); obj.7 (commercial posture — the profile shape
+    that migrates to accounts); obj.8 (dual-capable foundation —
+    voice_ref_model makes a model swap and the GPU branch detectable).
+  IF UNDECIDED
+    No stable identity — profile paths and SynthesisRequest.voice_ref
+    have nothing to reference; no storage substrate — [2.1]'s deferred
+    dir names never fixed; no state — "is this profile calibrated?"
+    answered by filesystem archaeology; re-calibration semantics
+    undefined (stale voice reference silently used by synthesize after
+    a model swap); no voice-reference persistence path (the opaque
+    object cannot be serialised by the pipeline); multi-profile
+    ambiguity; the commercial user-entity migration unplanned.
+  FILTERS
+    (a) stable identity — rename never breaks references,
+    (b) no daemon cost on a one-project-at-a-time 20 GB host,
+    (c) fits [0.4]'s database/ layout, (d) fits [2.1]'s deferred dir
+    names, (e) privacy on a public repo (data/ git-ignored; data/samples/
+    separate), (f) opacity of VoiceReference preserved,
+    (g) commercial migration cheap, (h) learner-legibility.
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [0.1] obj.2 — calibration per user profile; obj.7 commercial
+      posture; non-objectives — multi-user auth deferred
+    - [0.4] — backend/app/database/{migrations/, models.py,
+      connection.py} (SQLAlchemy-shaped)
+    - [0.4] A1 — committed data/samples/ set (2–3 clips 5–15 s +
+      manifest.template.json + README provenance + consent)
+    - [0.5] — data/ git-ignored except data/samples/; voicebuddy:hosted
+      2775; logs/ ignored
+    - [1.2]-B.7.1 — container UID = voicebuddy's host UID
+    - [1.2]-C.2.1 — one process loads the project's models
+    - [1.3]-B.1.1 — four operations: synthesize, extract_embedding,
+      calibrate, capabilities
+    - [1.3]-B.2.1 — VoiceReference opaque — adapter owns content
+    - [1.3]-B.3.1 — InferenceError hierarchy (VoiceReferenceError,
+      InferenceRuntimeError)
+    - [1.3]-C.2.1 — CapabilitySet (model_name, model_version,
+      supported_operations, …)
+    - [2.1]-A.1.2 — upload now; browser recording deferred
+    - [2.1]-A.3.1 — N_SAMPLES_FOR_CALIBRATION constant
+    - [2.1]-B.5.1 — raw + preprocessed retained; manifest entry per
+      sample (id, source, duration, sample rate, processed timestamp);
+      dir names deferred to [2.2]
+    - [2.1]-C.1.2 — optional stage label
+    - [2.1]-C.3.1 — consent field reserved ("self" now; checkbox at
+      commercial)
+
+
+HOW
+
+  ── Part A — PROFILE IDENTITY & STORAGE ────────────────────────────────
+
+  A1 — [2.2]-A.1 — Profile identity
+    A profile is the unit that holds one speaker's samples and voice
+    artifact. Its identity is the stable key everything references: the
+    directory path (data/profiles/<id>/), the metadata row, the API
+    paths ([3.1]), and SynthesisRequest.voice_ref ([1.3]-B.2.1). It
+    must be STABLE ACROSS RENAMES (a display name can change; the id
+    cannot), UNIQUE across profiles, and URL-safe. Self-consumption =
+    one profile; commercial = many.
+
+    Options compared:
+      UUID (v4) + optional display name — opaque, never changes;
+        collision-free; URL-safe. Human label lives in `name`.
+      slug (user-chosen handle) — human-readable path; rename = id
+        breaks; collisions across users.
+      integer row id — stable once assigned; ties identity to the DB
+        row — awkward if the substrate changes.
+      UUID + separate integer display id — two ids; no gain.
+
+    DECIDED: [2.2]-A.1.1 — UUID (v4) as the identity + optional `name`
+    field (display only; NOT a key). Rename never breaks refs.
+
+  A2 — [2.2]-A.2 — Storage substrate
+    Two data kinds: METADATA (profile id, name, consent, sample entries)
+    and AUDIO BLOBS (raw uploads, canonical WAVs, voice artifacts).
+    [0.4] established backend/app/database/ with migrations/, models.py,
+    connection.py — "the backend will have a DB layer" — a DB layer was
+    already assumed. data/samples/manifest.template.json ([0.4] A1) is
+    the COMMITTED PUBLIC DEMO SET — a separate concern (C.2).
+
+    Options compared:
+      filesystem manifests (JSON per profile) — simplest; no DB;
+        [0.4]'s database/ dir sits unused.
+      SQLite (metadata) + filesystem (audio) — [0.4]'s DB layer becomes
+        real; a single file; NO server/daemon; audio stays files (where
+        it belongs); SQL queries; stdlib sqlite3 / SQLAlchemy.
+      SQLite all-in (audio as BLOBs) — audio in a DB — wrong tool for
+        [2.1]'s WAV files and [2.4]'s voice artifacts.
+      full RDBMS server (Postgres) — overkill for self-consumption; a
+        server to run on a 20 GB host; commercial-phase candidate.
+      MongoDB (metadata) + filesystem (audio) — MERN's "M"; BUT a
+        DAEMON (mongod ~100–200 MB RAM baseline, a systemd unit or a
+        second container — a new decision point [2.2]-A.5); no SQL
+        migrations (backend/app/database/migrations/ needs renaming →
+        an appendium to [0.4] A4); models.py → Pydantic document
+        schemas. MERN alignment is already partial — the stack is
+        Python/FastAPI, not Node/Express ([0.2]); React was the part
+        kept.
+
+    THE DAEMON QUESTION (taught — the engineer asked "what if A.2.2 is
+    simpler?"):
+      SQLite is an EMBEDDED LIBRARY — the sqlite3 module opens a file.
+      No daemon, no host service, no second container, no supervision,
+      no network path. It lives inside the FastAPI process — exactly the
+      "one process" shape [1.2]-C.2.1 settled.
+      MongoDB is a SERVER PROCESS — that is the only reason the
+      [2.2]-A.5 decision point existed at all. Choosing SQLite makes
+      A.5 evaporate — not "decided differently": it does not exist.
+      The only thing MongoDB offered here was the MERN "M" — and the
+      MERN label was already half-broken ([0.2]: Python + FastAPI, not
+      Node + Express). For a single-user, one-project-at-a-time app with
+      a handful of metadata rows, a database daemon is overhead with no
+      matching benefit.
+      Under SQLite: [0.4]'s database/{migrations, models.py,
+      connection.py} fits AS-IS — SQLAlchemy models, Alembic migrations,
+      SQLAlchemy engine — no [0.4] appendium needed.
+
+    DECIDED: [2.2]-A.2.2 — SQLite for metadata + filesystem for audio
+    (hybrid). It makes [0.4]'s database/ dir real; SQLite is a single
+    file with no server; audio remains where [2.1] put it.
+    CONSEQUENCE: [2.2]-A.5 (where mongod lives) is DELETED — not
+    applicable under SQLite. The earlier MongoDB pick ([2.2]-A.2.5) and
+    its A.5 was reconsidered and reverted to A.2.2 by the engineer once
+    the daemon cost was made concrete.
+
+  A3 — [2.2]-A.3 — Profile directory layout (the deferred names from
+      [2.1]-B.5.1)
+    Under [0.5]'s data/ (git-ignored except data/samples/), the profile
+    dir shape — base data/profiles/<id>/. [2.1]-B.5.1 said "raw upload
+    under the profile's raw dir; canonical preprocessed WAV under the
+    profile's samples dir" — names to fix here. The voice artifact
+    ([2.4]) needs a home too.
+
+    DECIDED: [2.2]-A.3.1 — data/profiles/<id>/raw/, samples/, voice/
+    Three dirs; matches [2.1]-B.5.1's wording; the voice artifact gets a
+    natural home ahead of [2.4].
+
+  A4 — [2.2]-A.4 — Metadata schema (+ schema_version) — SQLite version
+    Fields from [2.1]: per sample — sample_id, source (upload filename),
+    duration_s, sample_rate, processed_at ([2.1]-B.5.1); stage? (optional
+    — [2.1]-C.1.2); consent ("self" now — [2.1]-C.3.1). Profile-level —
+    profile_id (UUID), name (display), created_at; voice_ref_model (the
+    producing model — see C.1). schema_version lets the shape evolve (a
+    future field added by an appendium) without silent breakage.
+
+    DECIDED: [2.2]-A.4.1 — SQLite tables `profiles`, `samples`, `meta`
+    (holding schema_version) via SQLAlchemy; Alembic migrations in
+    backend/app/database/migrations/; the field list above.
+    Pairs with A.2.2; the migrations/ dir from [0.4] becomes the place
+    schema evolution goes.
+    (A.4.1 revised (MongoDB version — Pydantic document schemas) was
+    rendered moot by the revert to SQLite.)
+
+  ── Part B — LIFECYCLE & MULTIPLICITY ──────────────────────────────────
+
+  B1 — [2.2]-B.1 — Profile state machine
+    A profile moves through states as samples arrive and calibration
+    runs. The two things the state must answer: does a voice reference
+    EXIST, and is it CURRENT for the active model? Sample-count progress
+    ("can I calibrate yet?") is a DERIVED QUERY — count samples vs
+    N_SAMPLES_FOR_CALIBRATION ([2.1]-A.3.1) — not a state; making it a
+    state would mean updating the row on every upload for a value you
+    can compute.
+
+    DECIDED: [2.2]-B.1.1 — minimal 3-state:
+      uncalibrated → calibrated → stale
+    sample-collection progress is a derived query (count vs constant).
+    Transitions:
+      uncalibrated → calibrated : calibration succeeds
+      calibrated → stale        : model swap (the active model differs
+                                  from voice_ref_model)
+      stale → calibrated        : re-calibration
+      calibrated → uncalibrated : voice reference deleted
+    Least state churn; answers the two real questions; UI reads state +
+    count.
+    Rejected: B.1.2 4-state (created/collecting — churn per upload for a
+    derivable value); B.1.3 5-state (+ ready — more transitions);
+    B.1.4 no state (every read derives — stale logic spread across
+    callers).
+
+  B2 — [2.2]-B.2 — Create / delete semantics
+    DECIDED: [2.2]-B.2.1 — explicit create (POST /profiles, name) +
+    hard delete (rows + data/profiles/<id>/ recursively); in-flight
+    calibration jobs for the profile cancelled/rejected; a confirmation
+    step at the UI level.
+    Final; clean; self-consumption needs no audit trail; orphan-free.
+    Rejected: B.2.2 soft delete (recoverable; needs a purge path; disk
+    fills); B.2.3 implicit create (a stray upload creates a profile);
+    B.2.4 archive dir (two locations; overkill).
+
+  B3 — [2.2]-B.3 — Re-calibration triggers
+    Key fact: VoiceReference is OPAQUE ([1.3]-B.2.1) — a voice
+    reference produced by adapter A is not usable by adapter B. And
+    [2.1]-B.4.1: on a model swap the raw upload is retained →
+    re-preprocess; then re-calibration is needed too. Adding new samples
+    to a calibrated profile — the existing voice ref may not incorporate
+    them.
+
+    DECIDED: [2.2]-B.3.1 — manual trigger only (user clicks "calibrate")
+    + auto-mark stale on model swap; new samples do NOT invalidate a
+    voice ref by default — the user re-calibrates when they want the new
+    samples incorporated.
+    User control; calibration is slow (CPU) so auto is wrong; stale on
+    model swap is a correctness requirement; new samples are additive —
+    the user decides.
+    Rejected: B.3.2 auto re-calibrate on every N new samples; B.3.3
+    auto-calibrate after every upload (expensive; heavy on CPU-only);
+    B.3.4 manual only, no auto-stale (a model swap leaves a stale voice
+    ref usable — correctness bug).
+
+  B4 — [2.2]-B.4 — Multiple profiles & name uniqueness
+    Self-consumption: one user, but could want multiple profiles (e.g.
+    different voice recordings of oneself; a friend's voice; a clean and
+    a noisy profile). The UUID ([2.2]-A.1.1) is the identity; name is a
+    display field.
+
+    DECIDED: [2.2]-B.4.1 — multiple profiles allowed; names need not be
+    unique; the UUID is the key.
+    Simplest; UUID disambiguates; commercial-ready.
+    Rejected: B.4.2 names unique (user fights the constraint); B.4.3
+    exactly one profile (blocks a second voice; contradicts the profile
+    abstraction); B.4.4 auto-suffixed names (surprise renames).
+
+  ── Part C — ADJACENCIES ────────────────────────────────────────────────
+
+  C1 — [2.2]-C.1 — VoiceReference storage — AND the gap it exposed in
+      [1.3]
+    From [1.3]-B.2.1: VoiceReference is OPAQUE — the adapter that
+    produced it owns its content. From [1.3]-B.1.1 the interface exposes
+    calibrate / extract_embedding — both PRODUCE a VoiceReference — but
+    the four-operation list has NO save/load. A voice reference must
+    persist across restarts (profiles live under data/; [2.2]-A.3.1
+    voice/ dir). WHO SERIALISES THE OPAQUE OBJECT? Only the adapter can
+    — it owns the content. That is a gap in [1.3]'s operation list,
+    surfaced here.
+
+    DECIDED: [2.2]-C.1.1 — add save_voice_reference(ref, path) +
+    load_voice_reference(path) to the interface — an APPENDIUM TO [1.3]
+    (four operations → six); the adapter owns the on-disk FORMAT; the
+    pipeline decides the PATH (data/profiles/<id>/voice/); a model swap
+    = a new adapter reads/writes its own format. The producing model is
+    recorded in the DB (voice_ref_model column, A.4.1 — from
+    CapabilitySet model_name/model_version [1.3]-C.2.1) — that is what
+    "stale on model swap" (B.1.1 / B.3.1) compares.
+    Storage convention: file under voice/ (proposed
+    voice/reference.bin — exact filename a devTracker detail).
+    Failure modes: save/load failures → InferenceRuntimeError; loading a
+    reference belonging to a different model → VoiceReferenceError (both
+    already in [1.3]-B.3.1 — no new classes).
+
+    Rejected: C.1.2 adapter-provided serializer outside the four (works;
+    an undocumented convention — the exact thing [1.3] exists to
+    prevent); C.1.3 VoiceReference = a serialisable shape (contradicts
+    [1.3]-B.2.1's opacity); C.1.4 no persistence — recalibrate on every
+    start (CPU-expensive at every boot).
+
+    The appendium produced alongside this writeup: [1.3] appendium A1.
+
+  C2 — [2.2]-C.2 — data/samples/ relationship
+    [0.4] A1 + [0.5] P3: the committed data/samples/ set — 2–3 clips
+    (5–15 s, own voice) + manifest.template.json + README (provenance +
+    consent). That is a PUBLIC DEMO SET in the repo — separate from user
+    profiles (data/profiles/<id>/, git-ignored).
+
+    DECIDED: [2.2]-C.2.1 — keep separate — data/samples/ is a public
+    demo set; never auto-loaded as a profile; the user creates their own
+    profile and uploads their own voice.
+    Privacy boundary clean; no implicit state; the demo set is
+    documentation / portfolio ([0.4] A1).
+    Rejected: C.2.2 seed a "demo" profile on first run (blurs
+    public/private); C.2.3 auto-create at install; C.2.4 symlink
+    (git-tracked path referenced from git-ignored data — fragile).
+
+  C3 — [2.2]-C.3 — User entity — deferred to commercial
+    [0.1] non-objectives: multi-user auth is commercial-phase. At
+    self-consumption, profiles are TOP-LEVEL — no user accounts.
+
+    DECIDED: [2.2]-C.3.1 — no user entity now — profiles top-level; add
+    user_id via Alembic migration at commercial phase.
+    Simplest; the migration is trivial (one user backfill); no dead
+    structure. The "untapped capability" pattern ([0.1] A1, [1.1]-C.1.4,
+    [2.1]-C.3.1) was applied where it was cheap — here a NULL column is
+    cheap, but adding it later via the Alembic migration path ([0.4]'s
+    migrations/ exists for this) is equally cheap, so the simpler answer
+    stands.
+    Rejected: C.3.2 nullable user_id now (defensible alternative — a
+    one-line cost); C.3.3 users table + FK (a table sitting empty);
+    C.3.4 build multi-user now (contradicts [0.1] non-objectives).
+
+  C4 — [2.2]-C.4 — Ownership & cross-profile isolation — confirm
+      from [0.5]
+    From [0.5]: data/ owned voicebuddy:hosted 2775; container UID =
+    voicebuddy ([1.2]-B.7.1); abeer reads via hosted. Profiles live
+    under data/profiles/<id>/ — same ownership. Cross-profile isolation:
+    profiles are separate dirs; the app is single-user (abeer, via the
+    API) — all profiles reachable through the API; the isolation that
+    matters is FILESYSTEM-ACCIDENTAL (a profile's files stay in its own
+    dir) and NOT auth-level (no per-profile auth — [0.1] non-objective).
+
+    DECIDED: [2.2]-C.4.1 — confirm — profile dirs inherit
+    voicebuddy:hosted 2775 from data/; no per-profile auth
+    (self-consumption); profiles are reachable by the single API user.
+    Matches [0.5] and [0.1]'s non-objectives; nothing to change.
+    Rejected: C.4.2 per-profile sub-ownership/ACLs (overkill — one user,
+    one container UID; no threat model requires it).
+
+
+WHERE
+  STAGE
+    Phase 2 — Backend — Voice Cloning & TTS Pipeline. The profile is the
+    unit that carries a speaker's samples and voice artifact through the
+    pipeline.
+  POSITION
+    Phase 2, after [2.1] (audio capture & preprocessing — it deferred
+    the dir names here); before [2.3] (calibration training — reads the
+    profile's preprocessed samples; writes the voice reference), [2.4]
+    (voice clone artifact — the voice/ dir is its home), [2.5] (TTS
+    synthesis — consumes the profile's voice reference), [2.6] (audio
+    encoding).
+  PREDECESSOR
+    [2.1]-B.5.1 (dir names deferred here); [2.1]-C.3.1 (consent field);
+    [2.1]-C.1.2 (stage label); [1.3]-B.2.1 (VoiceReference opacity);
+    [1.3]-B.1.1 (the four operations); [1.3]-C.2.1 (CapabilitySet);
+    [0.4] (database/ layout); [0.5] (data/ ownership); [1.2]-B.7.1
+    (container UID); [0.1] obj.2 / obj.7 / non-objectives.
+  SUCCESSOR
+    [2.3] calibration training (reads the profile's samples; writes the
+    voice reference via save_voice_reference); [2.4] voice clone
+    artifact (the voice/ dir); [2.5] TTS synthesis (voice_ref from the
+    profile); [3.1] API (profile endpoints — path / field names);
+    [4.4] calibration UI (visual); devTracker (SQLAlchemy models,
+    Alembic migrations, the file layout); commercial phase (user entity
+    migration, consent checkbox, GPU branch adapter).
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : [2.1]-B.5.1 (deferred dir names); [2.1]-C.1.2 /
+                         C.3.1 (stage, consent); [1.3]-B.2.1 (VoiceReference
+                         opacity); [1.3]-B.1.1 (four operations);
+                         [1.3]-C.2.1 (CapabilitySet); [0.4] (database/
+                         layout); [0.5] (data/ ownership); [0.1] obj.2 /
+                         obj.7 / non-objectives; the engineer's MERN
+                         orientation (MongoDB raised, daemon consequence
+                         taught, SQLite chosen).
+  Processing           : settle the identity (UUID); the substrate
+                         (SQLite + filesystem); the dir layout
+                         (raw/samples/voice); the metadata schema
+                         (tables + schema_version); the state machine
+                         (3-state; derived sample count); create/delete
+                         semantics; re-calibration triggers; multiplicity
+                         + name uniqueness; the voice-reference storage
+                         convention (and the [1.3] appendium); the
+                         data/samples/ relationship; the deferred user
+                         entity; ownership confirmation.
+  Output               : a complete profile design — identity, storage,
+                         layout, schema, lifecycle, multiplicity,
+                         adjacencies — ready for [2.3]/[2.4]/[2.5]/[3.1]/
+                         [4.4]/devTracker, plus the [1.3] appendium A1.
+  Software / libraries : SQLAlchemy + Alembic (or SQLModel — devTracker
+                         detail); sqlite3 stdlib; pymongo NOT used.
+  Pipeline position    : Phase 2 (voice pipeline) — the profile unit.
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  [2.1]-B.5.1 deferred the exact profile dir names to here. [1.3]-B.2.1
+  made VoiceReference opaque — the adapter owns its content — and
+  [1.3]-B.1.1's four operations produce it but do not persist it (a gap
+  surfaced at [2.2]-C.1). [0.4] established a SQLAlchemy-shaped
+  database/ layout. The engineer's MERN orientation raised MongoDB at
+  Part A; the daemon consequence was taught (mongod is a server process;
+  a new decision point [2.2]-A.5; a [0.4] appendium for the layout) —
+  and the engineer chose SQLite, on the simpler-pipeline reasoning.
+  Objective 7 requires commercial-service posture; [0.1] defers
+  multi-user auth. Objective 2 requires per-profile calibration.
+
+Suggestions (if any)
+  A.1 identity   : UUID + name (chosen) / slug / integer id / UUID+int
+  A.2 substrate  : SQLite + fs (chosen) / filesystem manifests /
+                   SQLite all-in / Postgres / MongoDB (reconsidered,
+                   reverted to SQLite)
+  A.3 dir layout : raw/ samples/ voice/ (chosen) / two dirs / flat
+  A.4 schema     : SQLite tables via SQLAlchemy (chosen) /
+                   (MongoDB Pydantic docs — moot after revert)
+  B.1 states     : 3-state (chosen) / 4 / 5 / none
+  B.2 lifecycle  : explicit create + hard delete (chosen) / soft /
+                   implicit / archive
+  B.3 recalib    : manual + auto-stale on swap (chosen) / auto-N /
+                   auto-every / manual-no-stale
+  B.4 multiplicity: multiple, non-unique names (chosen) / unique /
+                   single / auto-suffix
+  C.1 persistence: extend the interface (chosen — appendium to [1.3]) /
+                   serializer outside the contract / serialisable shape
+                   / no persistence
+  C.2 data/samples: separate (chosen) / seed demo profile / auto-create
+                   / symlink
+  C.3 user entity: defer (chosen) / nullable column / users table /
+                   build now
+  C.4 ownership  : inherit from [0.5] (chosen) / per-profile ACLs
+
+Recommendation
+  Adopt the chosen items. UUID identity + display name; SQLite metadata
+  + filesystem audio (embedded — no daemon; [0.4] layout fits as-is);
+  data/profiles/<id>/{raw,samples,voice}/; tables profiles/samples/meta
+  with schema_version; 3-state machine with derived sample count;
+  explicit create + hard delete; manual calibration + auto-stale on
+  model swap; multiple profiles, non-unique names, UUID the key; the
+  voice reference persisted via the two new interface operations
+  (appendium to [1.3]); data/samples/ kept separate; no user entity now;
+  ownership inherited from [0.5].
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations after partwise
+  consultation (Parts A, B, C), with the MongoDB → SQLite reconsideration
+  at A.2 (the daemon consequence taught; the engineer chose the simpler
+  pipeline). The C.1.1 interface extension triggers [1.3] appendium A1.
+  Part A : UUID + name (A.1.1); SQLite + fs (A.2.2); raw/samples/voice
+           (A.3.1); SQLAlchemy tables + schema_version (A.4.1);
+           A.5 deleted (N/A under SQLite); no [0.4] appendium needed.
+  Part B : 3-state machine + derived count (B.1.1); explicit create +
+           hard delete (B.2.1); manual trigger + auto-stale (B.3.1);
+           multiple profiles, non-unique names (B.4.1).
+  Part C : interface extension via appendium (C.1.1); data/samples/
+           separate (C.2.1); user entity deferred (C.3.1); ownership
+           inherited (C.4.1).
+  Reason : filters — stable identity; no daemon cost; fits [0.4]'s
+           database/ layout and [2.1]'s deferred dir names; privacy on a
+           public repo; VoiceReference opacity preserved; cheap
+           commercial migration; learner-legibility.
+
+Contribution to pipeline
+  Phase 2 (voice pipeline) — the profile unit that carries a speaker's
+  samples and voice artifact.
+
+Expected output
+  A complete profile design — identity, storage, layout, schema,
+  lifecycle, multiplicity, adjacencies — plus the [1.3] appendium A1
+  (interface extended to six operations). Handles [2.2]-A.1 … [2.2]-C.4
+  for citation.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — Profile identity & storage
+
+  [2.2]-A.1.1   UUID (v4) as the identity + optional display `name`
+                (display only; NOT a key; rename never breaks refs).
+  [2.2]-A.2.2   SQLite (metadata) + filesystem (audio) — embedded
+                library; no daemon; the audio stays files
+                (data/profiles/<id>/raw/, samples/, voice/).
+  [2.2]-A.3.1   Profile dir layout: data/profiles/<id>/raw/,
+                samples/, voice/
+  [2.2]-A.4.1   SQLite tables `profiles`, `samples`, `meta` (holding
+                schema_version) via SQLAlchemy; Alembic migrations in
+                backend/app/database/migrations/.
+                Fields:
+                  profiles : profile_id (UUID), name, created_at,
+                             voice_ref_model
+                  samples  : sample_id, profile_id, source, duration_s,
+                             sample_rate, processed_at, stage?,
+                             consent ("self" now)
+                  meta     : schema_version
+  [2.2]-A.5     DELETED / N/A — no daemon under SQLite (no host
+                mongod, no second container, no supervisor).
+                (Was: "where mongod lives" under the MongoDB option —
+                reverted.)
+
+Part B — Lifecycle & multiplicity
+
+  [2.2]-B.1.1   3-state machine: uncalibrated → calibrated → stale
+                Sample-collection progress is a DERIVED QUERY
+                (count samples vs N_SAMPLES_FOR_CALIBRATION
+                [2.1]-A.3.1) — not a state.
+                Transitions:
+                  uncalibrated → calibrated : calibration succeeds
+                  calibrated → stale        : model swap
+                                              (voice_ref_model differs)
+                  stale → calibrated        : re-calibration
+                  calibrated → uncalibrated : voice reference deleted
+  [2.2]-B.2.1   Explicit create (POST /profiles, name); hard delete
+                (rows + data/profiles/<id>/ recursively); in-flight
+                calibration jobs cancelled/rejected; UI confirm step.
+  [2.2]-B.3.1   Manual calibration trigger only; auto-mark stale on
+                model swap; new samples do NOT invalidate a voice ref by
+                default — the user re-calibrates when they want them
+                incorporated.
+  [2.2]-B.4.1   Multiple profiles allowed; names need not be unique;
+                the UUID is the key.
+
+Part C — Adjacencies
+
+  [2.2]-C.1.1   Voice-reference persistence: add save_voice_reference
+                + load_voice_reference to the interface — an APPENDIUM
+                TO [1.3] (four → six operations); the adapter owns the
+                on-disk FORMAT; the pipeline decides the PATH
+                (data/profiles/<id>/voice/); voice_ref_model column
+                records the producing model (from CapabilitySet
+                model_name/model_version [1.3]-C.2.1).
+                File: proposed voice/reference.bin (exact filename a
+                devTracker detail).
+                Failures: save/load → InferenceRuntimeError; a reference
+                belonging to a different model → VoiceReferenceError
+                (both already in [1.3]-B.3.1).
+                -> [1.3] appendium A1 produced alongside this writeup.
+  [2.2]-C.2.1   data/samples/ kept separate (public demo set, [0.4] A1);
+                never auto-loaded as a profile; the user creates their
+                own profile and uploads own voice.
+  [2.2]-C.3.1   No user entity now — profiles top-level; add user_id
+                via Alembic migration at commercial phase.
+  [2.2]-C.4.1   Ownership: profile dirs inherit voicebuddy:hosted 2775
+                from data/ ([0.5]); no per-profile auth (self-
+                consumption; single API user).
+
+Teaching captured (not decisions)
+
+  The daemon question (A.2)
+    SQLite = an embedded library — the sqlite3 module opens a file. No
+    daemon, no host service, no second container, no supervision, no
+    network path. It lives inside the FastAPI process — the "one
+    process" shape [1.2]-C.2.1 settled.
+    MongoDB = a server process (mongod, ~100–200 MB RAM baseline) — a
+    systemd unit or a second container; a new decision point
+    ([2.2]-A.5); a [0.4] appendium for the SQLAlchemy-shaped
+    database/ layout. The engineer reconsidered MongoDB once the daemon
+    cost was made concrete and chose SQLite.
+    MERN is already partial in this stack ([0.2]: Python + FastAPI, not
+    Node + Express; React was the part kept) — so "MongoDB because
+    MERN" carried no strong argument.
+
+  The opacity gap (C.1)
+    VoiceReference is opaque ([1.3]-B.2.1) — the adapter owns its
+    content. [1.3]-B.1.1's four operations produce it but do not persist
+    it. Only the adapter can serialise it. Hence the two added
+    operations (save/load) via [1.3] appendium A1.
+
+  Cross-references (as applied)
+    - [0.4] database/{migrations, models.py, connection.py} — fits
+      SQLite/SQLAlchemy as-is; no [0.4] appendium needed
+    - [0.4] A1 — data/samples/ demo set pattern — separate (C.2.1)
+    - [0.5] — data/ git-ignored except data/samples/;
+      voicebuddy:hosted 2775 — inherited (C.4.1)
+    - [1.2]-B.7.1 — container UID = voicebuddy — owns data/profiles/…
+    - [1.2]-C.2.1 — one process — SQLite is an in-process library
+    - [1.3]-B.1.1 — four operations — extended to six via A1
+    - [1.3]-B.2.1 — VoiceReference opaque — preserved via C.1.1
+    - [1.3]-B.3.1 — VoiceReferenceError, InferenceRuntimeError used —
+      no new classes
+    - [1.3]-C.2.1 — CapabilitySet — voice_ref_model comparisons
+    - [2.1]-B.5.1 — raw + samples retained; dir names deferred here
+      (A.3.1); manifest entry per sample (A.4.1)
+    - [2.1]-C.1.2 — stage label — optional field in samples table
+    - [2.1]-C.3.1 — consent field — "self" now
+    - [2.1]-A.3.1 — N_SAMPLES_FOR_CALIBRATION — derived sample count
+    - [0.1] non-objectives — multi-user auth deferred — C.3.1
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - [2.3] calibration training — reads the profile's samples; writes the
+    voice reference via save_voice_reference
+  - [2.4] voice clone artifact — the voice/ dir is its home
+  - [2.5] TTS synthesis — consumes the profile's voice reference
+  - [3.1] API — profile endpoints (path / field names)
+  - [4.4] calibration UI — visual design
+  - consent checkbox + richer consent text — commercial phase
+  - user entity + user_id migration — commercial phase
+  - browser recording (MediaRecorder) — HTTPS / commercial phase
+  - fine-tune branch + GPU adapter — commercial phase
+  - the exact voice/reference.bin filename, migration scripts for
+    schema_version bumps — devTracker
+  - N_SAMPLES_FOR_CALIBRATION and other constants — in
+    backend/app/core/constants.py ([0.7]); devTracker writes them
+  - tick [2.2] (writeup accepted) — pending user confirm
+  - tick 0.1–0.8 + 1.1 + 1.2 + 1.3 + 2.1 — still pending user confirm
+
+================================================================================
+END OF [2.2] USER PROFILE MANAGEMENT
+================================================================================

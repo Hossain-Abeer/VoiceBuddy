@@ -644,3 +644,64 @@ OPEN ITEMS / CARRIED FORWARD
 ================================================================================
 END OF [1.3] INFERENCE INTERFACE
 ================================================================================
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A1 — amends [1.3]
+================================================================================
+Appended : 2026-12-26
+Amends   : [1.3] — Inference interface (operations list)
+Reason   : [2.2]-C.1 exposed a gap in [1.3]'s operation list. [1.3]-B.2.1
+           made VoiceReference OPAQUE — the adapter that produced it owns
+           its content. [1.3]-B.1.1's four operations (synthesize,
+           extract_embedding, calibrate, capabilities) PRODUCE a
+           VoiceReference but there is no operation to PERSIST or RELOAD
+           it. A profile's voice reference must survive restarts
+           ([2.2]-A.3.1 voice/ dir; [2.2]-B.1.1 calibrated state). Only
+           the adapter can serialise the opaque object — it owns the
+           content. The interface must expose that.
+
+CHANGES
+
+  A1.1  Operations — four become six
+        Added:
+          save_voice_reference(ref: VoiceReference, path: str) -> None
+          load_voice_reference(path: str) -> VoiceReference
+        The adapter owns the on-disk FORMAT (the opaque content is
+        adapter-defined). The pipeline decides the PATH
+        (data/profiles/<id>/voice/, [2.2]-A.3.1).
+        A model swap = a new adapter reads/writes its own format;
+        a VoiceReference produced by adapter A is not usable by
+        adapter B (opacity holds).
+
+  A1.2  CapabilitySet.supported_operations
+        The [1.3]-C.2.1 CapabilitySet field `supported_operations`
+        reflects the extended set — an adapter declares which of the
+        six it implements. Unsupported → UnsupportedOperationError
+        ([1.3]-B.3.1), unchanged.
+
+  A1.3  Error model — no new classes
+        save/load failures surface as InferenceRuntimeError (already in
+        the [1.3]-B.3.1 hierarchy). A load of a reference belonging to a
+        different model surfaces as VoiceReferenceError. No new
+        subclasses needed.
+
+  A1.4  SETTLED CONTENT corrections
+        - Operations list  : four (synthesize, extract_embedding,
+                             calibrate, capabilities)
+                             → six (+ save_voice_reference,
+                             load_voice_reference)
+        - The [2.2]-C.1.1 storage convention: file under
+          data/profiles/<id>/voice/; the producing model recorded in the
+          DB (voice_ref_model column, [2.2]-A.4.1) — that is what
+          "stale on model swap" ([2.2]-B.1.1 / B.3.1) compares.
+
+================================================================================
+END APPENDIUM A1
+================================================================================
