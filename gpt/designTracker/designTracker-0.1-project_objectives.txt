@@ -189,3 +189,395 @@ CHANGES
 ================================================================================
 END APPENDIUM A1
 ================================================================================
+
+
+
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A2 — amends [0.1]
+================================================================================
+Appended : 2026-12-27
+Amends   : [0.1] — Project objectives
+Reason   : Natural aspect 1 (Absolute Modularity) — universal reference
+           ~/gpt/gpt-others/gpt-natural_aspects.txt. Objective added;
+           standing per-subsection obligation recorded.
+
+CHANGES
+
+  A2.1  Objective 9 added — ABSOLUTE MODULARITY
+        Every functionality, feature, capability, component, config,
+        and supporting artefact is a modular unit — separate,
+        replaceable, testable, with an explicit interface. Minimal
+        monolithic aspect. Applies across code, config, and deployment.
+        Each module is a candidate monetizable unit at dollarTracker.
+        Drawbacks acknowledged: more interfaces, more files, more
+        ceremony — accepted trade-off.
+
+  A2.2  Per-subsection obligation (standing)
+        Every Phase 1–5 subsection designs modularly: distinct
+        responsibilities, explicit interfaces, no shared mutable state
+        across modules, no concealed coupling. The 4-question check:
+        explicit interface? shared mutable state? replaceable without
+        touching another module? monetizable independently?
+
+  A2.3  Tracker-level effects
+        devTracker — build per-module; module boundaries = unit of dev
+        and test; own dir under the [0.4] layout; own tests.
+        deployTracker — modularised deployment; each component a
+        separate modular unit; separate compose services.
+        dollarTracker — monetises modules individually; tier gating
+        per capability (independent, attachable gates).
+
+  A2.4  Universal reference
+        ~/gpt/gpt-others/gpt-natural_aspects.txt — aspect 1.
+
+  A2.5  SETTLED CONTENT — objectives list extended
+        Objectives 1–8 unchanged; objective 9 added.
+
+================================================================================
+END APPENDIUM A2
+================================================================================
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A3 — amends [0.1]
+================================================================================
+Appended : 2026-12-27
+Amends   : [0.1] — Project objectives (extends A1 obj.8 dual-capable)
+Reason   : Natural aspect 2 (Parallel CPU/GPU branch development) —
+           universal reference. Clarifies the A1 objective: both
+           branches BUILT, TESTED, BENCHMARKED in parallel — not one
+           active and one dormant.
+
+CHANGES
+
+  A3.1  Objective 10 added — PARALLEL BRANCH DEVELOPMENT
+        Both the CPU-only branch and the GPU-enabled branch of the
+        pipeline are declared, built, tested, and kept alive in
+        parallel — not one active and one "designed-then-dormant".
+        Extends objective 8 (A1 dual-capable foundation) — the
+        capability is BUILT, not left to be written later.
+
+  A3.2  Per-subsection obligation (standing)
+        Every pipeline subsection designs BOTH the CPU path and the
+        GPU path where a GPU-effective path exists. The branch
+        selection lives behind an adapter-internal device switch
+        ([1.3]-C.3.1) — the interface stays device-agnostic. The
+        GPU branch is NOT left to "write later"; it is tested
+        (Y530's GTX 1050, [0.3]-B6) and benchmarked on both paths.
+
+  A3.3  Tracker-level effects
+        devTracker — every adapter/device-relevant module builds both
+        branches; tests for both; GPU tests run on Y530.
+        deployTracker — GPU device reservation PRESENT in compose as
+        a profile/flag; CPU-only is default; enabling GPU is a flag.
+        dollarTracker — GPU branch is a candidate monetizable
+        capability (premium speed / GPU-only fine-tune).
+
+  A3.4  Universal reference
+        ~/gpt/gpt-others/gpt-natural_aspects.txt — aspect 2.
+
+  A3.5  SETTLED CONTENT — objectives list extended
+        Objective 10 added; objectives 1–9 unchanged.
+
+================================================================================
+END APPENDIUM A3
+================================================================================
+
+
+
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A4 — amends [0.1]
+================================================================================
+Appended : 2026-12-27
+Amends   : [0.1] — Project objectives
+Reason   : Natural aspect 3 (Monetization-readiness) — universal
+           reference. The commercial phase is an ATTACHMENT, not a
+           rewrite; design each capability with a gate-ready interface.
+
+CHANGES
+
+  A4.1  Objective 11 added — MONETIZATION-READINESS
+        The project is designed so the commercial phase can be an
+        ATTACHMENT — billing, ads, gating, tiering — not a surgical
+        rewrite of the core. Every capability is built with a
+        monetization-ready structure (clean interface, no concealed
+        coupling, separable capability). The commercial phase is
+        deferred ([0.1] obj.7) — the posture is recorded, not built.
+
+  A4.2  Per-subsection obligation (standing)
+        - Is this capability built as a separable unit (aspect 1)?
+        - Could this capability be gated independently?
+        - Is gate/billing/ad logic outside the module (attach at
+          dollarTracker), not embedded within it?
+        - If a monetization axis is added — does it require touching
+          this module, or can it attach externally?
+
+  A4.3  Forward candidate list (not decisions; for dollarTracker)
+        model choice (premium vs free) · GPU branch (premium speed) ·
+        number of profiles · voice-cloning fidelity tiers · synthesis
+        volume per day · sample-rate/quality tiers · export-format
+        tiers · language extension (premium) · streaming vs batch ·
+        voice library/sharing · API access (developer tier).
+        dollarTracker decides; the list keeps the design modular so no
+        capability is bundled into a monolithic "premium tier" by
+        accident.
+
+  A4.4  Tracker-level effects
+        devTracker — the module is built with the interface clean, no
+        gating logic inside.
+        deployTracker — deploy config not coupled to billing/ad
+        providers; a new provider is a separate service.
+        dollarTracker — per-capability tier gates; independent
+        attachable gates; ads modular; billing modular (Stripe behind
+        an interface); new monetization axis = new module attachment.
+
+  A4.5  Universal reference
+        ~/gpt/gpt-others/gpt-natural_aspects.txt — aspect 3.
+
+  A4.6  SETTLED CONTENT — objectives list extended
+        Objective 11 added; objectives 1–10 unchanged.
+
+================================================================================
+END APPENDIUM A4
+================================================================================
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A5 — amends [0.1]
+================================================================================
+Appended : 2026-12-27
+Amends   : [0.1] — Project objectives
+Reason   : Natural aspect 4 (Portability / environment-agnosticism) —
+           universal reference. The app runs on any capable host; no
+           machine-specific assumptions.
+
+CHANGES
+
+  A5.1  Objective 12 added — PORTABILITY / ENVIRONMENT-AGNOSTICISM
+        The app runs on any capable host — no machine-specific
+        assumptions, no hardcoded absolute paths, config-driven paths,
+        host-resource detection. OS-family neutrality where feasible;
+        no reliance on dev-machine quirks.
+
+  A5.2  Per-subsection obligation (standing)
+        - Absolute paths in code? must be no — paths in config/env.
+        - Host resource ceilings respected (config/detection — not
+          assumed 20 GB)?
+        - Does a host change require a code change? must be no.
+        - Is the environment (OS, runtime, deps) declared, not assumed?
+
+  A5.3  Tracker-level effects
+        devTracker — verify no absolute paths in code; test on both
+        dev machines; deployment artefacts reproducible across machines.
+        deployTracker — the container/compose is the portability
+        vehicle; env vars per service; no host-specific paths baked
+        into images.
+        dollarTracker — a new host (commercial server) is config, not
+        rework.
+
+  A5.4  Relationship to aspect 2
+        Parallel branches is a SUBSET of portability (the device
+        dimension); portability is broader — paths, OS, config, host
+        detection. Distinct — a CPU-only app can be non-portable; a
+        portable app can be GPU-only.
+
+  A5.5  Universal reference
+        ~/gpt/gpt-others/gpt-natural_aspects.txt — aspect 4.
+
+  A5.6  SETTLED CONTENT — objectives list extended
+        Objective 12 added; objectives 1–11 unchanged.
+
+================================================================================
+END APPENDIUM A5
+================================================================================
+
+
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A6 — amends [0.1]
+================================================================================
+Appended : 2026-12-27
+Amends   : [0.1] — Project objectives
+Reason   : Natural aspect 5 (Local-first / privacy-by-default) —
+           universal reference. No cloud, no telemetry, no external
+           runtime dependency; user data stays on the host.
+
+CHANGES
+
+  A6.1  Objective 13 added — LOCAL-FIRST / PRIVACY-BY-DEFAULT
+        No cloud, no telemetry, no external runtime dependency; user
+        data stays on the host; offline after first setup. User data
+        (biometric-adjacent — voice samples) never leaves the host.
+        Nothing leaves the machine unless the user explicitly asks.
+
+  A6.2  Per-subsection obligation (standing)
+        - Does this feature need an external service? must be no, or
+          explicitly opted in.
+        - Telemetry/logging flowing externally? must be no by default.
+        - User data files kept off git? must be yes (git-ignored).
+        - Does the app still work offline after first setup?
+
+  A6.3  Tracker-level effects
+        devTracker — verify no external runtime dependency; telemetry
+        off by default; the app runs offline.
+        deployTracker — no cloud hosting; the server is the user's own
+        machine; no external monitoring by default.
+        dollarTracker — self-hosted SaaS posture; premium features are
+        local-feature gates, not cloud-only gates.
+
+  A6.4  Universal reference
+        ~/gpt/gpt-others/gpt-natural_aspects.txt — aspect 5.
+
+  A6.5  SETTLED CONTENT — objectives list extended
+        Objective 13 added; objectives 1–12 unchanged.
+
+================================================================================
+END APPENDIUM A6
+================================================================================
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A7 — amends [0.1]
+================================================================================
+Appended : 2026-12-27
+Amends   : [0.1] — Project objectives
+Reason   : Natural aspect 6 (Reproducibility) — universal reference.
+           Same input → same output; same code → same build; pinned
+           deps; versioned models; deterministic.
+
+CHANGES
+
+  A7.1  Objective 14 added — REPRODUCIBILITY
+        Every artefact (code, build, model, output) is versioned and
+        determinable. A rebuild reproduces the same thing; a re-run
+        reproduces the same result; a re-clone rebuilds the same
+        environment.
+
+  A7.2  Per-subsection obligation (standing)
+        - Is the version pinned (deps, models, build)? must be yes.
+        - Is the output deterministic? If not, is the non-determinism
+          named and controlled (seed)?
+        - Can a rebuild reproduce this decision / artefact?
+        - Is the version recorded (manifest, lockfile, checksum)?
+
+  A7.3  Tracker-level effects
+        devTracker — a build reproduces; a test run is deterministic;
+        the model version the benchmark chose is the version shipped.
+        deployTracker — the deployment reproduces the build (same
+        Dockerfile + same commit + same base images = same image).
+        dollarTracker — versioned artefacts; audit trail for
+        compliance.
+
+  A7.4  Universal reference
+        ~/gpt/gpt-others/gpt-natural_aspects.txt — aspect 6.
+
+  A7.5  SETTLED CONTENT — objectives list extended
+        Objective 14 added; objectives 1–13 unchanged.
+
+================================================================================
+END APPENDIUM A7
+================================================================================
+
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A8 — amends [0.1]
+================================================================================
+Appended : 2026-12-27
+Amends   : [0.1] — Project objectives
+Reason   : Natural aspect 7 (Progressive capability activation) —
+           universal reference. The same codebase serves
+           self-consumption → commercial → native; capabilities turn
+           on via config/appendium, not a rewrite.
+
+CHANGES
+
+  A8.1  Objective 15 added — PROGRESSIVE CAPABILITY ACTIVATION
+        The project has a phase trajectory — self-consumption now,
+        commercial later if satisfied, native app much later if demand
+        — and each phase is an ACTIVATION of already-designed
+        capability, not a redesign.
+
+  A8.2  Per-subsection obligation (standing)
+        - Is this feature designed for the CURRENT phase only, or with
+          a future-activation path?
+        - If a future capability is designed but not built — is the
+          shape reserved (a field, a config flag, a migration path) so
+          activation is additive?
+        - Could a phase change require a rewrite? must be no.
+
+  A8.3  Tracker-level effects
+        devTracker — build the current-phase behaviour; keep the
+        activation path clean (a config flag, a reserved field).
+        deployTracker — the deployment config carries future-phase
+        flags (commented/off by default) — not added later as a
+        rewrite.
+        dollarTracker — the phase that turns activation into
+        monetization — tier gates attach to the reserved shapes.
+
+  A8.4  Relationship to aspect 2
+        Parallel branches is device-phase activation; progressive
+        capability activation is phase/stage activation — broader.
+
+  A8.5  Universal reference
+        ~/gpt/gpt-others/gpt-natural_aspects.txt — aspect 7.
+
+  A8.6  SETTLED CONTENT — objectives list extended
+        Objective 15 added; objectives 1–14 unchanged.
+
+================================================================================
+END APPENDIUM A8
+================================================================================

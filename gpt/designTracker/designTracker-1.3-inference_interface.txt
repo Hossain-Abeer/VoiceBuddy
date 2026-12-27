@@ -705,3 +705,45 @@ CHANGES
 ================================================================================
 END APPENDIUM A1
 ================================================================================
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A2 — amends [1.3]
+================================================================================
+Appended : 2026-12-27
+Amends   : [1.3] — Inference interface
+Reason   : Natural aspect 2 (Parallel CPU/GPU branch development).
+           [1.3]-C.3.1 settled the adapter-internal device switch —
+           the mechanism. This appendium confirms the obligation that
+           BOTH providers are built and tested (not only CPU).
+
+CHANGES
+
+  A2.1  [1.3]-C.3.1 — confirmation of the parallel-branch obligation
+        The adapter-internal device switch ([1.3]-C.3.1) is BUILT
+        AND TESTED FOR BOTH PROVIDERS — CPU execution provider (the
+        default) and CUDA execution provider (the untapped branch).
+        Not only CPU. The DEVICE switch selects; both provider paths
+        exist in every adapter's implementation.
+
+  A2.2  Aspects already honoured — confirm
+        Aspect 1 (modularity) — ABC + adapter + registry + facade +
+                                CapabilitySet + error hierarchy
+        Aspect 7 (activation) — CapabilitySet.supported_devices;
+                                DEVICE switch
+
+  A2.3  Universal reference
+        ~/gpt/gpt-others/gpt-natural_aspects.txt — aspect 2.
+
+  A2.4  SETTLED CONTENT corrections
+        - C.3.1 confirmation as above
+
+================================================================================
+END APPENDIUM A2
+================================================================================

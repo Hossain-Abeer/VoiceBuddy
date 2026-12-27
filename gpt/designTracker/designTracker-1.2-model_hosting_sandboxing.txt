@@ -732,3 +732,52 @@ OPEN ITEMS / CARRIED FORWARD
 ================================================================================
 END OF [1.2] MODEL HOSTING & SANDBOXING
 ================================================================================
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A1 — amends [1.2]
+================================================================================
+Appended : 2026-12-27
+Amends   : [1.2] — Model hosting & sandboxing
+Reason   : Natural aspect 2 (Parallel CPU/GPU branch development).
+           [1.2]-B.6.1 said the GPU device reservation is "added at
+           commercial phase". Corrected: PRESENT in compose as a
+           profile/flag — CPU-only is default; enabling GPU is a flag.
+
+CHANGES
+
+  A1.1  [1.2]-B.6.1 — amend
+        Was : "DEVICE=cpu from .env; GPU device reservation added at
+               commercial phase"
+        Now : "DEVICE=cpu from .env (default); GPU device reservation
+               PRESENT in compose as a profile/flag (e.g. compose
+               profile `gpu` / commented `deploy.resources.
+               reservations.devices` block); CPU-only is default;
+               enabling GPU is a flag — not a commercial-phase
+               appendium"
+
+  A1.2  Aspects already honoured — confirm
+        Aspect 1 (modularity) — container per project; separate compose
+                                services
+        Aspect 4 (portability) — container/compose is the portability
+                                vehicle; env vars per service
+        Aspect 5 (local-first) — no cloud; local hosting
+        Aspect 6 (reproducibility) — same Dockerfile + commit + base
+                                images = same image
+        Aspect 7 (activation) — CPU-only default; GPU via profile flag
+        No change needed beyond aspect 2.
+
+  A1.3  Universal reference
+        ~/gpt/gpt-others/gpt-natural_aspects.txt — aspect 2.
+
+  A1.4  SETTLED CONTENT corrections
+        - B.6.1 as above
+
+================================================================================
+END APPENDIUM A1
+================================================================================

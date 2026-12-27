@@ -7,6 +7,12 @@ CHANGES APPLIED
          Companion .txt writeups and How/Where/Writeup fields to be filled
          per subsection as we reach it. Phase structure itself is also open
          to amendment via appendium.
+- v1.1 : Natural Aspects adopted (7). Universal reference
+         ~/gpt/gpt-others/gpt-natural_aspects.txt. [0.1] appendiums
+         A2–A8 — objectives 9–15. Aspect-2 (parallel branch) corrections
+         in [1.1] A1, [1.2] A1; [1.3] A2 confirmation. [0.2] A4
+         (uv + pyproject.toml + uv.lock). Tracker header NATURAL
+         ASPECTS block added.
 
 
 ================================================================================
@@ -407,6 +413,20 @@ WRITEUP LOCATION
   - Named designTracker-<X.Y>-<topic>.txt
   - Declared once here; per-subsection Writeup fields retired.
 
+NATURAL ASPECTS (universal; standing per-subsection obligations)
+  - Reference: ~/gpt/gpt-others/gpt-natural_aspects.txt
+  - Seven aspects adopted via [0.1] appendiums A2–A8:
+      Aspect 1 — Absolute Modularity            ([0.1] A2, obj.9)
+      Aspect 2 — Parallel CPU/GPU Branch Dev    ([0.1] A3, obj.10)
+      Aspect 3 — Monetization-Readiness         ([0.1] A4, obj.11)
+      Aspect 4 — Portability / Env-Agnosticism  ([0.1] A5, obj.12)
+      Aspect 5 — Local-First / Privacy-Default  ([0.1] A6, obj.13)
+      Aspect 6 — Reproducibility                ([0.1] A7, obj.14)
+      Aspect 7 — Progressive Capability Activ.  ([0.1] A8, obj.15)
+  - Every designTracker decision is checked against all seven
+    (§gpt-natural_aspects — the 4-question modularity check, the
+    dual-branch obligation, etc.).
+
 
 ================================================================================
 PHASE 0 — FIXED (eight subsections)
@@ -417,7 +437,32 @@ PHASE 0 — FIXED (eight subsections)
     Why   : Anchor for every downstream decision.
     How   : TBD — settled at 0.1.
     Where : project-level anchor (no pipeline contribution).
-    Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
+    Writeup: "[...]\DevApps\VoiceBuddy\gpt\designTracker"
+    Appendium A1: objective 8 — dual-capable foundation (CPU default +
+                  untapped GPU branch); per-subsection dual-path
+                  obligation. See [0.1] writeup, appendium A1.
+    Appendium A2: objective 9 — ABSOLUTE MODULARITY (aspect 1);
+                  standing per-subsection obligation. See [0.1] writeup,
+                  appendium A2.
+    Appendium A3: objective 10 — PARALLEL CPU/GPU BRANCH DEVELOPMENT
+                  (aspect 2; extends A1 obj.8); both branches built,
+                  tested, benchmarked in parallel. See [0.1] writeup,
+                  appendium A3.
+    Appendium A4: objective 11 — MONETIZATION-READINESS (aspect 3);
+                  commercial phase = attachment, not rewrite. See [0.1]
+                  writeup, appendium A4.
+    Appendium A5: objective 12 — PORTABILITY (aspect 4); config-driven
+                  paths, host detection. See [0.1] writeup, appendium
+                  A5.
+    Appendium A6: objective 13 — LOCAL-FIRST (aspect 5); no cloud,
+                  user data stays local. See [0.1] writeup, appendium
+                  A6.
+    Appendium A7: objective 14 — REPRODUCIBILITY (aspect 6); pinned
+                  deps, versioned models, deterministic. See [0.1]
+                  writeup, appendium A7.
+    Appendium A8: objective 15 — PROGRESSIVE CAPABILITY ACTIVATION
+                  (aspect 7); phase changes via config, not rewrite.
+                  See [0.1] writeup, appendium A8.
         Appendium A1: objective 8 — dual-capable foundation (CPU default +
                   untapped GPU branch); per-subsection dual-path
                   obligation. See [0.1] writeup, appendium A1.
@@ -441,6 +486,9 @@ PHASE 0 — FIXED (eight subsections)
                   none — revisit at 1.2"); installed on both machines;
                   not in the USB-synced toolchain dir. See [0.2]
                   writeup, appendium A3.
+    Appendium A4: Python pin mechanism: requirements.txt → pyproject
+                  .toml + uv.lock (uv-native workflow; aligns with
+                  1vid1ad). See [0.2] writeup, appendium A4.
 
 [x] 0.3  MACHINES INVOLVED
     What  : Roles and relevant specs of the devices involved.
@@ -525,6 +573,11 @@ PHASE 1 — BACKEND — AI MODEL LAYER  (provisional; amendable)
     How   : TBD — settled at 1.1.
     Where : pipeline stage 1 — model foundation.
     Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
+      Appendium A1: aspect 2 corrections — C.1.4, C.6.1, C.2.1, B.3.1
+                    (GPU branch built in parallel; Y530 GPU testing
+                    required; GPU benchmark on both paths). See [1.1]
+                    writeup, appendium A1.
+
 
 [ ] 1.2  MODEL HOSTING & SANDBOXING
     What  : Decide how the model process runs isolated per device constraints.
@@ -532,6 +585,11 @@ PHASE 1 — BACKEND — AI MODEL LAYER  (provisional; amendable)
     How   : TBD — settled at 1.2.
     Where : pipeline stage 1 — model runtime.
     Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
+      Appendium A1: aspect 2 correction — B.6.1 (GPU device reservation
+                  present in compose as a profile/flag; not a
+                  commercial-phase appendium). See [1.2] writeup,
+                  appendium A1.
+
 
 [ ] 1.3  INFERENCE INTERFACE
     What  : Decide the contract between backend logic and the model service.
@@ -539,6 +597,10 @@ PHASE 1 — BACKEND — AI MODEL LAYER  (provisional; amendable)
     How   : TBD — settled at 1.3.
     Where : pipeline stage 1 — model I/O boundary.
     Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
+      Appendium A1: interface extended four → six operations —
+                  save_voice_reference + load_voice_reference. See [1.3]
+                  writeup, appendium A1.
+    Appendium A2: aspect 2 confirmation — C.3.1 (both CPU and CUDA
 
 
 ================================================================================
@@ -676,12 +738,14 @@ KEY DECISIONS SUMMARY (fast reference)
 ================================================================================
 STATUS
 ================================================================================
-- v1.0 skeleton generated. No decisions taken. All subsections [ ].
-- AI-usage rules reinstated as a field in 0.1 (per user decision).
+- v1.1 — Natural Aspects adopted (7). [0.1] appendiums A2–A8 →
+  objectives 9–15. Aspect-2 corrections in [1.1] A1, [1.2] A1;
+  [1.3] A2 confirmation. [0.2] A4 (uv + pyproject.toml + uv.lock).
 - Phase structure (Parts B, Phases 1–4) provisional; amendable via appendium
   when reached.
 - Open question for 0.x/1.x: whether Model Environment/Runtime should be its
   own phase — to be settled when we reach it.
+- Natural aspects reference: ~/gpt/gpt-others/gpt-natural_aspects.txt
 - Next step: begin at 0.1.
 
 ================================================================================

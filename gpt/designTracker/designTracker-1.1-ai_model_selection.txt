@@ -703,3 +703,70 @@ OPEN ITEMS / CARRIED FORWARD
 ================================================================================
 END OF [1.1] AI MODEL SELECTION & HARDWARE FIT
 ================================================================================
+
+
+
+
+
+
+================================================================================
+APPENDIUM A1 — amends [1.1]
+================================================================================
+Appended : 2026-12-27
+Amends   : [1.1] — AI model selection & hardware fit
+Reason   : Natural aspect 2 (Parallel CPU/GPU branch development).
+           [1.1] demoted the GPU branch to dormant in four places.
+           Corrected: the GPU branch is BUILT in parallel — tested on
+           Y530, benchmarked on both paths.
+
+CHANGES
+
+  A1.1  [1.1]-C.1.4 — amend "(not built now)"
+        Was : "same weights on CUDA provider + fine-tune capability
+               (A.2.3) + larger-variant option kept open (not built
+               now)"
+        Now : "same weights on CUDA provider + fine-tune capability
+               (A.2.3) — both BUILT IN PARALLEL; larger-variant
+               option kept open (that one remains optional)"
+
+  A1.2  [1.1]-C.6.1 — amend "optional"
+        Was : "Y530 GPU testing noted, optional — not a self-
+               consumption step"
+        Now : "Y530 GPU testing REQUIRED — the GPU branch is tested
+               on Y530's GTX 1050; the branch is not dormant"
+        Concrete: the benchmark procedure (B.3.1) runs on both
+        execution paths.
+
+  A1.3  [1.1]-C.2.1 — amend "deferred"
+        Was : "GPU-phase efficiency targets deferred (revisit trigger
+               = GPU host exists)"
+        Now : "GPU-phase efficiency targets for the COMMERCIAL GPU
+               host still defer (revisit trigger = commercial GPU host
+               exists); the Y530 GPU measurement is recorded in
+               parallel with the CPU benchmark (B.3.1)"
+
+  A1.4  [1.1]-B.3.1 — amend benchmark procedure
+        Was : "T460s, DEVICE=cpu, fixed inputs, N=5 median;
+               metrics RTF/peak RAM/disk/cold load"
+        Now : runs on BOTH execution paths — CPU on T460s; GPU on Y530
+               (GTX 1050) — both records emitted; the measured
+               comparison (B.5.1) uses both paths where available.
+
+  A1.5  Aspects already honoured — confirm
+        Aspect 1 (modularity) — adapter + registry + factory; CapabilitySet
+        Aspect 3 (monetization-readiness) — capability granularity
+        Aspect 4 (portability) — config-driven; no absolute paths
+        Aspect 5 (local-first) — weights downloaded, unsynced; no cloud
+        Aspect 6 (reproducibility) — C.4.1 pinning
+        Aspect 7 (activation) — larger-variant kept open
+        No change needed beyond aspect 2.
+
+  A1.6  Universal reference
+        ~/gpt/gpt-others/gpt-natural_aspects.txt — aspect 2.
+
+  A1.7  SETTLED CONTENT corrections
+        - C.1.4, C.6.1, C.2.1, B.3.1 as above
+
+================================================================================
+END APPENDIUM A1
+================================================================================

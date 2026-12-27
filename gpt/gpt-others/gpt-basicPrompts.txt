@@ -171,6 +171,14 @@ express, then scan for other natural aspects if i missed to pick up
 
 
 
+it actually lives at "~\gpt\gpt-others\gpt-natural_aspects.txt" 
+now scan for all the changes (appends or mods) needed to adapt to gpt-natural_aspects.txt. all of the previous writeups & the designTracker
+
+
+
+
+
+
 
 
 

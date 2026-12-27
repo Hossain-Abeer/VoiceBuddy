@@ -716,3 +716,42 @@ CHANGES
 ================================================================================
 END APPENDIUM A3
 ================================================================================
+
+
+================================================================================
+APPENDIUM A4 — amends [0.2]
+================================================================================
+Appended : 2026-12-27
+Amends   : [0.2] — Toolchain & environment (Python pin mechanism)
+Reason   : Natural aspect 6 (Reproducibility) + alignment with
+           1vid1ad's [0.2] A1. [0.2] A1 kept venv + requirements.txt
+           with uv as the installer. The uv-native pin mechanism —
+           pyproject.toml + uv.lock — is the reproducibility artefact.
+           Aligns VoiceBuddy with 1vid1ad's landed decision.
+
+CHANGES
+
+  A4.1  Python pin mechanism: requirements.txt → pyproject.toml + uv.lock
+        Was : venv + requirements.txt (uv as installer — [0.2] A1)
+        Now : uv + pyproject.toml (dependency declarations) + uv.lock
+              (pinned lockfile) — the uv-native workflow:
+              `uv sync` reproduces the environment; `uv add` adds a dep.
+              uv manages the venv itself (`.venv/` in the project).
+        Reproducibility: the lockfile pins transitive deps; a rebuild
+        reproduces the same environment on both machines.
+        Aligns with 1vid1ad's [0.2] A1 (uv + pyproject + uv.lock).
+
+  A4.2  SETTLED CONTENT corrections
+        - Backend / Env manager : venv + uv + requirements.txt
+                                  → uv + pyproject.toml + uv.lock
+        - Frontend unchanged : Node 20 LTS + pnpm (pnpm-lock.yaml
+          already pins transitive deps)
+
+  A4.3  Universal reference
+        ~/gpt/gpt-others/gpt-natural_aspects.txt — aspect 6
+        (reproducibility) + aspect 1 (modularity — the pin artefact
+        is one home).
+
+================================================================================
+END APPENDIUM A4
+================================================================================
