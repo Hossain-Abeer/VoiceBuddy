@@ -581,3 +581,63 @@ CHANGES
 ================================================================================
 END APPENDIUM A8
 ================================================================================
+
+
+
+
+
+================================================================================
+APPENDIUM A9 — amends [0.1]
+================================================================================
+Appended : 2026-12-27
+Amends   : [0.1] — Project objectives
+Reason   : Forward obligations surfaced during the aspect scan — four
+           gaps that future subsections must design. Standing per-
+           subsection obligations, parallel to aspects 1–7 and the
+           dual-capable foundation.
+
+CHANGES
+
+  A9.1  Output validation (pre-delivery gate)
+        Every synthesized audio output passes a validation gate before
+        delivery — non-silent (RMS > threshold), expected sample rate,
+        duration sane (matches the input text length within a bound).
+        Home: [2.5] TTS synthesis or [2.6] audio encoding. Not a gate
+        that can be skipped — hand no user silent or malformed audio.
+
+  A9.2  Progress reporting (first-class concern)
+        Every slow operation (calibration [2.3]; synthesis [2.5])
+        reports progress — phase names, percentage where measurable.
+        Surface: polling endpoint / SSE / WebSocket (the [3.2] bridge
+        decides). Home: [3.4] job queue designs the progress surface;
+        [2.3]/[2.5] provide the progress signals.
+
+  A9.3  Callback progress pattern (a C.10 modularity instance)
+        Modules report progress via callback; the infrastructure (queue,
+        cache) hooks it. The module does NOT know the queue exists —
+        no import, no awareness. The callback is the interface. Home:
+        [1.3] the inference interface carries the callback shape; the
+        [3.4] queue wires it. Forward obligation on every slow module.
+
+  A9.4  Per-job temp isolation
+        Temp files for a job live under data/tmp/job_<id>/ — per-user,
+        per-job. On job completion or failure, the temp dir is cleaned.
+        Home: [2.1] (upload temp) and [3.4] (job lifecycle).
+
+  A9.5  Tracker-level effects
+        devTracker — each of the four designed and built per-module.
+        deployTracker — the data/tmp/ volume and its cleanup.
+        dollarTracker — none directly.
+
+  A9.6  SETTLED CONTENT — objectives list unchanged; this is a forward-
+        obligations list, not new objectives. Recorded as standing
+        obligations on future subsections.
+
+  A9.7  Universal reference — this appendium derives from the aspect
+        scan; the aspects themselves are in
+        ~/gpt/gpt-others/gpt-natural_aspects.txt (aspects 1, 6
+        especially).
+
+================================================================================
+END APPENDIUM A9
+================================================================================

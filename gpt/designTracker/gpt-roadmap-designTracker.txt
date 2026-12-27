@@ -1,5 +1,5 @@
 ================================================================================
-VoiceBuddy — designTracker v1.0
+VoiceBuddy — designTracker v1.2
 ================================================================================
 
 CHANGES APPLIED
@@ -13,6 +13,16 @@ CHANGES APPLIED
          in [1.1] A1, [1.2] A1; [1.3] A2 confirmation. [0.2] A4
          (uv + pyproject.toml + uv.lock). Tracker header NATURAL
          ASPECTS block added.
+- v1.2 : Ruleset adopted from 1vid1ad v1.1 — dollarTracker (§0, §10);
+         §4 PHASE 0 required coverage (count not fixed); 0.2 title
+         language & stack; §6 verbs confirm/reject/alternative;
+         DECISIONS SUMMARY strict timing; §9 AI-usage moved to §0;
+         §10 project-prefixed tracker files + dollarTracker subdir;
+         §11 recommendation rationale, emergent options, mechanical
+         depth on request, re-issue vs amendment; new §12 FILE-UPDATE
+         METHOD. Tracker structural: 4.7 Profile Management UI;
+         hosting & infrastructure → deployTracker pointer. [0.1]
+         appendium A9 — forward obligations.
 
 
 ================================================================================
@@ -36,13 +46,19 @@ GPT's role per roadmap type:
                     designed.
   - deployTracker : deployment guide. Guide config/setup of the target
                     machines.
+  - dollarTracker : commercialization guide. Guide the monetization
+                    push (billing, ads, scale, commercial-server
+                    provisioning).
 
 GPT is used as an aide/companion throughout every VoiceBuddy roadmap —
-designTracker, devTracker, deployTracker — aiding, guiding, and consulting on
-design, development, and deployment alike.
+designTracker, devTracker, deployTracker, dollarTracker — aiding, guiding,
+and consulting on design, development, deployment, and commercialization
+alike.
 
 - GPT output is advisory. The engineer retains ownership and final say.
-- Substantive AI-generated material is logged per-project (see 0.1).
+- Substantive AI-generated material is tracked via the project's gpt/
+  trackers and appendiums — the trackers themselves are the AI-usage
+  record; no separate log file is required unless [0.1] decides otherwise.
 
 --------------------------------------------------------------------------------
 1. PURPOSE & SCOPE
@@ -110,15 +126,20 @@ project's pipeline. It is written before and alongside development.
 - Deferred items are additionally visible in the Status block.
 
 --------------------------------------------------------------------------------
-4. PHASE 0 — FIXED, EIGHT SUBSECTIONS
+4. PHASE 0 — REQUIRED COVERAGE (count per section not fixed)
 --------------------------------------------------------------------------------
-Phase 0 is fixed across projects and contains exactly:
+Subsection count per section is NOT fixed; it varies from project to project.
+The exact subsection division and count within Phase 0 — and within every
+other section — is decided in that project's tracker.
+
+Phase 0 covers the following topics as required coverage:
 
   0.1 Project objectives (re-clarified)
       Identity of the project, core task, products/deliverables, goals,
       and any AI-usage rules.
-  0.2 Toolchain & environment
-      OS, runtimes, libraries, versions.
+  0.2 Toolchain, environment, language & stack
+      OS, runtimes, programming language(s), ecosystem/stack(s),
+      libraries, versions.
   0.3 Machines involved
       Each device's role and the specs relevant to this project
       (CPU / GPU / RAM / disk / OS).
@@ -231,7 +252,8 @@ Working protocol per subsection (strict; no step may be skipped)
   1. TEACH   — On entering X.Y the AI teaches the decision space: options,
                trade-offs, recommendations, in prose. No companion .txt.
   2. PROMPT  — The turn ends with an explicit decisions list — one line
-               per item — for the engineer to confirm/amend/reject. Handles
+               per item — for the engineer to confirm / reject / name an
+               alternative option. Handles
                per §11 — same handles as the teaching turn, 1:1
                correspondence. Every decision point must carry a
                recommendation (§11). Iterate as needed until every item is
@@ -266,6 +288,13 @@ Partwise consultation
     the engineer may accept, amend, or ask for a different split.
   - Per-part decisions lists feed the DECISIONS SUMMARY once all parts
     are settled.
+  - DECISIONS SUMMARY timing (strict) : the DECISIONS SUMMARY is printed
+    ONLY once ALL parts of the subsection are settled — NEVER per part.
+    Between parts, the AI moves directly to the next part's teaching
+    turn — no summary. The writeup is NEVER mentioned (no "awaiting
+    instruction to write…") until the summary is validated AND the
+    engineer gives explicit instruction. A premature summary OR a
+    premature writeup prompt is a violation.
   - Do not bundle multiple parts into one teaching turn; do not present
     the next part until the engineer has settled the current one.
 
@@ -313,10 +342,11 @@ self-initiated rather than a graded assignment:
 --------------------------------------------------------------------------------
 10. TRACKER FILES & NAMING
 --------------------------------------------------------------------------------
-- Tracker subdirs: gpt/designTracker/, gpt/devTracker/, gpt/deployTracker/
-  (camelCase).
-- Tracker files: roadmap-designTracker.txt, roadmap-devTracker.txt,
-  roadmap-deployTracker.txt.
+- Tracker subdirs: gpt/designTracker/, gpt/devTracker/, gpt/deployTracker/,
+  gpt/dollarTracker/ (camelCase).
+- Tracker files (project-prefixed): <project>-gpt-roadmap-<type>.txt
+  (e.g. VoiceBuddy-gpt-roadmap-designTracker.txt,
+   VoiceBuddy-gpt-roadmap-dollarTracker.txt).
 - Per-subsection writeups: designTracker-<X.Y>-<topic>.txt (snake_case
   topic) — same directory as the tracker.
 - Writeup location is declared once at tracker level (header) — all
@@ -340,7 +370,17 @@ Structure within a subsection [X.Y]:
   - Decision point : A.1, A.2, A.3 … (each is ONE decision)
   - Options        : A.1.1, A.1.2, A.1.3 … (each option taught)
   - Recommendation : mandatory for every decision point A.n — omitting it
-                     is a violation.
+                     is a violation. The recommendation MUST carry a
+                     brief rationale (the WHY — tied to the filters /
+                     trade-offs), not just the option handle. Same
+                     brevity as the option briefings.
+  - Emergent options : if a decision emerges mid-discussion that was NOT
+                       one of the pre-taught options, it is assigned a
+                       fresh option handle (continuing the option
+                       numbering, e.g. D.6.5) and is treated identically
+                       to a pre-taught option — taught, recommended,
+                       tracked. No decision — confirmed, rejected, or
+                       alternative — can exist without a handle.
   - Next part      : B.1, B.2 … with B.1.1, B.1.2 …
 
 Global handle form (used in decision lists, Settled Content, appendiums,
@@ -355,7 +395,7 @@ Decision list:
   - Presented at the end of each part as a MIRROR of the teaching
     presentation — same order, same handles, same structure. One line
     per decision point. No renumbering, no re-derived order.
-  - Format: `[X.Y]-A.1: <chosen option / confirm-amend-reject>`.
+  - Format: `[X.Y]-A.1: <chosen option / confirm / reject / alternative>`.
   - No fresh numbering; no decision without its handle.
 
 Teaching presentation:
@@ -383,11 +423,49 @@ Teaching presentation:
     where options are compared at a decision point (each option row
     carries its handle in a Handle column); where families / approaches
     / criteria sets / proposed numbers are compared in the framing.
+  - Mechanical / technical depth on request : the teaching turn IS the
+    briefing — each option taught at its usual depth (what it is, how
+    it works, trade-offs, recommendation). If the briefing did not
+    teach deep enough, the engineer asks for more; the AI then delivers
+    a mechanical / technical deep-dive (process topology, data flow,
+    OS/kernel-level mechanics, message-passing, memory model, etc.).
+    SEQUENCE IS MANDATORY: briefing first, deep-dive only on request.
+    The AI does not pre-emptively deliver the deep-dive inside the
+    briefing turn; the engineer asks when the briefing fell short.
 
 Subsection references — written as [x.y] everywhere (e.g. [0.5], [1.1]).
 
 Traceability: settled content and appendiums cite handles rather than
 paraphrasing.
+
+Terminology — re-issue vs amendment
+  - "Amend" / "amendment" refers ONLY to changes applied to writeup and
+    tracker files (add, modify, insert, delete).
+  - The two consultation components (teaching list + decision prompt
+    mirror) are NEVER "amended". When new information arrives mid-
+    subsection, the AI RE-ISSUES the full turn — both components, full
+    text — with the new info integrated.
+  - Decision prompts accept: confirm / reject / alternative option.
+    "Amend" is not a consultation verb.
+
+--------------------------------------------------------------------------------
+12. FILE-UPDATE METHOD
+--------------------------------------------------------------------------------
+Whenever the AI updates a tracker or writeup file (add, modify, insert,
+delete):
+
+  - Present the change as find & replace instructions, with Find and
+    Replace in TWO SEPARATE fenced code blocks — never one combined
+    block. The first block contains ONLY the exact existing text; the
+    second block contains ONLY the exact new text. This keeps the
+    engineer's clipboard to one half at a time.
+  - Or as an amendment instruction citing the section/subsection and the
+    exact insertion/modification — the appendium mechanism (see 0.8 and
+    §2) is the core amendment policy.
+  - No silent edits. No whole-file regeneration unless the engineer asks
+    for it.
+  - Structural ruleset changes: bump the tracker version and add a
+    CHANGES APPLIED line (see §7).
 
 ================================================================================
 END OF AI-RULESET
@@ -463,6 +541,9 @@ PHASE 0 — FIXED (eight subsections)
     Appendium A8: objective 15 — PROGRESSIVE CAPABILITY ACTIVATION
                   (aspect 7); phase changes via config, not rewrite.
                   See [0.1] writeup, appendium A8.
+    Appendium A9: forward obligations — output validation · progress
+                  reporting · callback progress pattern · per-job temp
+                  isolation. See [0.1] writeup, appendium A9.
         Appendium A1: objective 8 — dual-capable foundation (CPU default +
                   untapped GPU branch); per-subsection dual-path
                   obligation. See [0.1] writeup, appendium A1.
@@ -730,6 +811,39 @@ PHASE 4 — FRONTEND  (provisional)
     Writeup: ~/DevApps/VoiceBuddy/gpt/designTracker/
 
 
+
+
+================================================================================
+HOSTING & INFRASTRUCTURE → deployTracker (+ dollarTracker "more")
+================================================================================
+
+Hosting & infrastructure decisions are deployTracker's domain — hosting
+topology, server spec & provisioning, network exposure, native app path
+— plus containerisation (Docker design lives in designTracker [1.2];
+[0.2] A3 records the adoption — one container per project, container
+UID, data/logs mounts; the deployTracker executes: install, build,
+compose up).
+
+The commercial-phase "more" (commercial server provisioning, paid-host
+plan, native app distribution) is dollarTracker's.
+
+Anchor: [0.1] obj.7 — commercial-service posture; self-consumption
+first; commercial phase appended to the trackers if satisfied.
+Hosting trajectory: [0.3] machine roles (T460s as multi-project host;
+Y530 dev; identity set both); [1.2] Docker deployment design; native
+app path deferred if growth (obj.7).
+Commercialisation trigger: [0.1] obj.7 — self-use first; commercialise
+on engineer's judgment (dollarTracker activates then).
+
+See VoiceBuddy-gpt-roadmap-deployTracker.txt when generated.
+VoiceBuddy-gpt-roadmap-dollarTracker.txt — created after deployTracker
+or at the commercialisation trigger.
+
+designTracker Phases end at 4 (pipeline design — AI model layer, voice
+pipeline, webApp logic, frontend).
+
+
+
 ================================================================================
 KEY DECISIONS SUMMARY (fast reference)
 ================================================================================
@@ -738,13 +852,23 @@ KEY DECISIONS SUMMARY (fast reference)
 ================================================================================
 STATUS
 ================================================================================
-- v1.1 — Natural Aspects adopted (7). [0.1] appendiums A2–A8 →
-  objectives 9–15. Aspect-2 corrections in [1.1] A1, [1.2] A1;
-  [1.3] A2 confirmation. [0.2] A4 (uv + pyproject.toml + uv.lock).
-- Phase structure (Parts B, Phases 1–4) provisional; amendable via appendium
-  when reached.
-- Open question for 0.x/1.x: whether Model Environment/Runtime should be its
-  own phase — to be settled when we reach it.
+- v1.2 — Ruleset adopted from 1vid1ad v1.1: dollarTracker added to §0
+  and §10; PHASE 0 required-coverage; §6 verbs; DECISIONS SUMMARY
+  strict timing; §9 AI-usage → §0; §10 project-prefixed tracker files
+  + dollarTracker subdir; §11 recommendation rationale, emergent
+  options, mechanical depth on request, re-issue vs amendment; §12
+  FILE-UPDATE METHOD. Tracker structural: 4.7 Profile Management UI;
+  hosting & infrastructure → deployTracker pointer. [0.1] A9 forward
+  obligations.
+- Phase structure (Parts B, Phases 1–4) provisional; amendable via
+  appendium when reached.
+- Hosting & infrastructure is the deployTracker's domain (+ commercial-
+  phase "more" — server spec, real-IP setup, native app path). Pointer
+  in the tracker; designed when the deployTracker is generated.
+- Deferred: gpt/dollarTracker/ — file created only after deployTracker
+  or at the commercialization trigger ([0.1] obj.7).
+- Open question: whether Model Environment/Runtime should be its own
+  phase — resolve when reached.
 - Natural aspects reference: ~/gpt/gpt-others/gpt-natural_aspects.txt
 - Next step: begin at 0.1.
 
