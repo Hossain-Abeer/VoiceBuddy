@@ -158,6 +158,22 @@ print the designTracker & then wait for my vaidatioon
 
 
 
+no have got the notion wrong. i am talking of aspects of the nature of the projects, that transcend beyond functionality, objectives, capabilities, components of the webapps. the projects might have many different 'functionalities, objectives, capabilities, features,  components or mechanical parts', but are of the same/similar nature. like understand that the three aspects of the nature of projects, not 2 that you mentioned, are:
+1. 'as much modularity, as little monolithic as possible'. so each of the 'functionalities, objectives, capabilities, features,  components or mechanical parts' could be improved on, iterated on, modded, fine-tuned, activated/deactivated, monetized when deemable (relates to dollarTracker), and also serve as points of operations to isolate failure and ease debugging.  
+2. parallel existence, and hence needs devving, of both 'CPU-branch & GPU-branch' of the pipeline. so the webapp could be hosting by any server machine. this also benefits the 'native app' devving much later if needed. 
+3. monetization. - this you understood, but didn't pick up as as aspect of nature of the project. 
+
+so you see, such aspects apply universally. 
+express, then scan for other natural aspects if i missed to pick up
+
+
+
+
+
+
+
+
+
 
 
 

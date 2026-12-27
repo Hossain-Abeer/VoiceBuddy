@@ -1,0 +1,531 @@
+================================================================================
+gpt-natural_aspects.txt
+NATURAL ASPECTS OF SELF-INITIATED PROJECTS
+A universal, cross-project, cross-tracker reference
+================================================================================
+
+PURPOSE
+  This document names and describes the "natural aspects" of a
+  self-initiated project — the postures the project IS built with,
+  whatever the project does. It is a reference for the AI (GPT) and the
+  engineer working on any project — VoiceBuddy, 1vid1ad, and every
+  project after. Read it before starting a project's [0.1]; check
+  every subsection against it.
+
+UNIVERSALITY
+  These aspects are UNIVERSAL. They do not depend on the project's
+  identity, function, or domain. Any self-initiated project — voice
+  apps, video-download apps, whatever comes next — exhibits them; they
+  are properties of the *approach*, not of the *subject*. They apply in
+  every tracker: designTracker, devTracker, deployTracker, dollarTracker.
+  A new project's [0.1] records its adoption of these aspects; this
+  document is the shared reference the [0.1] points to.
+
+WHAT IS A "NATURAL ASPECT"
+  A natural aspect is a **trans-cutting posture** of the whole project.
+  It sits below the project's identity (what it *is*) and above any
+  feature / objective / capability (what it *does*).
+
+  Three markers:
+    - APPLIES UNIVERSALLY — every subsection, every tracker, every
+      component; not localised.
+    - A QUALIFIER, NOT A DELIVERABLE — you do not "build modularity in
+      one place"; the whole system either exhibits the posture or not.
+    - ENABLES OTHER THINGS — the aspect is the precondition for a class
+      of downstream work: modularity enables iteration, modding,
+      activation, monetization, failure-isolation; parallel branches
+      enable hosting freedom + the future native-app path;
+      monetization-readiness enables dollarTracker to be additive
+      rather than surgical.
+
+  Contrast: an OBJECTIVE is a goal the project pursues (e.g. "cluster
+  user voices"). A FEATURE is a capability the project delivers (e.g.
+  "voice cloning"). A COMPONENT is a part the project builds (e.g.
+  "profile module"). An ASPECT is a posture the whole project exhibits
+  — cross-cutting, qualifying, enabling.
+
+  Aspects are NOT a checklist to tick once. They are STANDING
+  OBLIGATIONS — every decision in designTracker, every step in
+  devTracker, every component in deployTracker, every gate in
+  dollarTracker is checked against them. If an aspect is not honoured,
+  stop and redesign before proceeding.
+
+HOW TO USE THIS DOCUMENT (for the AI)
+  - Read this document before teaching any project's [0.1]. Aspects are
+    recorded there as project-level objectives / appendiums — this
+    document is the shared reference; the [0.1] carries the adoption.
+  - For EVERY decision point in designTracker — ask the per-aspect
+    checks (§Per-aspect checks below). If any answer is weak, the
+    design is not honouring the aspect — say so.
+  - In devTracker / deployTracker / dollarTracker — apply the aspect's
+    tracker-specific effects (§Cross-tracker application below).
+  - Do not confuse aspects with features. Do not silo an aspect into a
+    single subsection. Do not treat an aspect as done once ticked.
+  - When scanning for missing aspects on a new project, ask: does this
+    project exhibit a posture that (a) applies to the whole, (b)
+    qualifies every decision, (c) enables downstream work? If yes and
+    it is not in this list — the list can grow (see §Addenda).
+
+
+================================================================================
+THE SEVEN ASPECTS
+================================================================================
+
+--------------------------------------------------------------------------------
+ASPECT 1 — ABSOLUTE MODULARITY
+--------------------------------------------------------------------------------
+  One line
+    As much modularity, as little monolithic, as possible. Every
+    functionality, feature, capability, component, config, and
+    supporting artefact is a modular unit — separate, replaceable,
+    testable, with an explicit interface.
+
+  What it says about the whole
+    The system is a composition of bounded units, not a lump. Each
+    unit has distinct responsibility, explicit interface, no shared
+    mutable state across modules, no concealed coupling.
+
+  Why it matters (what it enables)
+    - Iteration / improvement on any one unit without touching others
+    - Modding / fine-tuning / activation / deactivation per unit
+    - MONETIZATION granularity — each unit is a candidate monetizable
+      unit at dollarTracker (per-capability gating, per-capability
+      pricing, additive attachment — minimum rework)
+    - Failure isolation — a failure in one unit does not spill into
+      others
+    - Debug ease — a bug is localised to a unit
+    - Replaceability — swap a unit (e.g. a model adapter) without
+      rewriting the whole
+
+  Per-subsection check (the 4 questions)
+    - Does this module have an explicit interface (declared, not
+      implied; typed inputs/outputs)?
+    - Does it share mutable state across modules? (must be no)
+    - Could it be replaced without touching another module? (must be yes)
+    - Could it be monetised independently? (must be yes)
+
+  Cross-tracker application
+    designTracker — each subsection settles one component's decision;
+                    that component is a module with an explicit
+                    interface; interfaces declared, not implied;
+                    branches (ruleset §1) are multiple flows, not
+                    parallel pipelines; config/constants/secrets are
+                    separate classes ([0.7]); data paths modular per
+                    type ([0.5]); the tracker itself is modular
+                    (PART A / PART B / appendium / CHANGES APPLIED).
+    devTracker    — builds per-module; module boundaries are the unit
+                    of dev and test; each module has its own directory
+                    under the [0.4] layout; each has its own tests;
+                    each is independently testable, replaceable, and
+                    (in principle) deployable.
+    deployTracker — modularised deployment: each deployment component
+                    is a separate modular unit (reverse proxy, backend
+                    API, worker pool, DB, cache, frontend static, …);
+                    Docker Compose with separate services — not one
+                    fat image; config injection per service; volumes
+                    modular; each service replaceable / scalable
+                    independently.
+    dollarTracker — monetises modules individually; tier gating per
+                    capability (independent, attachable gates — no
+                    forced bundle; charge per capability or as a
+                    bundle); ads / billing modular behind interfaces;
+                    a new monetisation axis = new module attachment,
+                    not rework of existing modules.
+
+  Failure mode to avoid
+    "We'll figure out the interface later" — modules defined by guess;
+    a `utils.py` dumping ground; a `pipeline.py` that does download +
+    transcode + queue + auth; one giant Dockerfile running everything
+    in one container; gating logic embedded across the codebase; ads
+    woven into every screen; billing wired directly into business
+    logic. If a decision cannot be described as a single replaceable
+    unit with a clear interface — modularity is violated; stop and
+    redesign.
+
+--------------------------------------------------------------------------------
+ASPECT 2 — PARALLEL CPU/GPU BRANCH DEVELOPMENT
+--------------------------------------------------------------------------------
+  One line
+    Both the CPU-only branch and the GPU-enabled branch of the
+    pipeline are declared, built, tested, and kept alive in parallel
+    — not one active and one "designed-then-dormant".
+
+  What it says about the whole
+    The project works on a CPU-only host (self-consumption target,
+    commercial low-cost host) and on a GPU host (commercial high-spec
+    host), from the same codebase. The branch is a device-selection,
+    not a rewrite.
+
+  Why it matters (what it enables)
+    - Hosting freedom — the webapp runs on any capable server machine
+      (no-GPU or GPU)
+    - Commercial phase is a config activation, not a redesign
+    - The future native-app path — a native app on a user's GPU device
+      uses the same GPU branch
+    - Premium capability candidate (dollarTracker) — the GPU branch is
+      a monetisable axis (premium speed, GPU-only fine-tune, …)
+
+  Per-subsection check
+    - Does this subsection design BOTH the CPU path and the GPU path?
+    - Is the branch selection declarative (config / DEVICE switch),
+      not rederived per call site?
+    - Is the branch actually built and tested in devTracker — not
+      deferred to "when a GPU host exists"?
+    - Is the branch benchmarked on both paths?
+    - Is the branch modular (aspect 1) so a swap is config?
+
+  Cross-tracker application
+    designTracker — every pipeline subsection designs both paths where
+                    a GPU-effective path exists; the branch selection
+                    lives behind an adapter-internal device switch
+                    (interface stays device-agnostic); the GPU branch
+                    is NOT left to "write later"; testable, benchmarkable.
+    devTracker    — every adapter / device-relevant module builds both
+                    branches; tests for both; GPU tests run on a
+                    GPU-capable dev machine (if available).
+    deployTracker — GPU device reservation is PRESENT in the deployment
+                    config as a profile / flag — not added at
+                    commercial; the CPU-only deployment is the default;
+                    enabling GPU is a flag.
+    dollarTracker — the GPU branch is a candidate monetisable
+                    capability (premium speed / GPU-only fine-tune).
+
+  Failure mode to avoid
+    "We'll build the GPU branch when a GPU host exists." The branch
+    rots; a commercial-phase host needs a rewrite. "GPU path optional —
+    not a self-consumption step." — this is the antipattern. If the
+    branch is only on paper and never exercised, it is not parallel.
+
+--------------------------------------------------------------------------------
+ASPECT 3 — MONETIZATION-READINESS
+--------------------------------------------------------------------------------
+  One line
+    The project is designed so the commercial phase can be an
+    ATTACHMENT — billing, ads, gating, tiering — not a surgical
+    rewrite of the core.
+
+  What it says about the whole
+    Every capability is built with a monetization-ready structure
+    (clean interface, no concealed coupling, separable capability). The
+    design of each capability asks: can this be gated, priced, swapped
+    independently later?
+
+  Why it matters (what it enables)
+    - dollarTracker is additive — a new monetization axis = a new gate,
+      a new module attachment; not rework
+    - Pricing granularity — per-capability gating, not one bundled
+      "premium tier"
+    - New capability = new gate; a new tier = a new rule
+    - Self-consumption stays free; commercialisation is a phase, not a
+      rewrite
+
+  Per-subsection check
+    - Is this capability built as a separable unit (aspect 1)?
+    - Could this capability be gated independently?
+    - Is the gate/billing/ad logic outside the module (attach at
+      dollarTracker), not embedded within it?
+    - If a monetization axis is added — does it require touching this
+      module, or can it attach externally?
+
+  Cross-tracker application
+    designTracker — each capability designed as a modular unit
+                    (aspect 1 is the precondition); no monetization
+                    work built yet — the posture is noted, not built.
+    devTracker    — the module is built with the interface clean, no
+                    gating logic inside.
+    deployTracker — the deploy config is not coupled to billing / ad
+                    providers; a new billing or ad provider is a
+                    separate service.
+    dollarTracker — the actual work: tier gating per capability,
+                    independent attachable gates, ads modular, billing
+                    modular (Stripe behind an interface, not woven into
+                    business logic), a new monetization axis = a new
+                    module attachment.
+
+  Failure mode to avoid
+    One monolithic pricing tier (all-or-nothing); gating logic embedded
+    across the codebase; ads woven into every screen rather than an
+    attachable module; billing wired directly into business logic;
+    "we'll add billing later" without a gate-ready interface.
+
+  Note
+    Monetization-readiness is the aspect; monetization itself is the
+    dollarTracker's work. This aspect is the precondition.
+
+--------------------------------------------------------------------------------
+ASPECT 4 — PORTABILITY / ENVIRONMENT-AGNOSTICISM
+--------------------------------------------------------------------------------
+  One line
+    The app runs on any capable host — no machine-specific
+    assumptions, no hardcoded absolute paths, config-driven paths,
+    host-resource detection.
+
+  What it says about the whole
+    Paths from config / env, not hard-coded; host resource ceilings
+    respected (memory, CPU, disk) via config or detection; OS-family
+    neutrality where feasible; no reliance on dev-machine quirks.
+
+  Why it matters (what it enables)
+    - Hosting freedom (subset: parallel branches; broader: paths, OS
+      assumptions, config, host detection)
+    - Dev machines interchangeable (two dev machines, one target)
+    - Commercial phase: a new host is a config change, not a rework
+    - Native app path: the same core runs on any OS
+
+  Per-subsection check
+    - Are there absolute paths in code? (must be no — paths in
+      config/env)
+    - Are host resource ceilings respected (per config/detection —
+      not assumed to be e.g. 20 GB)?
+    - Does a host change (new machine, new OS) require a code change?
+      (must be no)
+    - Is the environment (OS, runtime, deps) declared, not assumed?
+
+  Cross-tracker application
+    designTracker — paths from config/env ([0.5], [0.7]); no hardcoded
+                    absolutes; host limits configurable; OS-family
+                    neutrality where feasible.
+    devTracker    — verify no absolute paths in code; test on both
+                    dev machines; the deployment artefacts are
+                    reproducible across machines.
+    deployTracker — the container / compose is the portability vehicle;
+                    env vars per service; no host-specific paths
+                    baked into images.
+    dollarTracker — a new host (commercial server) is config, not
+                    rework.
+
+  Failure mode to avoid
+    Hardcoded `/home/abeer/DevApps/…` in source; assuming 20 GB RAM;
+    assuming a specific GPU model; "works on my machine" — the code
+    carries the dev machine's fingerprints. If a host change requires a
+    code change — portability is violated.
+
+  Relationship to Aspect 2
+    Parallel branches is a SUBSET of portability (the device dimension);
+    portability is broader — paths, OS, config, host detection. The two
+    are distinct (a CPU-only app can be non-portable; a portable app can
+    be GPU-only).
+
+--------------------------------------------------------------------------------
+ASPECT 5 — LOCAL-FIRST / PRIVACY-BY-DEFAULT
+--------------------------------------------------------------------------------
+  One line
+    No cloud, no telemetry, no external runtime dependency; user data
+    stays on the host; offline after first setup.
+
+  What it says about the whole
+    The app runs entirely on the host; nothing leaves the machine unless
+    the user explicitly asks (e.g. a download URL is fetched — but the
+    data the user produces — samples, profiles, voices — stays local).
+
+  Why it matters (what it enables)
+    - User data (biometric-adjacent — voice samples) never leaves the
+      host → privacy
+    - Offline operation after first setup → resilience
+    - Public repo safety — user data stays out of git
+    - Commercial phase: a self-hosted SaaS is a differentiator
+    - Trust — no telemetry surprise
+
+  Per-subsection check
+    - Does this feature need an external service? (must be no, or
+      explicitly opted in)
+    - Is telemetry / logging flowing externally? (must be no by default)
+    - Are user data files kept off git? (must be yes — git-ignored)
+    - Does the app still work offline after first setup?
+
+  Cross-tracker application
+    designTracker — data-storage paths local ([0.5]); no-cloud policy;
+                    data-in-repo git-ignored ([0.5]); user data local
+                    only.
+    devTracker    — verify no external runtime dependency; telemetry
+                    off by default; the app runs offline.
+    deployTracker — no cloud hosting; the server is the user's own
+                    machine; no external monitoring by default.
+    dollarTracker — a self-hosted SaaS posture; premium features are
+                    local-feature gates, not cloud-only gates.
+
+  Failure mode to avoid
+    Silent telemetry; user data uploaded to an external service; a
+    hidden "analytics" call; the repo carrying user samples; "we'll add
+    offline later" without a local-first design.
+
+--------------------------------------------------------------------------------
+ASPECT 6 — REPRODUCIBILITY
+--------------------------------------------------------------------------------
+  One line
+    Same input → same output; same code → same build; pinned deps;
+    versioned models; deterministic.
+
+  What it says about the whole
+    Every artefact (code, build, model, output) is versioned and
+    determinable. A rebuild reproduces the same thing; a re-run
+    reproduces the same result; a re-clone rebuilds the same
+    environment.
+
+  Why it matters (what it enables)
+    - Bug isolation — a "works sometimes" bug is not possible for the
+      deterministic parts; the non-deterministic parts are named
+    - Model swap — the version the benchmark chose is the version that
+      ships
+    - Audit / commercial compliance — a versioned artefact
+    - Dev/target parity — the same pinned build reproduces on the
+      target
+    - Error-model clarity — deterministic errors vs stochastic ones are
+      distinguished
+
+  Per-subsection check
+    - Is the version pinned (deps, models, build)? (must be yes)
+    - Is the output deterministic? If not, is the non-determinism
+      named and controlled (seed)?
+    - Can a rebuild reproduce this decision / artefact?
+    - Is the version recorded (manifest, lockfile, checksum)?
+
+  Cross-tracker application
+    designTracker — deps pinned ([0.2], uv / pyproject / uv.lock per
+                    the 1vid1ad-aligned ruleset); models pinned with
+                    revision + checksum ([1.1]-C.4.1); determinism
+                    declared ([1.3]-B.4.1); constants recorded ([0.7]);
+                    a rebuild reproduces the same output.
+    devTracker    — a build reproduces (CI or manual); a test run is
+                    deterministic; the model version the benchmark
+                    chose is the version shipped.
+    deployTracker — the deployment reproduces the build (same Dockerfile
+                    + same commit + same base images = same image).
+    dollarTracker — versioned artefacts; audit trail for compliance.
+
+  Failure mode to avoid
+    Unpinned deps (a fresh install picks up a breaking change); a model
+    loaded from a mutable tag; a build that differs between machines;
+    "it worked yesterday" without a version diff.
+
+--------------------------------------------------------------------------------
+ASPECT 7 — PROGRESSIVE CAPABILITY ACTIVATION
+--------------------------------------------------------------------------------
+  One line
+    The same codebase serves self-consumption → commercial → native;
+    capabilities turn on via config / appendium, not a rewrite.
+
+  What it says about the whole
+    The project has a phase trajectory — self-consumption now, commercial
+    later if satisfied, native app much later if demand — and each phase
+    is an ACTIVATION of already-designed capability, not a redesign.
+
+  Why it matters (what it enables)
+    - Self-consumption first — the project ships small, then grows
+    - Commercial phase is a config / appendium, not a fork
+    - Native app path is an addition, not a rebuild (foundations built
+      for it from the start — [0.1] obj.7)
+    - The "untapped capability" pattern — design the shape now, build
+      when the phase triggers
+
+  Per-subsection check
+    - Is this feature designed for the CURRENT phase only, or with a
+      future-activation path?
+    - If a future capability is designed but not built — is the shape
+      reserved (a field, a config flag, a migration path) so
+      activation is additive?
+    - Could a phase change require a rewrite? (must be no)
+
+  Cross-tracker application
+    designTracker — the phase gate ([0.1] obj.7); untapped capability
+                    shapes — a field, a flag, a reserved shape
+                    ([2.2]-C.3.1 user_id migration at commercial;
+                    [2.1]-C.3.1 consent field reserved; [0.7] A1
+                    DEVICE switch; [0.1] A1 dual-capable foundation);
+                    the commercial phase appends via appendium, not
+                    rewrite.
+    devTracker    — build the current-phase behaviour; keep the
+                    activation path clean (a config flag, a reserved
+                    field).
+    deployTracker — the deployment config carries the future-phase
+                    flags (commented / off by default) — not added
+                    later as a rewrite.
+    dollarTracker — the phase that turns activation into monetisation
+                    — tier gates attach to the reserved shapes.
+
+  Failure mode to avoid
+    "We'll do commercial later" — a self-consumption-only codebase that
+    must be redesigned for commercial; a "premium" feature designed
+    later without a shape reserved now; a native-app path that would
+    require a fork.
+
+  Relationship to Aspect 2
+    Parallel branches is DEVICE-phase activation; progressive capability
+    activation is PHASE / STAGE activation — a broader dimension.
+
+================================================================================
+CROSS-TRACKER APPLICATION SUMMARY
+================================================================================
+For every aspect, across the four trackers:
+
+  designTracker — the posture is DECIDED (recorded in the project's [0.1]
+                  as an objective / appendium); every subsection's design
+                  decision is checked against the posture.
+  devTracker    — the posture is BUILT (per-module build, both branches
+                  built, no hardcoded paths, no telemetry, pinned deps,
+                  activation shapes reserved).
+  deployTracker — the posture is DEPLOYED (modular services, GPU device
+                  reservation present as profile, config-driven, local
+                  hosting, reproducible builds, phase flags present).
+  dollarTracker — the posture is MONETISED (per-capability gates,
+                  attachable billing / ads, versioned artefacts for
+                  audit, tier gates on reserved shapes).
+
+================================================================================
+FAILURE-MODE CHECK (for all four trackers)
+================================================================================
+If a decision in designTracker, a step in devTracker, a service in
+deployTracker, or a gate in dollarTracker cannot be described as a
+single replaceable unit with a clear interface — or cannot be traced
+to a posture in this document where relevant — an aspect is not being
+honoured. Stop and redesign before proceeding.
+
+================================================================================
+ORIGIN & EVOLUTION
+================================================================================
+  Three aspects were first crystallised in the 1vid1ad project
+  (designTracker v1.1) — recorded there as a standing principle:
+    · Modularity — "as much modularity, as little monolithic, as
+      possible"; each module a candidate monetizable unit at
+      dollarTracker.
+    · Parallel CPU/GPU branch development — both branches declared,
+      built, tested in parallel.
+    · Monetization-readiness — the commercial phase is attachment, not
+      rework.
+  Four further aspects were surfaced during the VoiceBuddy project's
+  design scan (VoiceBuddy designTracker):
+    · Portability / environment-agnosticism
+    · Local-first / privacy-by-default
+    · Reproducibility
+    · Progressive capability activation
+  The seven together are the current list. The list can grow — see
+  Addenda.
+
+================================================================================
+ADDENDA
+================================================================================
+A new aspect candidate is added when a project surfaces a posture that:
+  (a) applies universally — every subsection, every tracker,
+  (b) qualifies every decision — it is a posture, not a deliverable,
+  (c) enables downstream work — the precondition for a class of work.
+
+Candidate aspects considered and NOT elevated (for reference — kept here
+as a record of the scan; a future project may elevate one if its
+context differs):
+  · Observability — every behaviour is surfaceable — a real posture but
+    narrower; closer to a design choice than a whole-project nature.
+  · User-controllability — explicit actions, no surprising auto —
+    narrower; closer to a design choice.
+  · Resource-awareness — bounded host operation — a set of decisions,
+    not a posture.
+  · Traceability — every decision logged — a meta-nature of the design
+    process (the tracker system), not the system itself.
+  · Composability across projects (host-level) — subsumed by modularity.
+
+Candidate aspects STILL under consideration (not yet elevated):
+  · Observability / User-controllability — named here; a future project
+    with an appropriate context may elevate one.
+
+================================================================================
+END OF gpt-natural_aspects.txt
+================================================================================
