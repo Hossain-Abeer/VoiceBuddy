@@ -1,0 +1,770 @@
+================================================================================
+[2.5] — TTS SYNTHESIS
+companion writeup to designTracker [2.5]
+================================================================================
+
+WHAT
+  IDENTITY
+    The synthesis step — the pipeline stage that turns text plus a
+    profile's VoiceReference into validated raw audio. The request shape
+    and preconditions, where the work runs and how it reports progress,
+    the output shape and the pre-delivery validation gate (its home, its
+    checks, its thresholds, its failure behaviour), and the boundaries
+    and reserved shapes around it.
+  SCOPE
+    Includes: the request shape (text, voice_ref, seed?); profile →
+    voice_ref resolution; text validation (non-empty, max-length
+    constant, language gate per CapabilitySet.languages); the profile-
+    state gate (uncalibrated / stale refused); sample-rate handling;
+    offload to the [3.4] queue; the shared serial queue; progress
+    signals via callback; per-job temp isolation; the output shape
+    (SynthesisResult in memory); the pre-delivery validation gate — its
+    home, its three checks and their constants, its failure behaviour;
+    determinism and seed (confirmed as settled); language extensibility
+    (reserved field); long-text handling (reserved shape); streaming
+    (not now, not shaped); what synthesis is NOT.
+    Excludes: capture and preprocessing ([2.1]); the profile storage,
+    state machine and dir layout ([2.2]); calibration training ([2.3]);
+    the voice clone artifact ([2.4]); audio encoding and export formats
+    ([2.6]); API endpoint paths and field names ([3.1]); queue
+    internals, the job record schema, the dispatcher ([3.4]); the
+    synthesis UI ([4.5]); the fine-tune adapter (commercial phase).
+  QUESTION
+    Given that [1.3] settled the contract (SynthesisRequest:
+    text/voice_ref/seed?, SynthesisResult: float32 audio + sample_rate,
+    the error hierarchy, determinism), that [2.2] settled the profile
+    state machine, and that [2.4] settled the artifact and the double
+    check at load — what exactly does the synthesis step take in, where
+    does it run, what does it hand out, how is the output validated
+    before delivery, and what is out of its scope?
+  SETTLED FORM
+    Part A — the request stays text + voice_ref + seed?; [3.1] resolves
+    profile_id → voice dir → load_voice_reference before calling;
+    validation fail-fast (non-empty, max-length constant, language gate
+    per CapabilitySet.languages) → InvalidInputError; refuse
+    uncalibrated and stale before any model work; the model's native
+    sample rate travels with the result.
+    Part B — offload to the [3.4] queue (the API returns a job id); the
+    same serial queue as calibration; progress by callback — phase
+    names only (validating → loading model → synthesising → validating
+    output → done); adapter temp under data/tmp/job_<id>/ cleaned on
+    completion or failure.
+    Part C — SynthesisResult as settled, handed to [2.6] in memory;
+    the pre-delivery validation gate has its home in [2.5] — three
+    checks with named constants (RMS > MIN_OUTPUT_RMS; sample_rate ==
+    CapabilitySet.native_sample_rate; duration within a text-length-
+    derived [MIN/MAX] window); gate failure → InferenceRuntimeError,
+    audio never delivered; determinism and seed already complete at
+    [1.3]-B.4.1.
+    Part D — language: gate on CapabilitySet.languages, a reserved
+    `language` field (default English), nothing built; long text: a
+    max-length constant now, chunking a reserved shape; streaming: not
+    now, not shaped; synthesis does not encode, export, write files, or
+    touch the profile row.
+
+
+WHY
+  DEMAND
+    Objective 3 says "clone user voice; then provides TTS audio" — the
+    synthesis step is the "provides TTS audio". [1.3] settled the
+    contract around it: SynthesisRequest/SynthesisResult
+    ([1.3]-B.2.1), the error hierarchy ([1.3]-B.3.1), determinism
+    ([1.3]-B.4.1), the six operations ([1.3]-B.1.1 + A1), the facade
+    ([1.3]-C.4.1), the sync/caller-offload rule ([1.3]-A.2.1). [2.2]
+    settled the state machine ([2.2]-B.1.1) and staleness
+    ([2.2]-B.3.1); [2.4]-B.5.1 settled the double check at load. But
+    the synthesis step itself had no writeup: what the request carries
+    beyond the three fields ([1.3]-B.2.1 said "any model-neutral fields
+    the pipeline needs — settled at [2.5]"); who resolves a profile to
+    its reference; what the state gate does; where the work runs; what
+    the output's validation gate is and WHERE IT LIVES — [0.1] A9.1
+    named two candidate homes ("[2.5] or [2.6]") and left the choice
+    open; how language extensibility (obj.4) is reserved; what happens
+    to long text; whether streaming is shaped. [0.1] A9.2/A9.3 require
+    progress reporting via callback; [2.3] already demonstrated the
+    pattern, synthesis must follow it.
+  OBJECTIVE TIE
+    0.1 obj.3 (TTS audio — the synthesis step delivers it); obj.4
+    (English only now, extensible — the language gate reads
+    CapabilitySet; a field is reserved); obj.5 (simple GUI — a clean
+    synthesis surface feeds [4.5]); obj.7 (commercial posture — the
+    boundaries keep encoding/export out of synthesis); obj.8
+    (dual-capable foundation — the device switch stays adapter-internal,
+    untouched here).
+  IF UNDECIDED
+    The request shape drifts — a caller adds a style knob and leaks the
+    adapter's surface; the profile → reference resolution lands in
+    whoever calls first; the state gate is skipped and a stale
+    reference is silently synthesised; the validation gate has no home
+    and either nothing validates or two places do; thresholds are
+    inline magic numbers; long text hits the model's context limit with
+    an opaque error; a language field is added later as an interface
+    change; streaming is assumed available when the serial queue cannot
+    serve it.
+  FILTERS
+    (a) the contract is already settled ([1.3]) — [2.5] invents nothing
+    where [1.3] decided, (b) the pre-delivery gate is a hard stop —
+    "hand no user silent or malformed audio" ([0.1] A9.1), (c) the
+    callback pattern holds ([0.1] A9.3 — no queue awareness), (d) the
+    one-project-at-a-time discipline ([1.2]-C.3.1), (e) opacity
+    preserved — no model-specific knobs, (f) no magic numbers ([0.7]),
+    (g) learner-legibility.
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [0.1] obj.3 — TTS audio; obj.4 — English now, extensible
+    - [0.1] A9.1 — output validation (pre-delivery gate): non-silent
+      (RMS > threshold), expected sample rate, sane duration; home
+      [2.5] or [2.6]
+    - [0.1] A9.2 — progress reporting first-class
+    - [0.1] A9.3 — the callback pattern: the module does NOT know the
+      queue exists
+    - [0.1] A9.4 — per-job temp isolation: data/tmp/job_<id>/
+    - [1.2]-C.3.1 — one container at a time; [1.2]-B.3.2 — 16 GB RAM
+    - [1.3]-A.2.1 — sync interface; the caller offloads ([3.4] queue)
+    - [1.3]-B.1.1 + A1 — operations: synthesize is one of the six
+    - [1.3]-B.2.1 — SynthesisRequest (text, voice_ref, seed?);
+      SynthesisResult (audio: ndarray float32, sample_rate: int)
+    - [1.3]-B.3.1 — InferenceError hierarchy: InvalidInputError,
+      UnsupportedOperationError, VoiceReferenceError,
+      InferenceRuntimeError
+    - [1.3]-B.4.1 — determinism: default seed + optional seed +
+      CapabilitySet.deterministic
+    - [1.3]-C.2.1 — CapabilitySet: native_sample_rate, languages,
+      deterministic, supported_devices, model_name, model_version
+    - [1.3]-C.3.1 — device switch adapter-internal
+    - [1.3]-C.4.1 — InferenceService facade
+    - [2.1]-B.4.1 — model-native sample rate
+    - [2.2]-B.1.1 — 3-state machine; [2.2]-B.3.1 — auto-stale
+    - [2.3]-B.1.1 / B.2.1 / B.3.1 — queue offload; callback contract;
+      progress signals
+    - [2.3]-B.4.1 — temp isolation rule
+    - [2.3]-B.5.1 — serial queue + per-profile rejection
+    - [2.4]-B.5.1 — the double check at load (pipeline staleness +
+      adapter format)
+    - [2.4]-C.4.1 — never portable across adapters
+    - [0.7] — constants policy; [0.7] A1 — DEVICE=cpu|gpu
+
+
+HOW
+
+  ── Part A — THE REQUEST & PRECONDITIONS ───────────────────────────────
+
+  A1 — [2.5]-A.1 — Request shape
+    [1.3]-B.2.1 settled SynthesisRequest as text, voice_ref, seed? —
+    and left "any model-neutral fields the pipeline needs — settled at
+    [2.5]". What does synthesis need beyond those three?
+      A.1.1 text, voice_ref, seed? — unchanged; no extra fields :
+        minimal; nothing else is needed.
+      A.1.2 + a sample_rate override : the adapter owns the rate
+        ([2.1]-B.4.1); an override breaks the model-native decision.
+      A.1.3 + speed / pitch / style knobs : expressive control; but
+        model-specific — violates opacity ([1.3]-B.2.1).
+      A.1.4 + a language field : obj.4 is English-only; the field is a
+        reserved shape — see [2.5]-D.1.
+    DECIDED: [2.5]-A.1.1 — the three fields are sufficient; style knobs
+    are model-specific and would leak the adapter's surface.
+    Rejected: A.1.2, A.1.3, A.1.4 (reserved separately at D.1).
+
+  A2 — [2.5]-A.2 — Profile → voice_ref resolution
+    Synthesis takes a voice_ref ([1.3]-B.2.1), but the API caller knows
+    a profile. Who resolves the profile to its artifact?
+      A.2.1 The API layer ([3.1]) resolves profile_id → the profile's
+        voice dir → load_voice_reference; synthesis receives the loaded
+        VoiceReference : one owner of the profile lookup; synthesis
+        stays profile-agnostic.
+      A.2.2 Synthesis receives a profile_id and loads internally :
+        synthesis grows a profile dependency; couples it to [2.2].
+      A.2.3 The caller passes the raw path : leaks the storage layout
+        into the caller.
+    DECIDED: [2.5]-A.2.1 — the synthesis step is profile-agnostic; the
+    [2.4]-B.5.1 checks (staleness + format) happen where the reference
+    is resolved.
+    Rejected: A.2.2, A.2.3.
+
+  A3 — [2.5]-A.3 — Text validation
+    [1.3]-B.3.1 has InvalidInputError; the model is English-only
+    ([0.1] obj.4); TTS models have context limits.
+      A.3.1 Fail-fast at the boundary: non-empty, a max-length constant,
+        a language gate per CapabilitySet.languages (English now) :
+        explicit, testable, model-aware.
+      A.3.2 Only a non-empty check : a 40 000-character text reaches the
+        adapter and fails late.
+      A.3.3 Delegate all validation to the adapter : opaque failure; the
+        adapter carries the contract.
+    DECIDED: [2.5]-A.3.1 — constants for the bounds ([0.7]); CapabilitySet
+    for the language; failures → InvalidInputError.
+    Rejected: A.3.2, A.3.3.
+
+  A4 — [2.5]-A.4 — The profile-state gate
+    [2.2]-B.1.1's states; [2.4]-B.5.1's double check at load. May
+    synthesis proceed on an uncalibrated or stale profile?
+      A.4.1 Refuse — uncalibrated (no artifact) and stale (mismatched
+        model) are both rejected before any model work; the error names
+        the state : no silent misuse; the user is told to calibrate.
+      A.4.2 Allow — the adapter's own VoiceReferenceError is the only
+        barrier : late, opaque failure; a stale reference is attempted.
+      A.4.3 Warn and proceed : silent wrong-voice output.
+    DECIDED: [2.5]-A.4.1 — the state machine is the gate; the adapter
+    check ([2.4]-B.5.1) remains as the second layer.
+    Rejected: A.4.2, A.4.3.
+
+  A5 — [2.5]-A.5 — Sample-rate handling
+    [1.3]-B.2.1 — SynthesisResult carries sample_rate; [1.3]-C.2.1 —
+    CapabilitySet.native_sample_rate; [2.1]-B.4.1 — preprocessing
+    targets the model-native rate.
+      A.5.1 Synthesis emits at the model's native rate; the result
+        carries that rate; [2.6] handles any conversion for export :
+        nothing invented; the rate is a fact, not a choice.
+      A.5.2 Resample inside synthesis to a fixed pipeline rate :
+        contradicts model-native; a resample step nobody needs.
+      A.5.3 Resample inside synthesis to 48 kHz : invents a target;
+        [2.6] is rate-agnostic anyway.
+    DECIDED: [2.5]-A.5.1 — the rate travels with the result; conversion
+    is [2.6]'s business.
+    Rejected: A.5.2, A.5.3.
+
+  ── Part B — EXECUTION & PROGRESS ───────────────────────────────────────
+
+  B1 — [2.5]-B.1 — Where the job runs
+    [1.3]-A.2.1 — sync interface, the caller offloads; [2.3]-B.1.1 —
+    calibration offloaded to the [3.4] queue. Synthesis is CPU-bound
+    too — seconds per utterance on the T460s.
+      B.1.1 Offload to the [3.4] queue like calibration; the API returns
+        a job id : consistent with [2.3]; UI responsive; one async path.
+      B.1.2 Synchronous in the request handler : simple; a slow CPU
+        synthesis blocks the request.
+      B.1.3 Short texts sync, long texts queued : two paths; a threshold
+        to justify.
+    DECIDED: [2.5]-B.1.1 — one async path for every slow operation;
+    [3.4] already owns the discipline.
+    Rejected: B.1.2, B.1.3.
+
+  B2 — [2.5]-B.2 — Concurrency
+    [2.3]-B.5.1 settled a serial queue; [1.2]-C.3.1 one project at a
+    time; [1.2]-B.3.2 a 16 GB cap. Synthesis jobs join the same
+    discipline.
+      B.2.1 The same serial queue; synthesis and calibration share the
+        one-at-a-time discipline : no CPU contention; matches the host.
+      B.2.2 A separate synthesis queue : two dispatchers; still one CPU.
+      B.2.3 Parallel synthesis : contention; RAM pressure.
+    DECIDED: [2.5]-B.2.1 — one serial queue for all slow jobs; no second
+    dispatcher.
+    Rejected: B.2.2, B.2.3.
+
+  B3 — [2.5]-B.3 — Progress signals
+    [0.1] A9.2 / A9.3 — progress first-class, the callback pattern;
+    [2.3]-B.2.1 / B.3.1 — optional progress_cb; phases + (i/N). Is
+    synthesis countable?
+      B.3.1 Phase names + a progress signal where the model provides
+        one; for a single-pass model the phases are: validating →
+        loading model → synthesising → validating output → done :
+        honest; no invented percentages.
+      B.3.2 A fake smooth percentage : lies; meaningless.
+      B.3.3 No progress reporting : violates [0.1] A9.2.
+      B.3.4 A per-chunk counter for chunked synthesis ([2.5]-D.2) :
+        measurable when chunking exists — noted as the extension.
+    DECIDED: [2.5]-B.3.1 — phase names only where nothing is countable;
+    the chunk counter arrives with chunking.
+    Rejected: B.3.2, B.3.3.
+
+  B4 — [2.5]-B.4 — Temp isolation
+    [0.1] A9.4 — data/tmp/job_<id>/; [2.3]-B.4.1 already applies the
+    rule.
+      B.4.1 Same rule — adapter temp files under data/tmp/job_<id>/;
+        cleaned on completion or failure : one rule; no residue.
+      B.4.2 In-memory only : adapters needing files break.
+      B.4.3 Shared temp dir : collisions.
+    DECIDED: [2.5]-B.4.1 — the [2.3]-B.4.1 rule applies unchanged.
+    Rejected: B.4.2, B.4.3.
+
+  ── Part C — OUTPUT & VALIDATION ────────────────────────────────────────
+
+  C1 — [2.5]-C.1 — The output shape
+    [1.3]-B.2.1 — SynthesisResult = audio: ndarray float32,
+    sample_rate: int. What does synthesis hand to the next step?
+      C.1.1 SynthesisResult as settled — float32 ndarray + sample_rate;
+        handed to [2.6] in memory : one shape; encoding is [2.6]'s.
+      C.1.2 Synthesis writes a WAV itself : duplicates [2.6]; the
+        encoding decision belongs there.
+      C.1.3 Synthesis returns bytes : loses the sample-rate fact and
+        the typed shape.
+    DECIDED: [2.5]-C.1.1 — the in-memory result is the handover;
+    nothing is written by synthesis.
+    Rejected: C.1.2, C.1.3.
+
+  C2 — [2.5]-C.2 — The pre-delivery validation gate — where it lives
+    [0.1] A9.1 — every synthesized audio output passes a validation
+    gate before delivery: non-silent (RMS > threshold), expected sample
+    rate, sane duration; "Home: [2.5] TTS synthesis or [2.6] audio
+    encoding." The home must be chosen.
+      C.2.1 Home in [2.5] — validate the SynthesisResult before it
+        leaves synthesis: RMS, sample rate matches
+        CapabilitySet.native_sample_rate, duration sane vs text length :
+        catches a bad synthesis before encoding work; one gate, one home.
+      C.2.2 Home in [2.6] — validate the encoded file : validates after
+        conversion; a bad synthesis wastes the encode.
+      C.2.3 Both : duplicated checks.
+      C.2.4 Neither : violates [0.1] A9.1.
+    DECIDED: [2.5]-C.2.1 — the gate belongs where the audio is born;
+    [2.6] then encodes something already known-good. This closes the
+    [0.1] A9.1 home question.
+    Rejected: C.2.2, C.2.3, C.2.4.
+
+  C3 — [2.5]-C.3 — The gate's checks and thresholds
+    [0.1] A9.1 names three: non-silent, expected sample rate, sane
+    duration. Thresholds are constants ([0.7]).
+      C.3.1 Three checks, constants for the thresholds: RMS >
+        MIN_OUTPUT_RMS; sample_rate == CapabilitySet.native_sample_rate;
+        duration within [MIN/MAX] derived from text length (a
+        words-per-second bound) : explicit, testable; bounds are named
+        constants.
+      C.3.2 RMS only : misses a wrong-rate or truncated output.
+      C.3.3 RMS + a fixed duration window (no text-length link) : a
+        2-word and an 80-word utterance share bounds — misses
+        truncation.
+      C.3.4 Thresholds inline : magic numbers — violates [0.7].
+    DECIDED: [2.5]-C.3.1 — the text-length-derived duration bound is
+    what catches a truncated synthesis; all thresholds are constants.
+    Rejected: C.3.2, C.3.3, C.3.4.
+
+  C4 — [2.5]-C.4 — Gate failure behaviour
+    [1.3]-B.3.1's hierarchy; a failed gate is a real output defect.
+      C.4.1 Raise InferenceRuntimeError (or a distinct subclass if added
+        later) — the job record carries the failure; the audio is never
+        delivered : no silent bad audio; the job record is the trace.
+      C.4.2 Deliver the audio with a warning flag : violates "hand no
+        user silent or malformed audio" ([0.1] A9.1).
+      C.4.3 Silently retry inside synthesis : hides a deterministic
+        defect.
+    DECIDED: [2.5]-C.4.1 — the gate is a hard stop; the failure surfaces
+    through the queue.
+    Rejected: C.4.2, C.4.3.
+
+  C5 — [2.5]-C.5 — Determinism & seed
+    [1.3]-B.4.1 — deterministic by default, optional seed in
+    SynthesisRequest, CapabilitySet.deterministic declares the
+    guarantee.
+      C.5.1 As settled: default seed, optional seed for variation, the
+        flag recorded; nothing added here : already complete at [1.3].
+      C.5.2 A UI-exposed "variation" toggle : a UI feature, not a
+        pipeline decision; belongs to [4.5].
+      C.5.3 No seed exposure : contradicts [1.3]-B.4.1.
+    DECIDED: [2.5]-C.5.1 — the contract is already settled; [2.5]
+    invents nothing.
+    Rejected: C.5.2, C.5.3.
+
+  ── Part D — BOUNDARIES & FUTURE ────────────────────────────────────────
+
+  D1 — [2.5]-D.1 — Language extensibility
+    [0.1] obj.4 — English only now, more later if growth;
+    [1.3]-C.2.1 — CapabilitySet.languages.
+      D.1.1 The gate reads CapabilitySet.languages; a language field on
+        SynthesisRequest is reserved (default English) — the field
+        exists, nothing switches on it yet : the activation shape is
+        present; nothing built.
+      D.1.2 No language concept until needed : the gate reads a
+        constant; a later field is an interface change.
+      D.1.3 Build multi-language now : contradicts obj.4.
+    DECIDED: [2.5]-D.1.1 — reserve the field; gate on the declared
+    languages; build nothing.
+    Rejected: D.1.2, D.1.3.
+
+  D2 — [2.5]-D.2 — Long-text handling
+    TTS models have a context limit — a long paragraph exceeds it.
+    Chunked synthesis is the eventual answer; is it designed now?
+      D.2.1 Reserve the shape: the request carries text; chunking
+        (sentence-level split + concat) is a reserved capability —
+        designed at the commercial phase if texts grow; the max-length
+        constant ([2.5]-A.3.1) is the current guard : no chunking
+        machinery now; the constant keeps the model safe.
+      D.2.2 Build sentence chunking now : stitching artefacts (prosody
+        seams); extra code with no current need.
+      D.2.3 No limit, no reservation : the adapter hits its context
+        limit with an opaque error.
+    DECIDED: [2.5]-D.2.1 — the constant is the guard; chunking is a
+    reserved shape.
+    Rejected: D.2.2, D.2.3.
+
+  D3 — [2.5]-D.3 — Streaming
+    Streaming synthesis (audio as it is generated) is a commercial-phase
+    candidate ([1.1] open items named streaming → commercial).
+      D.3.1 Not now, not shaped — the serial queue and the in-memory
+        result are incompatible with streaming; it returns at the
+        commercial phase if wanted : honest; no shape invented for a
+        phase that has no host.
+      D.3.2 Reserve a streaming operation on the interface : a contract
+        with no implementation; speculative.
+      D.3.3 Build streaming now : pointless under one-project-at-a-time
+        batch.
+    DECIDED: [2.5]-D.3.1 — a commercial-phase candidate; nothing
+    reserved.
+    Rejected: D.3.2, D.3.3.
+
+  D4 — [2.5]-D.4 — What synthesis is NOT
+    The pipeline's step boundaries — [2.6] encodes/exports; [2.4] is the
+    artifact; [2.3] is calibration.
+      D.4.1 Synthesis does not encode, does not export, does not manage
+        files, does not touch the profile row — it takes text + a
+        VoiceReference and returns a validated SynthesisResult :
+        boundaries clean; each concern in its home.
+      D.4.2 Synthesis also writes the output file : duplicates [2.6].
+      D.4.3 Synthesis also updates the profile / job state : the queue
+        owns job state ([3.4]); the profile row is [2.2]'s.
+    DECIDED: [2.5]-D.4.1 — text + reference in, validated audio out;
+    nothing else.
+    Rejected: D.4.2, D.4.3.
+
+
+WHERE
+  STAGE
+    Phase 2 — Backend — Voice Cloning & TTS Pipeline. The synthesis
+    step — text + VoiceReference → validated raw audio.
+  POSITION
+    Phase 2, after [2.4] (the artifact — synthesis consumes it) and all
+    of [1.x] (the contract it sits behind); before [2.6] (audio
+    encoding — encodes what synthesis validated), [3.x] (API — resolves
+    the profile and enqueues the job), [4.5] (the synthesis UI).
+  PREDECESSOR
+    [1.3]-B.2.1 (SynthesisRequest / SynthesisResult); [1.3]-B.3.1
+    (errors); [1.3]-B.4.1 (determinism); [1.3]-C.2.1 (CapabilitySet —
+    languages, native_sample_rate); [1.3]-A.2.1 (caller offload);
+    [1.2]-C.3.1 / B.3.2 (one at a time; 16 GB); [2.2]-B.1.1 / B.3.1
+    (the state machine; staleness); [2.3]-B.1.1 / B.2.1 / B.3.1 / B.4.1
+    / B.5.1 (queue offload, callback contract, progress signals, temp
+    rule, serial queue); [2.4]-B.5.1 (the double check at load);
+    [2.4]-C.4.1 (never portable across adapters); [0.1] A9.1 (the
+    pre-delivery gate — home decided here).
+  SUCCESSOR
+    [2.6] audio encoding (encodes the validated result; the export
+    formats live there); [3.1] API (the synthesis endpoint — resolves
+    the profile → load_voice_reference → enqueues; maps
+    InvalidInputError to 4xx); [3.4] job queue (enqueue API, job record,
+    dispatcher, the progress surface, the callback wiring); [4.5] the
+    synthesis UI (text input, the phase display, the play/export
+    surface); devTracker (the synthesis service implementation, the
+    validation gate, the constants); deployTracker (nothing — synthesis
+    is runtime only); commercial phase (the language switch, chunking,
+    streaming, the fine-tune adapter).
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : text; a VoiceReference (resolved by [3.1] from a
+                         profile via load_voice_reference); an optional
+                         seed; the active model's CapabilitySet; a
+                         progress_cb (wired by [3.4]).
+  Processing           : validate the text (non-empty, max length,
+                         language ∈ CapabilitySet.languages); check the
+                         profile state (calibrated, not stale); call the
+                         adapter's synthesize through the facade;
+                         validate the output (RMS > MIN_OUTPUT_RMS;
+                         sample_rate == native; duration within the
+                         text-derived window); report progress per
+                         phase.
+  Output               : a validated SynthesisResult (float32 ndarray +
+                         sample_rate) — handed to [2.6] in memory; a
+                         completed job record; temp cleaned.
+  Software / libraries : numpy (the validation checks on the array);
+                         the inference facade ([1.3]-C.4.1) — synthesize;
+                         the job queue ([3.4], contract only).
+  Pipeline position    : Phase 2 — voice pipeline — the synthesis step
+                         (between the artifact [2.4] and the encoding
+                         [2.6]).
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  [1.3] settled the contract around synthesis — the request/result
+  shape, the errors, determinism, the facade — and explicitly left
+  "any model-neutral fields the pipeline needs — settled at [2.5]".
+  [2.2] settled the profile state machine and staleness; [2.4]-B.5.1
+  settled the double check at load. [0.1] A9.1 left the validation
+  gate's HOME open ([2.5] or [2.6]); A9.2/A9.3 require progress via
+  callback; A9.4 the temp rule. [2.3] already demonstrated the queue
+  offload and the callback contract — synthesis must follow. What
+  remained open: the request's extra fields (if any), the profile →
+  reference resolution owner, the text validation bounds, the state
+  gate, the sample-rate handling, the execution/offload, the progress
+  signals, the gate's home + checks + thresholds + failure behaviour,
+  the language reservation, long-text handling, streaming, and the
+  boundary statement.
+
+Suggestions (if any)
+  A.1 request shape : the three fields unchanged (chosen) / a rate
+                      override / style knobs / a language field
+  A.2 resolution    : [3.1] resolves, synthesis receives the reference
+                      (chosen) / synthesis loads by profile_id /
+                      caller passes the path
+  A.3 text check    : fail-fast — non-empty + max length + language
+                      gate (chosen) / non-empty only / adapter-only
+  A.4 state gate    : refuse uncalibrated and stale (chosen) / adapter
+                      only / warn
+  A.5 sample rate   : emit native; the rate travels with the result
+                      (chosen) / fixed pipeline rate / 48 kHz
+  B.1 execution     : offload to the [3.4] queue (chosen) / sync in
+                      the request / mixed
+  B.2 concurrency   : the same serial queue (chosen) / a separate queue
+                      / parallel
+  B.3 progress      : phase names (chosen) / fake percentage / none /
+                      a chunk counter (later)
+  B.4 temp          : the [2.3] rule applies (chosen) / in-memory /
+                      shared dir
+  C.1 output        : SynthesisResult, in memory, to [2.6] (chosen) /
+                      a WAV written by synthesis / bytes
+  C.2 gate home     : [2.5] (chosen) / [2.6] / both / neither
+  C.3 gate checks   : three checks with constants; text-length-derived
+                      duration window (chosen) / RMS only / fixed
+                      window / inline
+  C.4 gate failure  : InferenceRuntimeError, never delivered (chosen) /
+                      deliver with warning / silent retry
+  C.5 determinism   : as settled, nothing added (chosen) / a UI
+                      toggle / no seed
+  D.1 language      : gate on CapabilitySet.languages; a reserved field
+                      (chosen) / no concept / build now
+  D.2 long text     : a max-length constant now; chunking reserved
+                      (chosen) / chunking now / no limit
+  D.3 streaming     : not now, not shaped (chosen) / reserve an
+                      operation / build now
+  D.4 boundaries    : synthesis does not encode/export/write/touch the
+                      row (chosen) / writes the file / updates state
+
+Recommendation
+  Adopt the chosen items. The request keeps its three fields; [3.1]
+  resolves the profile to a loaded reference; the text gate is
+  fail-fast (non-empty, max length, language ∈ CapabilitySet.languages);
+  the state gate refuses uncalibrated and stale before any model work;
+  the native rate travels with the result. The job is offloaded to the
+  [3.4] queue on the same serial queue as calibration; progress is by
+  callback, phase names only; temp follows [2.3]-B.4.1. SynthesisResult
+  is handed to [2.6] in memory; the validation gate has its home in
+  [2.5] with three constant-thresholded checks — RMS, native rate, a
+  text-length-derived duration window — and a failure raises
+  InferenceRuntimeError without delivering the audio. Determinism is
+  already complete at [1.3]. Language: gate on CapabilitySet.languages,
+  reserve the field. Long text: the max-length constant is the guard;
+  chunking is a reserved shape. Streaming is not shaped. Synthesis does
+  not encode, export, write files, or touch the profile row.
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations across the four
+  parts ([2.5]-A.1.1, A.2.1, A.3.1, A.4.1, A.5.1, B.1.1, B.2.1, B.3.1,
+  B.4.1, C.1.1, C.2.1, C.3.1, C.4.1, C.5.1, D.1.1, D.2.1, D.3.1,
+  D.4.1).
+  Reason : filters — [1.3] decides where it decided; the pre-delivery
+  gate is a hard stop ([0.1] A9.1 — "hand no user silent or malformed
+  audio"); the callback pattern holds ([0.1] A9.3); the one-at-a-time
+  discipline ([1.2]-C.3.1); opacity preserved (no style knobs); no
+  magic numbers ([0.7]); learner-legibility. The [0.1] A9.1 home
+  question is closed; the language and chunking shapes are reserved per
+  aspect 7; streaming is honestly left unshaped.
+
+Contribution to pipeline
+  Phase 2 (voice pipeline) — the synthesis step: text + VoiceReference
+  → validated raw audio.
+
+Expected output
+  A complete synthesis-step design — request, preconditions, execution,
+  progress, output, the validation gate (home, checks, thresholds,
+  failure), and the boundaries and reserved shapes. Handles [2.5]-A.1 …
+  [2.5]-D.4 for citation.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — The request & preconditions
+
+  [2.5]-A.1.1   Request shape: text, voice_ref, seed? — unchanged; no
+                extra fields (no style knobs — they would leak the
+                adapter's surface).
+  [2.5]-A.2.1   Profile → voice_ref resolution: [3.1] resolves
+                profile_id → the profile's voice dir →
+                load_voice_reference; synthesis receives the loaded
+                VoiceReference; synthesis is profile-agnostic. The
+                [2.4]-B.5.1 checks (staleness + format) happen where
+                the reference is resolved.
+  [2.5]-A.3.1   Text validation, fail-fast at the boundary: non-empty;
+                a max-length constant; a language gate per
+                CapabilitySet.languages (English now). Failures →
+                InvalidInputError ([1.3]-B.3.1).
+  [2.5]-A.4.1   Profile-state gate: refuse uncalibrated (no artifact)
+                and stale (mismatched model) before any model work; the
+                error names the state. The adapter check
+                ([2.4]-B.5.1) remains as the second layer.
+  [2.5]-A.5.1   Sample-rate handling: synthesis emits at the model's
+                native rate; the result carries that rate; [2.6]
+                handles any conversion for export.
+
+Part B — Execution & progress
+
+  [2.5]-B.1.1   Offload to the [3.4] job queue (like calibration); the
+                API returns a job id.
+  [2.5]-B.2.1   The same serial queue as calibration; synthesis and
+                calibration share the one-at-a-time discipline.
+  [2.5]-B.3.1   Progress by callback — phase names only: validating →
+                loading model → synthesising → validating output →
+                done. No invented percentages; a per-chunk counter
+                arrives with chunking ([2.5]-D.2).
+  [2.5]-B.4.1   The [2.3]-B.4.1 temp rule applies: adapter temp files
+                under data/tmp/job_<id>/; cleaned on completion or
+                failure.
+
+Part C — Output & validation
+
+  [2.5]-C.1.1   SynthesisResult as settled — float32 ndarray +
+                sample_rate; handed to [2.6] in memory; nothing is
+                written by synthesis.
+  [2.5]-C.2.1   The pre-delivery validation gate's home is [2.5] —
+                validate the SynthesisResult before it leaves
+                synthesis. This closes the [0.1] A9.1 home question.
+  [2.5]-C.3.1   The gate's three checks, thresholds as named
+                constants:
+                  RMS > MIN_OUTPUT_RMS  (non-silent)
+                  sample_rate == CapabilitySet.native_sample_rate
+                  duration within [MIN/MAX] derived from text length
+                    (a words-per-second bound)
+                The text-length-derived duration bound is what catches
+                a truncated synthesis.
+  [2.5]-C.4.1   Gate failure → InferenceRuntimeError (or a distinct
+                subclass if added later); the job record carries the
+                failure; the audio is never delivered.
+  [2.5]-C.5.1   Determinism & seed: as settled at [1.3]-B.4.1 —
+                default seed, optional seed for variation, the flag
+                recorded. Nothing added by [2.5].
+
+Part D — Boundaries & future
+
+  [2.5]-D.1.1   Language extensibility: the gate reads
+                CapabilitySet.languages; a `language` field on
+                SynthesisRequest is reserved (default English) — the
+                field exists, nothing switches on it yet.
+  [2.5]-D.2.1   Long text: a max-length constant is the current guard
+                ([2.5]-A.3.1); chunking (sentence-level split + concat)
+                is a reserved shape — designed at the commercial phase
+                if texts grow.
+  [2.5]-D.3.1   Streaming: not now, not shaped — the serial queue and
+                the in-memory result are incompatible with streaming;
+                a commercial-phase candidate if wanted.
+  [2.5]-D.4.1   What synthesis is NOT: it does not encode, does not
+                export, does not write files, does not touch the
+                profile row — text + a VoiceReference in, a validated
+                SynthesisResult out.
+
+Teaching captured (not decisions)
+
+  The gate belongs where the audio is born
+    [0.1] A9.1 left the validation gate's home open between [2.5] and
+    [2.6]. Validating after encoding ([2.6]) means a bad synthesis has
+    already paid the encode cost and the diagnosis has to be traced back
+    through a format conversion. Validating in [2.5] catches the defect
+    at the source, and [2.6] then encodes something already known-good.
+    One gate, one home, at the earliest point the defect is visible.
+
+  Why the duration bound is text-length-derived
+    A fixed duration window ([0.1] A9.1's "sane duration" taken
+    literally) gives a 2-word utterance and an 80-word utterance the
+    same bounds — so it catches neither a truncated synthesis of the
+    long text nor an absurdly long output of the short one. Bounding
+    duration by a words-per-second range derived from the input text
+    makes the check proportional: duration outside
+    [words / MAX_WPS, words / MIN_WPS] is evidence the synthesis did
+    not produce what was asked. The bounds are named constants, per
+    [0.7].
+
+  The gate is a hard stop
+    [0.1] A9.1's phrasing — "hand no user silent or malformed audio" —
+    is absolute. A warning flag that delivers the audio anyway
+    (C.4.2) breaks the rule; a silent retry (C.4.3) hides a
+    deterministic defect behind a stochastic-looking recovery. The
+    failure is raised, recorded in the job record, and the audio is
+    never delivered.
+
+  The state gate and the adapter check are two layers
+    [2.5]-A.4.1 refuses uncalibrated and stale at the boundary —
+    cheap, at the state machine. [2.4]-B.5.1's adapter-level check
+    (voice_ref_model vs its own model) is the second layer, at load.
+    Neither is redundant: the boundary check is the user-facing answer
+    ("calibrate first"); the adapter check is the format-level truth
+    ("this reference is not mine"). Defence in depth, two layers, no
+    silent consumption.
+
+  The native rate is a fact, not a choice
+    The model decides what rate it emits ([1.3]-C.2.1,
+    CapabilitySet.native_sample_rate; [2.1]-B.4.1 preprocesses to it).
+    Synthesis does not resample — it reports the rate it produced, and
+    [2.6] (ffmpeg, rate-agnostic) handles any conversion the export
+    format needs. Inventing a fixed pipeline rate would add a resample
+    step nobody needs and contradict the model-native decision.
+
+  Why streaming is not shaped
+    Streaming assumes audio arrives while generation continues — which
+    needs a queue discipline that lets a job stream to its caller and a
+    UI that consumes a stream. The current design is one-at-a-time
+    batch (serial queue, in-memory SynthesisResult). Reserving a
+    streaming operation on the interface would be a contract with no
+    implementation and no host to run it. It is honestly a
+    commercial-phase candidate — not shaped, not pretended.
+
+  Why style knobs are refused
+    speed / pitch / style knobs are model-specific — the exact thing
+    [1.3]-B.2.1's opacity rule exists to keep out of the interface. A
+    knob on SynthesisRequest would leak the adapter's surface into the
+    contract and either be ignored by models that do not support it or
+    force an adapter-specific parameter onto every caller. If
+    expressiveness is ever wanted, it is a model capability declared in
+    CapabilitySet, not a contract field.
+
+  Cross-references (as applied)
+    - [0.1] A9.1 — the gate's home decided — C.2.1; its three checks —
+      C.3.1; hard stop — C.4.1
+    - [0.1] A9.2 / A9.3 — progress by callback — B.3.1
+    - [0.1] A9.4 — temp rule — B.4.1
+    - [1.2]-C.3.1 / B.3.2 — one at a time; 16 GB — B.2.1
+    - [1.3]-A.2.1 — caller offload — B.1.1
+    - [1.3]-B.2.1 — the request/result shape — A.1.1 / C.1.1
+    - [1.3]-B.3.1 — the error hierarchy — A.3.1 / C.4.1
+    - [1.3]-B.4.1 — determinism — C.5.1
+    - [1.3]-C.2.1 — CapabilitySet (languages, native_sample_rate) —
+      A.3.1 / A.5.1 / C.3.1 / D.1.1
+    - [1.3]-C.3.1 — device switch stays adapter-internal — D.4.1
+    - [1.3]-C.4.1 — the facade — A.2.1
+    - [2.1]-B.4.1 — model-native rate — A.5.1
+    - [2.2]-B.1.1 — the state machine — A.4.1
+    - [2.2]-B.3.1 — staleness — A.4.1
+    - [2.3]-B.1.1 / B.2.1 / B.3.1 / B.4.1 / B.5.1 — the queue
+      precedent — B.1.1 / B.2.1 / B.3.1 / B.4.1
+    - [2.4]-B.5.1 — the double check at load — A.4.1
+    - [2.4]-C.4.1 — never portable across adapters — A.4.1
+    - [0.7] — no magic numbers — C.3.1
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - [2.6] audio encoding — encodes the validated SynthesisResult; the
+    export formats live there; it does NOT re-validate ([2.5]-C.2.1)
+  - [3.1] API — the synthesis endpoint; the profile → reference
+    resolution ([2.5]-A.2.1); the InvalidInputError → HTTP 4xx mapping;
+    the job-id return
+  - [3.4] job queue — the enqueue API; the job record schema; the serial
+    dispatcher; the callback wiring; the progress surface
+  - [4.5] the synthesis UI — text input; the phase display; play; the
+    export trigger; a UI-level variation toggle if ever wanted
+  - devTracker — the synthesis service implementation; the validation
+    gate; the constants (MIN_OUTPUT_RMS, the max-length constant, the
+    words-per-second bounds)
+  - Commercial phase — the language switch (the reserved field); chunked
+    synthesis (the reserved shape; the per-chunk progress counter);
+    streaming; the fine-tune adapter
+  - Tick [2.5] (writeup accepted) — pending user confirm
+  - Tick 0.1–0.8 + 1.1 + 1.2 + 1.3 + 2.1 + 2.2 + 2.3 + 2.4 — still
+    pending user confirm
+
+================================================================================
+END OF [2.5] TTS SYNTHESIS
+================================================================================
