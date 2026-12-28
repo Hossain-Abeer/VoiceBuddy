@@ -1,5 +1,5 @@
 ================================================================================
-VoiceBuddy — designTracker v1.2
+VoiceBuddy — designTracker v1.3
 ================================================================================
 
 CHANGES APPLIED
@@ -23,6 +23,13 @@ CHANGES APPLIED
          METHOD. Tracker structural: 4.7 Profile Management UI;
          hosting & infrastructure → deployTracker pointer. [0.1]
          appendium A9 — forward obligations.
+- v1.3 : PART A ruleset aligned to 1vid1ad v1.6 — §0 natural-aspects
+         reference + deployTracker Dockerization note; §3
+         subsection-retirement rule; §6 WAIT-AFTER-SPLIT + `-all`
+         fast-track; §8 STATUS structural-only; §11 strict teaching
+         item shape (3-col table, inline Context, per-item
+         Recommendation), per-part DECISION PROMPT placement,
+         part-split preamble. Structural change — version bump.
 
 
 ================================================================================
@@ -45,7 +52,7 @@ GPT's role per roadmap type:
   - devTracker    : implementation guide. Guide the build of what was
                     designed.
   - deployTracker : deployment guide. Guide config/setup of the target
-                    machines.
+                    machines (includes Dockerization at deployment).
   - dollarTracker : commercialization guide. Guide the monetization
                     push (billing, ads, scale, commercial-server
                     provisioning).
@@ -59,6 +66,9 @@ alike.
 - Substantive AI-generated material is tracked via the project's gpt/
   trackers and appendiums — the trackers themselves are the AI-usage
   record; no separate log file is required unless [0.1] decides otherwise.
+- Natural aspects : read ~/gpt/gpt-others/gpt-natural_aspects.txt before
+  starting any project's [0.1]; the seven aspects are adopted at [0.1]
+  via appendium and are standing obligations across every tracker.
 
 --------------------------------------------------------------------------------
 1. PURPOSE & SCOPE
@@ -124,6 +134,24 @@ project's pipeline. It is written before and alongside development.
     (decision-only)   — design subsection with no dev counterpart
   Tags are declared once in the Conventions subsection (Phase 0.6).
 - Deferred items are additionally visible in the Status block.
+- Subsection retirement : a retired subsection KEEPS its number — the
+  number is NOT abolished and NOT reused. The retired slot stays in the
+  tracker as a "(RETIRED — X.Y <title> — <reason>)" note. A later
+  subsection does not take the retired number; renumbering does not
+  happen. A subsection may be retired when it is one of:
+    (a) REDUNDANT — its content is fully settled in another subsection
+        (cite the subsections);
+    (b) INVALID / SUPERSEDED — a later decision has made it moot (cite
+        the superseding decision);
+    (c) DECIDED ELSEWHERE — its components are decided, or will be
+        decided, in other subsections or other trackers (cite them);
+    (d) ABSORBED — its scope was folded into another subsection's
+        decision (cite it);
+    (e) OUT-OF-SCOPE — the project's scope no longer includes it (cite
+        the scope decision).
+  The retirement note carries the reason and the anchors; the number is
+  kept; the retirement is recorded in the CHANGES APPLIED block (bump
+  the tracker version — structural change).
 
 --------------------------------------------------------------------------------
 4. PHASE 0 — REQUIRED COVERAGE (count per section not fixed)
@@ -286,6 +314,17 @@ Partwise consultation
     only. The engineer decides that part before the next is presented.
   - The part split is proposed by the AI when the subsection is entered;
     the engineer may accept, amend, or ask for a different split.
+  - WAIT AFTER SPLIT (strict): after the split proposal (identity +
+    anchors + parts + rationale + out-of-scope + aspect note + "Accept /
+    amend?"), the AI WAITS. It does NOT print any teaching items in the
+    same turn as the split proposal. The engineer then directs:
+      · "-A" / "-B" / "-C" / … — focus on a specific part (one part at
+        a time — the DEFAULT). The AI prints that part's items only, and
+        waits for the engineer's decisions before the next part.
+      · "-all" (or "-all_parts") — fast-track: print all parts in one
+        turn. Explicit engineer request only — the AI never assumes it.
+    Accepting the split alone is NOT consent to print Part A; the AI
+    must receive the engineer's direction first.
   - Per-part decisions lists feed the DECISIONS SUMMARY once all parts
     are settled.
   - DECISIONS SUMMARY timing (strict) : the DECISIONS SUMMARY is printed
@@ -297,6 +336,9 @@ Partwise consultation
     premature writeup prompt is a violation.
   - Do not bundle multiple parts into one teaching turn; do not present
     the next part until the engineer has settled the current one.
+    Exception: "-all" fast-track — explicit engineer request only;
+    all parts printed in one turn; still one DECISION PROMPT per part
+    (per-part placement unchanged).
 
 --------------------------------------------------------------------------------
 7. VERSIONING & CHANGE LOG
@@ -316,7 +358,16 @@ At the end of the designTracker:
 
 - Key Decisions Summary — a fast-reference bullet list of the settled
   decisions.
-- Status — the current state of the tracker and the next step.
+- Status — a record of STRUCTURAL designTracker changes only. It is
+  updated ONLY when the designTracker itself changes (new subsection,
+  retirement, renumber, phase re-scope, ruleset change, version bump)
+  — and the update TRACES / LOGS the change. It is NOT a rolling
+  progress log; no per-writeup STATUS updates. Writeup existence IS
+  the status: a subsection whose companion writeup is accepted is
+  settled ([x] + the writeup file in gpt/designTracker/); an unwritten
+  subsection is open. The full structural log is the CHANGES APPLIED
+  block (top of the tracker); the STATUS block is the short structural
+  log.
 
 --------------------------------------------------------------------------------
 9. NOT APPLICABLE / DROPPED
@@ -420,9 +471,61 @@ Teaching presentation:
     "decision points" list, no separate context list.
   - No fresh numbering in the decision prompt; no re-derived order.
   - Comparisons are presented as TABLES, not bullet lists or prose —
-    where options are compared at a decision point (each option row
-    carries its handle in a Handle column); where families / approaches
-    / criteria sets / proposed numbers are compared in the framing.
+    within the strict item table (below); where families / approaches
+    / criteria sets / proposed numbers are compared in the framing, a
+    table too.
+
+  STRICT TEACHING ITEM SHAPE (mandatory per part — every item):
+    N. [X.Y]-A.n — <TITLE>.
+       Context (inline): <one paragraph — the decision situation;
+         what is already settled that bears on it; the trade-off at
+         stake; what makes it a decision>
+       | Handle | Option | Trade-off |
+       |---|---|---|
+       | A.n.1 | <option identity + mechanism> | <cost / enables /
+         forecloses> — **RECOMMENDED** |
+       | A.n.2 | … | … |
+       **Recommendation: A.n.1** — <brief rationale tied to the
+       filters>
+    (in the writeup after settle: **SETTLED: A.n.1.**)
+
+  Teaching table columns (MANDATORY, in this order, exactly three):
+    | Handle | Option | Trade-off |
+    - Handle  : option handle (A.n.1, A.n.2, …) — never omitted.
+    - Option  : identity + mechanism — brief, plain language.
+    - Trade-off: costs / enables / forecloses; RECOMMENDED marker here.
+    A "Brief" column, a "Rationale" column, or any column beyond
+    these three is a violation.
+
+  Context (inline) — MANDATORY per item:
+    Each numbered item carries its own Context paragraph at the head,
+    BEFORE the table. A standalone labelled "Context:" / "Framing:" /
+    "Preamble:" section is a violation — it creates a third component.
+    Part-level global context = one or two unlabelled lead-in
+    sentences — NOT a labelled section.
+
+  Recommendation — MANDATORY per item:
+    A "**Recommendation: A.n.1** — <rationale>" line after the table;
+    brief; tied to filters / trade-offs — not just the option handle.
+
+  Per-part DECISION PROMPT placement:
+    Printed IMMEDIATELY after that part's teaching items — per part,
+    NOT collected at end of turn. Shape:
+      **DECISION PROMPT (A)**
+      - [X.Y]-A.1: A.1.1 — confirm / reject / alternative
+      …
+    A combined decision prompt at the end of the turn (after all
+    parts) is a violation.
+
+  Part-split preamble (MANDATORY when proposing the split):
+    - Identity line: [X.Y] — <title>. <one-line summary>.
+    - Anchors: the settled items / cross-references bearing on this
+      subsection.
+    - Part list: one line per part (A — …, B — …).
+    - Rationale: why this split.
+    - Explicitly out of scope: what is NOT part of this subsection.
+    - Aspect note: per-aspect check (gpt-natural_aspects.txt).
+    - Close: "Accept / amend?"
   - Mechanical / technical depth on request : the teaching turn IS the
     briefing — each option taught at its usual depth (what it is, how
     it works, trade-offs, recommendation). If the briefing did not
@@ -507,7 +610,7 @@ NATURAL ASPECTS (universal; standing per-subsection obligations)
 
 
 ================================================================================
-PHASE 0 — FIXED (eight subsections)
+PHASE 0 — REQUIRED COVERAGE (count per section not fixed)
 ================================================================================
 
 [x] 0.1  PROJECT OBJECTIVES (RE-CLARIFIED)

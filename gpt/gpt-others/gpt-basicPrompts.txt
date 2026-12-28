@@ -17,9 +17,15 @@ I have 3 work devices:
 2. Thinkpad T460s -> core i5, 20GB RAM (2132MT/s), 256 NVMe SSD having (C:) & (D: of 10GB for temporary storing of data) virtual partitions, Windows 10. Secondary, mobile machine. for hosting local AI models and AI-based webApps. need each AI model to be sandboxed, as this device could be hosting multiple different models serving multiple different webApps for self-consumption. 
 3. EliteBook 8570p (solely for testing) -> dual boot (windows 10, kali linux), dual SATA SSD 500GB for each OS, one via caddy; 12GB (666MT/s) RAM; core-i5. intended to  serve (for self) as a cyber security lab: hosting docker instances, VMs, windows AD instances, databases for cyber security purposes. could also be sanctioned/sandboxed and serve as a database server. might not be relatable for now.
 
-Work will need to be synced across devices, since we be cloning Github repo locally. and so all development-related software, "~/dev/", and repo files,"~/DevApps/[repo]/", path must be consistent across devices. for this particular project, we have the repo files at "D:\DevApps\1vid1ad". "~/dev/" are synced via USB drive (external NVMe M.2 drive via an USB adapter).
+Work will need to be synced across devices, since we be cloning Github repo locally. and so all development-related software, "~/dev/", and repo files,"~/DevApps/[repo]/", path must be consistent across devices. for this particular project, we have the repo files at "D:\DevApps\VoiceBuddy". "~/dev/" are synced via USB drive (external NVMe M.2 drive via an USB adapter).
+
+
+an aspect on devices & synced workflow:
+both y530 & t460s are intended to be used in tandem; y530 when at home, t460s when traveling. y530 has dual boot on the same hard drive, Windows 11 & Kali Linux. but t460s has one drive with Windows 10 & a logical partition of about 10GB on. I have a spare nvme m.2 ssd, empty, that I can mount to t460s and install linux (a suitable distro needs to be decided). but importantly y530 & t460s must have the same filepath of both repo & toolchain/environment/binaries (development software). this makes is easy to sync, and everything works after porting to t460s for hosting. now for commercialization, I intend to use Docker. so I prefer to have Docker approach at the foundational aspect of the project. 
+and as we speak, I am logged into y530's windows OS. Kali Linux will be used when implementing devTracker, as designTracker could be worked on irrespective of OS.
 
 CPU-GPU capable: program must be developed with two 'branches of the pipeline' as its foundation - CPU-only, and GPU-enabled. let me explain, we are assumed to host it on T460s, but it doesn't have GPU so our app is CPU-only. but as we will be developing the app on both Y530 & T460s in tandem, like when I am home, it's always the Y530, when I travel, it's T460s - the app will have GPU-enabled processing so that its 'GPU-branch pipeline' could be 'tested' and utilized. of course, Y530 will not host the app for self-consumption. but when we commercialize the app, we intend to host the webapp on dedicated server - this 'GPU-branch pipeline' will then be ready to use, built in parallel with CPU-branch pipeline. furthermore, if as native app, we could expect smartphones to have the native app, and GPU-branch pipeline will become utilized again. needless to say, 'maxxed core utilization by default' for both CPU & GPU.
+so even if self-consumption is the 1st milestone, the webapp must have been developed at foundation to be 'commercial-use ready'
 
 
 about-me:
@@ -52,23 +58,36 @@ in short, we do the different roadmaps in sequence:
 1. designTracker
 2. devTrackers
 3. deployTracker
+4. dollarTracker
 but they are just different types of roadmaps. and a roadmap is what we use to guide our way throughout the project. 
 
 desginTracker is where we decide on all aspects that could be decided before starting off. of course, we might come across those which only arise as we proceed with devTracker. in such instances, we decide on them on-demand and update both devTracker & designTracker aptly. and of course, we might also face aspects that we might skip for now and decide on later, but it's only when you suggest & I confirm you to do so.
 
 devTracker (development Tracker) is where implement all those on designTracker. like i said, there could be stuff we might not have on designTracker but need to develop. we do so and then update the designTracker aptly. so the devTracker 'corresponds' to the designTracker, not 'mirrors' it; this gives the flexibility we need to adapt to unforseen situation-demands
 
-deployTracker is where we port & deploy the project to another machine. it could be the target device, and the target device is project-dependent.
+deployTracker is where we port & deploy the project to another machine. it could be the target device, and the target device is project-dependent. 
 
-since our project is a webApp, we need 3 or more phases in 'designTracker' & 'devTracker' roadmaps, not 'deployTracker' - Frontend, WebApp logic, Backend, depending on the project's need/nature.
+dollarTracker is where monetizing as much as possible - as many components, features, capabilities or functionalities as possible.
+
+since our project is a webApp, we need 3 or more phases in 'designTracker' & 'devTracker' roadmaps - Frontend, WebApp logic, Backend, depending on the project's need/nature. not for 'deployTracker' or 'dollarTracker'
 
 designTracker always starts with its "Section 0" as the re-clarification/listing out of the objectives of the project in focus & where we decide on the layout of the repo. 
 
 devTracker always starts with its "Section 0" as the environment setup & validation of existing data/repo & environment/binaries path. 
 
 
-express, wait for validation. if valid, expect uploads of those roadmaps as examples
+also gpt-nature_aspects.txt is an integral, foundational aspect of our project.
 
+express, wait for validation.
+
+
+
+
+
+ok I will upload all previous writeups. then after, you re-issue the next in line if needed after the updated data. 
+for each upload, express your understand in very short & prompt for the next sequentially. 
+ truncated can't be excused. in case of truncation, prompt so with the filename and i'll split it into parts and re-upload. 
+ready?
 
 
 
