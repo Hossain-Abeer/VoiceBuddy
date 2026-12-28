@@ -1,0 +1,690 @@
+================================================================================
+[3.2] — FRONTEND–BACKEND BRIDGE
+companion writeup to designTracker [3.2]
+================================================================================
+
+WHAT
+  IDENTITY
+    The transport between the frontend and the backend — the typed API
+    client that wraps [3.1]'s route catalogue, the request transport
+    (base URL, error normalisation, multipart upload, the output URL),
+    and the progress transport (how the UI learns a job's status:
+    polling over the [3.1] baseline, behind a stateless subscribe
+    function).
+  SCOPE
+    Includes: the client's module shape and location
+    (frontend/core/api/); the base URL resolution (dev vs prod — the
+    build-time inlining trap); the fetch wrapper and the typed error
+    (ApiError / NetworkError); per-route typed functions; the TS wire
+    types in frontend/core/models/; multipart upload; the output URL
+    builder and the playback/download split; the progress transport
+    decision (polling vs SSE vs WebSocket); the polling policy; the
+    subscription shape (stateless bridge, state in [3.3]); what the
+    bridge is NOT; the reserved shapes.
+    Excludes: the routes themselves and the error code set ([3.1]);
+    the job record schema and the dispatcher ([3.4]); what the
+    frontend stores ([3.3]); the UI components that consume the bridge
+    ([4.x]); the backend callback wiring ([2.3]-B.2.1 — the queue wires
+    it); the Vite config itself ([0.2], [1.2]-D.3.1); the models and
+    adapters ([1.3]).
+  QUESTION
+    Given that [3.1] settled the thirteen-route catalogue, the
+    uniform error body {code, message, detail?}, and the baseline
+    GET /jobs/{job_id} status read — and that [0.1] A9.2 left the
+    progress surface open ("polling endpoint / SSE / WebSocket — the
+    [3.2] bridge decides") — how does the frontend call the backend
+    (typed functions, base URL, error types), and how does it learn
+    about job progress — without owning state ([3.3]), without
+    importing DOM APIs into the core layer ([0.2]), and without
+    inventing a second transport?
+  SETTLED FORM
+    Part A — per-resource client modules under frontend/core/api/
+    mirroring [3.1]'s routers, plus client.ts (the wrapper) and
+    errors.ts; mode-aware base URL (dev: VITE_API_BASE_URL; prod:
+    relative same-origin); one request<T>() wrapper throwing a typed
+    ApiError (the closed code set) or NetworkError; per-route typed
+    functions; hand-written TS wire types in core/models/; multipart
+    upload with no Content-Type header + a client size check;
+    outputUrl(id) builder in core, the audio element and the blob
+    download in web/.
+    Part B — polling GET /jobs/{job_id} (the [3.1] baseline); 1s
+    interval while queued/running, immediate first poll, stop at a
+    terminal state or on unsubscribe; a stateless
+    subscribeJob(jobId, onUpdate): () => void — transport hidden, no
+    store, no React.
+    Part C — the bridge is not the contract, not the job schema, not
+    state, not UI, not the callback wiring; reserved: auth header
+    injection, an SSE upgrade behind the subscribe function, a retry
+    policy, generated TS types.
+
+
+WHY
+  DEMAND
+    [3.1] settled the route catalogue and the error body and
+    explicitly pointed here for the progress surface ([3.1]-D.1.1:
+    "GET /jobs/{job_id} exists as the baseline status read; [3.2] may
+    add a better channel without removing it"). [0.1] A9.2 made
+    progress reporting first-class and named this subsection as the
+    decider of the surface. [0.4] gave the bridge its home —
+    frontend/core/api/ ("fetch / WebSocket client"). [0.2]'s layering
+    rule forbids DOM APIs in core — the bridge lives in core and must
+    stay platform-agnostic (fetch is neutral; an <audio> element is
+    not). [0.7]-C.6 settled the combined .env with VITE_API_BASE_URL —
+    and [0.7]-C.7 noted the build-time inlining consequence. [1.2]-
+    D.3.1 settled the two modes: dev cross-origin (Vite 5173 → API
+    8000), prod same-origin (FastAPI serves the frontend). [2.1]-C.1.2
+    settled the capture contract (file + optional stage + optional
+    consent); [2.1]-C.4.1 the client side of the size check.
+    [2.6]-C.3.1 settled GET /outputs/{output_id} serving the file.
+    Without this writeup: every call site builds its own fetch, the
+    error body is parsed ad hoc (the UI string-matches prose), the
+    prod bundle carries localhost:8000, the progress polling is
+    re-implemented per component, and the [0.1] A9.2 question stays
+    open.
+  OBJECTIVE TIE
+    0.1 obj.5 (simple GUI — a typed client and one subscribe function
+    is what makes the UI simple); obj.7 (commercial posture — the
+    auth header and the SSE upgrade are reserved in the right seam).
+  IF UNDECIDED
+    The base-URL trap bites at deploy (the prod bundle calls the
+    browser's own localhost); errors are prose strings the UI cannot
+    branch on; multipart uploads fail when someone sets the
+    Content-Type header; playback and download need DOM APIs in core
+    (layering violated); the polling logic lives in every component;
+    the [0.1] A9.2 open question drifts into implementation; [3.3]
+    and the bridge argue about who owns the job state.
+  FILTERS
+    (a) the core layer stays DOM-free ([0.2]); (b) the wire error
+    becomes a typed error — the UI branches on code, not prose
+    ([3.1]-B.2.1); (c) correct in both modes — dev cross-origin, prod
+    same-origin; (d) the transport is hidden behind one function —
+    polling now, SSE later, no UI change; (e) the bridge is stateless
+    — [3.3] owns state; (f) no new endpoint for progress — the [3.1]
+    baseline suffices; (g) learner-legibility.
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [0.1] A9.2 — progress reporting first-class; the surface is
+      [3.2]'s decision
+    - [0.1] A9.3 — the backend callback pattern ([2.3]-B.2.1) — the
+      bridge is how the UI sees its output
+    - [0.2] — frontend/core/api/ (fetch / WebSocket client);
+      frontend/core/state/ (Zustand); the layering rule — core has no
+      DOM imports; the stack (React + Vite + TS; pnpm; Node 20 LTS)
+    - [0.4] — frontend/core/{api,state,models}/
+    - [0.7] — VITE_API_BASE_URL; frontend/core/config.ts reads
+      import.meta.env; the combined .env shape; build-time inlining
+      ([0.7]-C.7); .env.* git-ignored ([0.7]-A2.3)
+    - [1.2]-D.3.1 — dev: Vite 5173 → API 8000 (cross-origin); prod:
+      built frontend served by FastAPI on 8000 (same origin, no CORS)
+    - [2.1]-C.1.2 — the capture contract (file + optional stage +
+      optional consent)
+    - [2.1]-C.4.1 — the client checks size only; the server is
+      authoritative
+    - [2.3]-B.1.1 / [2.5]-B.1.1 — the trigger routes return a job id
+    - [2.3]-B.3.1 / [2.5]-B.3.1 — the progress signals (phase names +
+      percentage; per-sample counter)
+    - [2.6]-C.3.1 — GET /outputs/{output_id} serves the file; the
+      inline/attachment header is [3.1]'s choice
+    - [3.1]-A.1.1 — the thirteen-route catalogue (what the client
+      wraps)
+    - [3.1]-A.2.1 — the URL structure (nested for owned, flat for
+      id-addressed)
+    - [3.1]-B.2.1 — the error body {code, message, detail?}; the
+      closed code set
+    - [3.1]-B.3.1 — the status map
+    - [3.1]-D.1.1 — GET /jobs/{job_id} is the baseline status read;
+      [3.2] may add a better channel without removing it
+
+
+HOW
+
+  ── Part A — THE CLIENT SHAPE & REQUEST TRANSPORT ──────────────────────
+
+  A0 — Where the bridge sits in the layering
+    [0.2]'s layering rule: frontend/core/ is platform-agnostic —
+    no DOM imports, no React-DOM imports, no browser-only APIs
+    (window, document). dependency flows one way: web → core.
+    frontend/core/api/ is the bridge's home ([0.4]). fetch is
+    platform-neutral (browsers and React Native alike) — so the
+    client, the error type and the subscribe function live in core.
+    What is NOT neutral — an <audio> element, an object URL, a
+    download anchor — lives in web/. This rule shapes A.5 and A.6.
+
+  A1 — [3.2]-A.1 — Where the client lives & its module shape
+    Mirror [3.1]-A.3's router modules (one per resource) or one file?
+      A.1.1 Per-resource modules mirroring the routers — profiles.ts,
+        samples.ts, calibration.ts, synthesis.ts, outputs.ts, jobs.ts,
+        capabilities.ts, health.ts — plus client.ts (the base wrapper)
+        and errors.ts (the typed error) : findability matches the
+        backend; one file per resource.
+      A.1.2 One api.ts with everything : one file; a monolith at the
+        bridge layer.
+      A.1.3 A class-based ApiClient with methods : a class; less
+        idiomatic in a React codebase than plain functions.
+      A.1.4 Generated from the OpenAPI schema : auto-sync; a codegen
+        tool + a build step; the generated code is not
+        learner-legible.
+    DECIDED: [3.2]-A.1.1 — the resource boundary mirrors [3.1]-A.3;
+    a reader finds the client for a route by the same name the router
+    has.
+    Rejected: A.1.2, A.1.3, A.1.4 (reserved at C.2).
+
+  A2 — [3.2]-A.2 — Base URL resolution — dev vs prod (THE TRAP)
+    [0.7]-C.6's combined .env carries
+    VITE_API_BASE_URL=http://localhost:8000 — right for dev (Vite
+    5173 → API 8000, cross-origin). But Vite INLINES env at BUILD
+    time ([0.7]-C.7): a prod bundle built on T460s would carry
+    http://localhost:8000 — and a browser on another LAN device would
+    call ITS OWN localhost. In prod the frontend is served by FastAPI
+    on 8000 — same origin ([1.2]-D.3.1) — so relative URLs are what
+    prod wants.
+      A.2.1 Mode-aware: import.meta.env.DEV ? (VITE_API_BASE_URL ??
+        default) : '' — dev uses the configured absolute URL; prod
+        always relative (same-origin) : correct in both modes; no
+        extra env file.
+      A.2.2 The .env value in both modes : the prod bundle points at
+        localhost:8000 — breaks for a LAN browser.
+      A.2.3 A .env.production file : a second env file; .env.* is
+        git-ignored ([0.7]-A2.3) → not in the repo.
+      A.2.4 A runtime config endpoint : same-origin needs no
+        discovery; an extra endpoint.
+    DECIDED: [3.2]-A.2.1 — one line of logic; dev cross-origin, prod
+    same-origin; the config value stays the dev-only knob.
+    Rejected: A.2.2, A.2.3, A.2.4.
+
+  A3 — [3.2]-A.3 — The fetch wrapper & error normalisation
+    [3.1]-B.2.1 settled the error body {code, message, detail?} and
+    the closed code set; [3.1]-B.3.1 the status map. The UI branches
+    on `code`, not on prose. The wrapper is the seam where the wire
+    error becomes a typed error.
+      A.3.1 One request<T>() wrapper: fetch → if !ok parse the error
+        body → throw a typed ApiError (status, code union, message,
+        detail?); network failures → a distinct NetworkError; both
+        extend a base : the UI catches one type and switches on code.
+      A.3.2 Throw a plain Error with the message : the UI
+        string-matches prose.
+      A.3.3 Return a Result object {ok, data | error} : no exceptions;
+        every caller unwraps; less idiomatic.
+    DECIDED: [3.2]-A.3.1 — the `code` union mirrors [3.1]-B.2.1's
+    closed set exactly (invalid_input, profile_not_calibrated,
+    profile_stale, not_enough_samples, voice_reference_error,
+    unsupported_operation, model_not_loaded, not_found,
+    payload_too_large, inference_runtime_error, internal_error); a
+    status with no body → internal_error; a non-JSON body →
+    internal_error.
+    Rejected: A.3.2, A.3.3.
+
+  A4 — [3.2]-A.4 — Per-route typed functions & the TS wire types
+    [3.1]-A.1.1's thirteen routes; [3.1]-B.1.1's wire models
+    (Pydantic, backend-side). The frontend needs TS types for what
+    crosses the wire; [0.4] gave frontend/core/models/ to shared TS
+    types. Hand-written or generated?
+      A.4.1 One typed function per route, grouped by resource; TS
+        types hand-written in core/models/ mirroring the wire models :
+        explicit; learner-legible; a route/model change is a
+        deliberate edit.
+      A.4.2 Generated from the OpenAPI schema (openapi-typescript) :
+        auto-sync; a codegen tool + build step; generated types are
+        not learner-legible.
+      A.4.3 Callers use request() directly per call : no per-route
+        functions; call sites repeat URLs and types.
+    DECIDED: [3.2]-A.4.1 — thirteen functions, one per route; the
+    wire types live in core/models/ ([0.4]); codegen reserved (C.2).
+    Rejected: A.4.2 (reserved), A.4.3.
+
+  A5 — [3.2]-A.5 — Multipart upload
+    [2.1]-C.1.2 — the capture contract is a file + optional stage +
+    optional consent; [2.1]-C.4.1 — the client checks size only;
+    [3.1]-C.2.1 — the server enforces the cap twice. The client
+    builds the FormData; it must NOT set Content-Type (the browser
+    generates the multipart boundary).
+      A.5.1 The upload function takes a File/Blob + optional fields,
+        builds FormData, calls the wrapper with no Content-Type
+        header; the client size check against the [2.1] constant
+        happens before the call : the browser's boundary is
+        preserved; the fast reject mirrors [2.1]-C.4.1.
+      A.5.2 base64 JSON : contradicts [2.1]-A.2.1.
+      A.5.3 Set Content-Type: multipart/form-data manually : breaks —
+        the boundary must be browser-generated.
+    DECIDED: [3.2]-A.5.1 — the <input type="file"> element itself is
+    web/ ([4.4]); the bridge takes the file object.
+    Rejected: A.5.2, A.5.3.
+
+  A6 — [3.2]-A.6 — Output URL & the download/playback split
+    [2.6]-C.3.1 — [3.1] serves the file at GET /outputs/{output_id};
+    [0.2]'s layering rule — core must not import DOM APIs; an <audio>
+    element and an object-URL download are DOM.
+      A.6.1 Core exposes a URL builder outputUrl(output_id) (base URL
+        + path); the <audio src> and the download anchor live in web/
+        : core stays DOM-free; playback needs no fetch (the element
+        fetches).
+      A.6.2 Core fetches the bytes → returns a Blob; web/ creates the
+        object URL : works; every playback loads the whole file into
+        memory.
+      A.6.3 Core creates the object URL / the anchor : imports DOM
+        APIs — violates [0.2].
+    DECIDED: [3.2]-A.6.1 — playback: <audio src={outputUrl(id)}>
+    (works in both modes). Download: web/ fetches → blob → object URL
+    — the download attribute is ignored cross-origin in dev; the blob
+    route works in both modes.
+    Rejected: A.6.2, A.6.3.
+
+  ── Part B — THE PROGRESS TRANSPORT ─────────────────────────────────────
+
+  B1 — [3.2]-B.1 — The progress transport decision ([0.1] A9.2's
+      open question)
+    [0.1] A9.2 — "surface: polling endpoint / SSE / WebSocket (the
+    [3.2] bridge decides)"; [3.1]-D.1.1 — "GET /jobs/{job_id} exists
+    as the baseline status read; [3.2] may add a better channel
+    without removing it". Progress granularity is per phase + per
+    sample ([2.3]-B.3.1, [2.5]-B.3.1) — changes seconds apart. One
+    project at a time, one job at a time (serial queue
+    [2.3]-B.5.1), one user, LAN.
+      B.1.1 Polling GET /jobs/{job_id} — the [3.1] baseline : no new
+        endpoint; no connection lifecycle; no server-side event bus;
+        granularity matches the job's.
+      B.1.2 SSE on a new endpoint /jobs/{job_id}/events : real-time
+        pushes; a new endpoint; a connection lifecycle; an event bus
+        to push from the queue's callback; reconnect handling.
+      B.1.3 WebSocket : bidirectional; progress is one-way; a
+        connection protocol; overkill.
+    DECIDED: [3.2]-B.1.1 — polling uses the baseline that already
+    exists; the signal changes per sample (seconds), so sub-second
+    pushes buy nothing; SSE is reserved behind the subscribe function
+    (C.2) — the transport can change without touching the UI.
+    Rejected: B.1.2 (reserved), B.1.3.
+
+  B2 — [3.2]-B.2 — The polling policy
+    One job at a time; the job record's status is queued / running /
+    terminal; the progress callback writes phase + percent into the
+    record ([3.4] exposes it).
+      B.2.1 Fixed 1s interval while the job is queued/running; first
+        poll fires immediately; stop at a terminal state (completed /
+        failed / cancelled); stop on unsubscribe; no polling when no
+        job is subscribed; one subscription per job : predictable; no
+        wasted requests at rest; a finished job shows at once.
+      B.2.2 250 ms : smoother bar; 4× the requests for a signal that
+        changes per sample (seconds).
+      B.2.3 Backoff on queued (2s) then 1s running : fewer requests
+        while queued; the queued state is brief (serial queue) —
+        marginal.
+      B.2.4 Poll until the user closes the tab : wasted requests at
+        rest.
+    DECIDED: [3.2]-B.2.1 — 1s; immediate first poll; stop on terminal
+    or unsubscribe.
+    Rejected: B.2.2, B.2.3, B.2.4.
+
+  B3 — [3.2]-B.3 — The subscription shape — stateless bridge, state
+      in [3.3]
+    [0.2] — Zustand in frontend/core/state/; [3.3] (session & state)
+    is not yet designed. The bridge must not own state — [3.3] does.
+    What does the bridge expose?
+      B.3.1 subscribeJob(jobId, onUpdate): () => void — a
+        callback-based subscribe function; the transport (polling) is
+        internal; returns an unsubscribe; no store, no React :
+        stateless bridge; [3.3]'s store calls it and holds the latest;
+        [4.x]'s hooks read the store.
+      B.3.2 A React hook useJobProgress inside core/api : a hook is
+        React — belongs to web/, not the platform-agnostic core.
+      B.3.3 The bridge writes into a Zustand store : the bridge owns
+        state — crosses into [3.3].
+      B.3.4 A poll function the UI calls on a timer : timer logic in
+        the UI — every component reimplements it.
+    DECIDED: [3.2]-B.3.1 — the bridge is stateless: one subscribe
+    function, transport hidden, unsubscribe returned. The onUpdate
+    receives the job status shape (status, phase, progress, error?,
+    result?).
+    Rejected: B.3.2, B.3.3, B.3.4.
+
+  ── Part C — BOUNDARIES & RESERVED SHAPES ───────────────────────────────
+
+  C1 — [3.2]-C.1 — What the bridge is NOT
+    The siblings — [3.1] the routes/contract; [3.3] the state; [3.4]
+    the queue; [4.x] the UI.
+      C.1.1 Not the API contract ([3.1]); not the job record schema
+        ([3.4]); not state ([3.3] — the bridge is stateless); not UI
+        ([4.x]); not the backend callback wiring ([2.3]-B.2.1 — the
+        queue wires it) : one home per concern.
+      C.1.2 The bridge also holds the job state : crosses into [3.3].
+      C.1.3 The bridge also defines the routes : crosses into [3.1].
+    DECIDED: [3.2]-C.1.1 — the bridge is typed functions over the
+    routes, one error type, one subscribe function; nothing else.
+    Rejected: C.1.2, C.1.3.
+
+  C2 — [3.2]-C.2 — Reserved shapes
+    Aspect 7 — name the shape, build at the trigger.
+      C.2.1 Reserved, not built: an auth header injection (the
+        wrapper takes an optional header provider — commercial auth);
+        an SSE upgrade behind the subscribe function; a retry policy
+        for transient network errors; generated TS types from OpenAPI
+        : shapes named; nothing dormant.
+      C.2.2 Build retry/auth now : speculative.
+      C.2.3 Name nothing : a later feature = a redesign.
+    DECIDED: [3.2]-C.2.1 — the wrapper is the one place headers are
+    added centrally (auth later); the subscribe function is the one
+    place the transport is chosen (SSE later); the TS types in
+    core/models/ can be replaced by generated ones without touching
+    call sites.
+    Rejected: C.2.2, C.2.3.
+
+
+WHERE
+  STAGE
+    Phase 3 — WebApp logic. The transport — how the frontend calls
+    the backend and learns about job progress.
+  POSITION
+    Phase 3, after [3.1] (the route catalogue, the error body, the
+    baseline status read); before [3.3] (session & state — the store
+    that consumes subscribeJob), [3.4] (the job queue — the record
+    the polling reads), and [4.x] (the UI — the hooks and components
+    that call the client).
+  PREDECESSOR
+    [3.1]-A.1.1 (the thirteen routes); [3.1]-A.2.1 (the URL
+    structure); [3.1]-B.2.1 (the error body + the code set);
+    [3.1]-B.3.1 (the status map); [3.1]-D.1.1 (the baseline status
+    read); [0.1] A9.2 (the open transport question); [0.2] (the
+    layering rule; core/api/; the stack); [0.4] (core/api/, core/
+    models/, core/state/); [0.7] (VITE_API_BASE_URL; the build-time
+    inlining; .env.* git-ignored); [1.2]-D.3.1 (dev cross-origin,
+    prod same-origin); [2.1]-C.1.2 / C.4.1 (the capture contract;
+    the client size check); [2.3]-B.1.1 / [2.5]-B.1.1 (the job id
+    return); [2.3]-B.3.1 / [2.5]-B.3.1 (the progress signals);
+    [2.6]-C.3.1 (the file serving).
+  SUCCESSOR
+    [3.3] session & state — the Zustand store that calls subscribeJob
+    and holds the latest job status, the profile list, the active
+    profile; [3.4] the job queue — the job record schema the polling
+    reads; [4.x] the UI — the hooks in web/ that read the store and
+    the <audio>/download components; devTracker — the client modules,
+    the wrapper, the typed errors, the subscribe function; commercial
+    phase — auth header injection, the SSE upgrade, retry, generated
+    types.
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : the [3.1] catalogue (the routes, the wire
+                         models, the error body, the code set); the
+                         job ids returned by the trigger routes; the
+                         job status records the polling reads; the
+                         VITE_API_BASE_URL config (dev).
+  Processing           : build the request URL (mode-aware base URL
+                         + the route path); fetch; parse the body; on
+                         !ok → parse the error body → throw a typed
+                         ApiError (or NetworkError); expose a typed
+                         function per route; poll the job status on a
+                         1s interval while the job is non-terminal,
+                         calling the onUpdate callback per response.
+  Output               : typed functions returning the wire models;
+                         typed errors the UI branches on; an output URL
+                         builder; a subscribeJob function returning an
+                         unsubscribe.
+  Software / libraries : fetch (platform-neutral — built in); Vite's
+                         import.meta.env (DEV, VITE_API_BASE_URL);
+                         TypeScript (the wire types, the code union);
+                         no new dependency.
+  Pipeline position    : Phase 3 — webApp logic — the transport
+                         (between the [3.1] API and the [4.x] UI).
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  [3.1] settled the catalogue, the error body and the baseline status
+  read, and pointed here for the progress surface ([3.1]-D.1.1).
+  [0.1] A9.2 named this subsection as the decider of the surface.
+  [0.4] gave the bridge its home in frontend/core/api/. [0.2]'s
+  layering rule forbids DOM APIs in core. [0.7]-C.6 / C.7 settled the
+  VITE_API_BASE_URL config and noted the build-time inlining — the
+  trap a naive base URL falls into at prod. [1.2]-D.3.1 settled the
+  two modes. [2.1]-C.1.2 / C.4.1 settled the capture contract and the
+  client size check. [2.6]-C.3.1 settled the file serving. What
+  remained open: the client's module shape; the base URL resolution;
+  the wrapper and the error type; the per-route functions and the TS
+  types; the multipart upload; the output URL vs the download split;
+  the transport decision; the polling policy; the subscription shape;
+  the boundaries with [3.3]/[3.4]; the reserved shapes.
+
+Suggestions (if any)
+  A.1 module shape   : per-resource modules mirroring the routers
+                       (chosen) / one api.ts / a class / generated
+  A.2 base URL       : mode-aware — dev absolute, prod relative
+                       (chosen) / the .env value in both modes / a
+                       .env.production / a runtime endpoint
+  A.3 wrapper        : one request<T> + typed ApiError/NetworkError
+                       (chosen) / plain Error / a Result object
+  A.4 typed funcs    : one per route; hand-written TS types
+                       (chosen) / generated / raw calls
+  A.5 upload         : FormData, no Content-Type, a client size
+                       check (chosen) / base64 / a manual header
+  A.6 output URL     : outputUrl(id) in core; the audio element and
+                       the blob download in web/ (chosen) / a Blob
+                       fetch in core / DOM in core
+  B.1 transport      : polling the [3.1] baseline (chosen) / SSE /
+                       WebSocket
+  B.2 polling policy : 1s, immediate first poll, stop on terminal or
+                       unsubscribe (chosen) / 250 ms / backoff / poll
+                       forever
+  B.3 subscription   : a stateless subscribeJob(jobId, onUpdate)
+                       (chosen) / a React hook in core / a store in
+                       the bridge / a UI timer
+  C.1 boundaries     : not the contract, the schema, state, UI, the
+                       callback wiring (chosen) / the bridge holds
+                       state / the bridge defines routes
+  C.2 reserved       : auth header injection, an SSE upgrade, retry,
+                       generated types (chosen) / build now / name
+                       nothing
+
+Recommendation
+  Adopt the chosen items. The client mirrors [3.1]'s resources under
+  frontend/core/api/ with client.ts and errors.ts; the base URL is
+  mode-aware (dev: the configured absolute URL; prod: relative
+  same-origin); the wrapper throws a typed ApiError carrying the
+  closed code set; one typed function per route with hand-written TS
+  types in core/models/; multipart upload with no Content-Type header
+  and a client size check; outputUrl(id) in core, the audio element
+  and the blob download in web/. The progress transport is polling
+  the [3.1] baseline — 1s while queued/running, immediate first
+  poll, stop on terminal or unsubscribe — behind a stateless
+  subscribeJob. The bridge is not the contract, the job schema,
+  state, UI, or the callback wiring; auth headers, an SSE upgrade,
+  retry and generated types are reserved.
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations across the
+  three parts ([3.2]-A.1.1, A.2.1, A.3.1, A.4.1, A.5.1, A.6.1,
+  B.1.1, B.2.1, B.3.1, C.1.1, C.2.1).
+  Reason : filters — the core layer stays DOM-free; the wire error
+  becomes a typed error; correct in both modes (the build-time
+  inlining trap); the transport hidden behind one function; the
+  bridge stateless ([3.3] owns state); no new endpoint for progress;
+  learner-legibility. The [0.1] A9.2 open question is closed —
+  polling the baseline.
+
+Contribution to pipeline
+  Phase 3 (webApp logic) — the transport: the typed client and the
+  progress subscription.
+
+Expected output
+  A complete bridge design — module shape, base URL, wrapper, typed
+  functions, TS types, upload, output URL, the transport decision,
+  the polling policy, the subscription shape, the boundaries, the
+  reserved shapes. Handles [3.2]-A.1 … [3.2]-C.2 for citation.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — The client shape & request transport
+
+  [3.2]-A.1.1   frontend/core/api/ — per-resource modules mirroring
+                [3.1]'s routers: profiles.ts, samples.ts,
+                calibration.ts, synthesis.ts, outputs.ts, jobs.ts,
+                capabilities.ts, health.ts + client.ts (the base
+                wrapper) + errors.ts (the typed error).
+  [3.2]-A.2.1   Mode-aware base URL: import.meta.env.DEV ?
+                (VITE_API_BASE_URL ?? default) : '' — dev: the
+                configured absolute URL; prod: relative (same-origin).
+                (The build-time inlining trap: a prod bundle carrying
+                localhost:8000 would call the browser's own localhost.)
+  [3.2]-A.3.1   One request<T>() wrapper: fetch → on !ok parse the
+                error body → throw a typed ApiError (status, code
+                union from [3.1]-B.2.1, message, detail?); network
+                failures → NetworkError; both extend a base. A status
+                with no body or a non-JSON body → internal_error.
+  [3.2]-A.4.1   One typed function per route, grouped by resource;
+                the TS wire types hand-written in frontend/core/
+                models/ mirroring the wire models.
+  [3.2]-A.5.1   Multipart upload: the function takes a File/Blob +
+                optional fields → builds FormData, NO Content-Type
+                header (the browser generates the boundary); a client
+                size check against the [2.1] constant before the
+                call. (The <input type="file"> element is web/.)
+  [3.2]-A.6.1   outputUrl(output_id) builder in core (base URL +
+                path); the <audio src> and the download anchor in
+                web/. Playback: the element fetches. Download: web/
+                fetches → blob → object URL (the download attribute is
+                ignored cross-origin in dev; the blob route works in
+                both modes).
+
+Part B — The progress transport
+
+  [3.2]-B.1.1   The transport is polling GET /jobs/{job_id} — the
+                [3.1] baseline. No SSE, no WebSocket. (Closes the
+                [0.1] A9.2 open question.)
+  [3.2]-B.2.1   Polling policy: fixed 1s interval while the job is
+                queued/running; the first poll fires immediately; stop
+                at a terminal state (completed / failed / cancelled);
+                stop on unsubscribe; no polling when nothing is
+                subscribed; one subscription per job.
+  [3.2]-B.3.1   subscribeJob(jobId, onUpdate): () => void — a
+                stateless, callback-based subscribe function; the
+                transport (polling) is internal; returns an
+                unsubscribe; no store, no React. The onUpdate receives
+                the job status shape (status, phase, progress, error?,
+                result?).
+
+Part C — Boundaries & reserved shapes
+
+  [3.2]-C.1.1   The bridge is not the API contract ([3.1]), not the
+                job record schema ([3.4]), not state ([3.3] — the
+                bridge is stateless), not UI ([4.x]), not the backend
+                callback wiring ([2.3]-B.2.1 — the queue wires it).
+  [3.2]-C.2.1   Reserved, not built: an auth header injection (the
+                wrapper takes an optional header provider); an SSE
+                upgrade behind the subscribe function; a retry policy
+                for transient network errors; generated TS types from
+                OpenAPI.
+
+Teaching captured (not decisions)
+
+  The build-time inlining trap (A.2)
+    Vite inlines import.meta.env at BUILD time — the value is baked
+    into the bundle. A prod bundle built with
+    VITE_API_BASE_URL=http://localhost:8000 would carry that string;
+    a browser on another LAN device would then call ITS OWN localhost.
+    In prod the frontend is served by FastAPI on 8000 (same origin,
+    [1.2]-D.3.1) — relative URLs are what prod wants. The fix is one
+    line: import.meta.env.DEV ? (VITE_API_BASE_URL ?? default) : ''.
+    The config value stays the dev-only knob; prod never needs it.
+
+  The wrapper is the error seam (A.3)
+    [3.1]-B.2.1 settled a uniform error body {code, message, detail?}
+    with a closed code set. The UI branches on `code`, not on prose.
+    The wrapper is the one place where the wire error becomes a typed
+    ApiError carrying that code as a TS union — every component
+    catches one type and switches on the code. A status with no body
+    (a proxy error, a crash before JSON) becomes internal_error; a
+    non-JSON body likewise. NetworkError is distinct (the request
+    never reached the server).
+
+  Why no Content-Type header on multipart (A.5)
+    The multipart body needs a boundary string — a random delimiter
+    between parts. The browser generates it and writes it into the
+    Content-Type header. If the code sets Content-Type:
+    multipart/form-data by hand, the boundary is missing and the
+    server cannot parse the body. The rule: build the FormData, let
+    fetch set the header (do NOT set it).
+
+  The download attribute and cross-origin (A.6)
+    An <a download href="/outputs/…"> is ignored when the href is
+    cross-origin (dev: 5173 → 8000) — the browser navigates instead
+    of downloading. In prod (same origin) the attribute works. To
+    work in both modes: fetch the bytes → blob → object URL →
+    <a download href={objectUrl}>. That is DOM work — it lives in
+    web/, while core only exposes the URL builder. Playback needs no
+    fetch at all: <audio src={outputUrl(id)}> lets the element
+    stream the file.
+
+  Why polling, not SSE or WebSocket (B.1)
+    The signal — phase + per-sample counter — changes seconds apart
+    ([2.3]-B.3.1, [2.5]-B.3.1). Sub-second pushes buy nothing. SSE
+    would need a new endpoint, a connection lifecycle, reconnect
+    handling, and an event bus that pushes from the queue's callback
+    — all for a signal slower than the poll interval. WebSocket is
+    bidirectional for a one-way signal. Polling uses the
+    GET /jobs/{job_id} baseline that [3.1] already has — no new
+    endpoint, no new state, no new failure mode. The subscribe
+    function is the seam: if the signal ever gets dense, SSE goes
+    behind it without changing a single UI call.
+
+  Why the bridge is stateless (B.3)
+    [3.3] owns state (Zustand in frontend/core/state/). The bridge
+    exposes subscribeJob(jobId, onUpdate) and calls onUpdate per
+    response — it holds nothing. [3.3]'s store calls it and holds the
+    latest; [4.x]'s hooks read the store. A bridge that wrote into a
+    store would be a second owner of state; a React hook inside core
+    would import React into the platform-agnostic layer. The
+    callback shape is what a store and a hook can both build on.
+
+  Core stays DOM-free (A.6)
+    [0.2]'s layering rule: core has no DOM imports. fetch is neutral;
+    an <audio> element, a Blob object URL, and an <a download> are
+    DOM. So core exposes outputUrl(id) (a string) and the DOM pieces
+    live in web/. The rule is what makes a future React Native branch
+    cheap ([0.2]) — the bridge is the layer a native app would reuse
+    unchanged.
+
+  Cross-references (as applied)
+    - [0.1] A9.2 — the transport question — B.1.1
+    - [0.1] A9.3 — the backend callback — B.3.1 (the UI's view of
+      it)
+    - [0.2] — the layering rule — A0, A.6.1
+    - [0.4] — the dirs — A.1.1, A.4.1
+    - [0.7] — the config and the inlining — A.2.1
+    - [1.2]-D.3.1 — the two modes — A.2.1
+    - [2.1]-C.1.2 / C.4.1 — the capture contract and the client
+      size check — A.5.1
+    - [2.3]-B.1.1 / [2.5]-B.1.1 — the job id — B.1.1
+    - [2.3]-B.3.1 / [2.5]-B.3.1 — the progress signals — B.1.1,
+      B.2.1
+    - [2.6]-C.3.1 — the file serving — A.6.1
+    - [3.1]-A.1.1 — the catalogue — A.1.1, A.4.1
+    - [3.1]-B.2.1 — the error body and the code set — A.3.1
+    - [3.1]-D.1.1 — the baseline status read — B.1.1
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - [3.3] session & state — the Zustand store that calls
+    subscribeJob and holds the job status; the profile list; the
+    active profile
+  - [3.4] the job queue — the job record schema the polling reads
+  - [4.x] the UI — the hooks in web/ that read the store; the
+    <audio> and the download components
+  - devTracker — the client modules; the wrapper; the typed errors;
+    the subscribe function; the wire types in core/models/
+  - Commercial phase — auth header injection; the SSE upgrade; the
+    retry policy; generated TS types
+  - Tick [3.2] (writeup accepted) — pending user confirm
+  - Tick 0.1–0.8 + 1.1 + 1.2 + 1.3 + 2.1 + 2.2 + 2.3 + 2.4 + 2.5 +
+    2.6 + 3.1 — still pending user confirm
+
+================================================================================
+END OF [3.2] FRONTEND–BACKEND BRIDGE
+================================================================================
