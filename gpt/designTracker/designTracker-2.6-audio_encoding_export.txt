@@ -1,0 +1,734 @@
+================================================================================
+[2.6] — AUDIO ENCODING & EXPORT
+companion writeup to designTracker [2.6]
+================================================================================
+
+WHAT
+  IDENTITY
+    The last stage of the voice pipeline — turning a validated
+    SynthesisResult into an encoded, downloadable audio file in an
+    open/non-proprietary format, storing it, and handing the delivery
+    contract to the API layer. The format set, the encoding parameters
+    and tool, the output artefact and its location, the delivery
+    contract, and the boundaries and reserved shapes around it.
+  SCOPE
+    Includes: the export format set (MP3 + OGG/Vorbis); the OGG codec
+    choice; the default format; the encoding parameters (constants);
+    the tool (ffmpeg for both); the outputs dir; the filename
+    convention; retention & cleanup; the ExportResult record; the
+    canonical WAV master and the cached transcode; the delivery
+    surface; who triggers the encode; what [2.6] is NOT; excluded
+    formats; reserved shapes; deterministic encoding (metadata
+    stripped).
+    Excludes: the validation gate itself ([2.5]-C — [2.6] encodes
+    something already known-good); synthesis parameters and seed
+    ([2.5]); the voice artifact ([2.4]); sample preprocessing ([2.1]
+    — the input direction); the API route, HTTP method, streaming
+    mechanism, auth ([3.1]); the UI download button and format
+    selector ([4.5]); the job record schema ([3.4]); the fine-tune
+    adapter (commercial).
+  QUESTION
+    Given that [2.5] hands a validated SynthesisResult in memory
+    (float32 ndarray + sample_rate) and explicitly does NOT encode or
+    write files ([2.5]-D.4.1), and given obj.3's requirement "export
+    audio in open-source/non-proprietary formats" — which formats,
+    with what parameters, via what tool; where does the encoded file
+    live; what does the encoder hand to the API; and where are the
+    boundaries?
+  SETTLED FORM
+    Part A — the export set is MP3 + OGG/Vorbis (two lossy formats);
+    OGG = Vorbis (.ogg); default = MP3; parameters are named constants
+    (native rate, no resample; MP3 bitrate; OGG quality); ffmpeg for
+    both — pipe raw float32 PCM via stdin, write the file,
+    -map_metadata -1.
+    Part B — a per-profile outputs/ dir (data/profiles/<id>/outputs/);
+    filename <output_id>.<ext> (UUID per output; the WAV master and the
+    transcode share the id); persist until the profile is deleted — no
+    TTL, no separate endpoint; encode temp under data/tmp/job_<id>/.
+    Part C — an ExportResult record (output_id, path, format,
+    sample_rate, duration_s, size_bytes); the job ALWAYS writes the
+    canonical WAV master (<output_id>.wav, internal); a non-WAV
+    request is a cached transcode from the master (<output_id>.<ext>);
+    re-exports never re-synthesize; [2.6] hands a file + the record,
+    [3.1] serves it; the encode is the last step of the synthesis job,
+    a later format request is a short transcode-only job (or sync
+    call).
+    Part D — [2.6] is not validation, not synthesis, not the artifact,
+    not input preprocessing, does not touch the profile row or job
+    state, does not do HTTP; excluded formats (AAC/M4A, WMA); reserved
+    shapes (additional formats, per-request bitrate/quality knobs,
+    bitrate tiers, outputs table, batch/zip); metadata stripped for
+    deterministic encoding.
+
+
+WHY
+  DEMAND
+    Objective 3 says "clone user voice; then provides TTS audio; export
+    audio in open-source/non-proprietary formats" — the export
+    requirement is [2.6]'s. [2.5]-D.4.1 settled that synthesis does not
+    encode, export, or write files — text + a VoiceReference in, a
+    validated SynthesisResult out — so the encode is a separate stage
+    with its own writeup. [2.5]-C.2.1 settled that the validation gate
+    lives in [2.5] and [2.6] encodes something already known-good — no
+    re-validation here. [0.2] put both ffmpeg and soundfile in the
+    stack ([2.1]-B.1.1 used them for the input direction — decode);
+    the output direction is [2.6]'s. [0.7] used
+    EXPORT_FORMATS = ["wav","flac","ogg"] as an illustrative constant
+    example — the real set is decided here (and differs: the engineer
+    narrowed the export set to MP3 + OGG, with the WAV master internal).
+    [2.2]-A.3.1's profile dirs cover raw/ samples/ voice/ — outputs
+    have no home yet (an appendium to [2.2] adds outputs/). [0.5]'s
+    data/ is git-ignored and owned voicebuddy:hosted 2775. [0.1] A9.4
+    settled the per-job temp dir (cleaned on completion) — a download
+    happens AFTER the job, so the output needs a durable home outside
+    temp.
+  OBJECTIVE TIE
+    0.1 obj.3 (export audio in open-source/non-proprietary formats —
+    the format set and the delivery); obj.5 (simple GUI — a clean
+    delivery contract feeds [4.5]); obj.7 (commercial posture —
+    reserved bitrate tiers for dollarTracker; outputs local).
+  IF UNDECIDED
+    obj.3's requirement has no list of formats — the UI offers what a
+    library defaults to; the encoding parameters are literals in the
+    route handler (magic numbers, [0.7] violation); the encoded file
+    has no home (or gets written into the temp dir which is deleted
+    before the user can download); the outputs dir does not exist in
+    the profile layout; a download after the job needs a re-synthesis
+    (CPU) or the wrong location; the delivery surface is improvised;
+    proprietary formats leak in; encoding is non-deterministic
+    (encoder tags with timestamps).
+  FILTERS
+    (a) obj.3's "open/non-proprietary" reading — the engineer's
+    amended reading: MP3's patents expired 2017 (free to use),
+    OGG/Vorbis is open; (b) no re-validation ([2.5]-C.2.1);
+    (c) durability across the job boundary — outputs survive the
+    cleanup; (d) the profile's hard delete covers them ([2.2]-B.2.1);
+    (e) no magic numbers ([0.7]); (f) deterministic encoding (aspect
+    6); (g) no new dependencies (ffmpeg already present, [0.2]);
+    (h) learner-legibility.
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [0.1] obj.3 — export audio in open-source/non-proprietary
+      formats
+    - [0.1] A9.4 — per-job temp isolation: data/tmp/job_<id>/ cleaned
+      on completion or failure
+    - [0.2] — ffmpeg (system binary) + soundfile (Python) — the stack
+    - [0.5] — data/ git-ignored; voicebuddy:hosted 2775 ownership
+    - [0.7] — constants policy; no magic numbers; the
+      EXPORT_FORMATS = ["wav","flac","ogg"] example (illustrative —
+      the real set here is ["mp3","ogg"])
+    - [1.3]-B.2.1 — SynthesisResult: audio float32 ndarray +
+      sample_rate
+    - [1.3]-B.3.1 — InferenceError hierarchy (InferenceRuntimeError
+      for encode failures)
+    - [2.1]-B.1.1 — ffmpeg decode → mono → PCM 16-bit (the INPUT
+      direction; [2.6] is the output direction — distinct)
+    - [2.2]-A.3.1 — data/profiles/<id>/{raw,samples,voice}/ — outputs
+      has no home yet
+    - [2.2]-B.2.1 — hard delete (rows + dir recursively)
+    - [2.5]-C.1.1 — the in-memory handover (synthesis writes nothing)
+    - [2.5]-C.2.1 — the validation gate's home is [2.5]; [2.6] encodes
+      something already known-good — it does NOT re-validate
+    - [2.5]-A.5.1 — the native rate travels with the result
+    - [2.5]-D.4.1 — synthesis does not encode/export/write files —
+      this is [2.6]'s job
+
+
+HOW
+
+  ── Part A — FORMAT SET & ENCODING ─────────────────────────────────────
+
+  A1 — [2.6]-A.1 — The format set
+    Objective 3 says "export audio in open-source/non-proprietary
+    formats" — the requirement names no list. [0.7] used
+    EXPORT_FORMATS = ["wav","flac","ogg"] as an illustrative constant
+    example; the set itself is decided here. Which formats qualify?
+      A.1.1 MP3 + OGG/Vorbis — two lossy formats: MP3 for universal
+        playback (patents expired 2017 — free to use, proprietary
+        history noted); OGG/Vorbis for the open stack. The WAV master
+        ([2.6]-C.2.1) stays internal on disk — not an export.
+      A.1.2 WAV + FLAC + OGG (the earlier [0.7] example) : lossless
+        included; three formats to maintain.
+      A.1.3 WAV + FLAC only (lossless only) : no small-file option.
+      A.1.4 Add AAC/M4A : the phone-native format; proprietary codec —
+        out.
+    DECIDED: [2.6]-A.1.1 (amended) — the export set is MP3 +
+    OGG/Vorbis. The engineer narrowed the set: two lossy formats, the
+    WAV master internal. obj.3's "non-proprietary" is read as
+    "free-to-use / open": MP3's patents expired in 2017; OGG/Vorbis is
+    open. The [0.7] EXPORT_FORMATS example (["wav","flac","ogg"]) is
+    illustrative; the real constant is EXPORT_FORMATS = ["mp3","ogg"].
+    Rejected: A.1.2 (lossless included), A.1.3 (lossless only),
+    A.1.4 (AAC/M4A).
+
+  A2 — [2.6]-A.2 — The lossy codec inside OGG
+    OGG is a CONTAINER (Xiph), not a codec — the audio inside is
+    Vorbis or Opus. The container is open; the codec choice decides
+    quality-per-bitrate. The file extension follows the codec
+    (.ogg Vorbis / .opus Opus).
+      A.2.1 Ogg/Vorbis — older, open, universal .ogg support; the
+        extension .ogg matches the "ogg" naming.
+      A.2.2 Ogg/Opus — IETF standard (RFC 6716), royalty-free, better
+        quality per bitrate; the extension is .opus — does not match
+        the "ogg" naming.
+      A.2.3 Both — two lossy paths; no need.
+    DECIDED: [2.6]-A.2.1 (amended) — OGG = Vorbis (.ogg). The
+    engineer's "ogg" implies Vorbis; Opus (a .opus extension) was
+    rejected as a naming mismatch. Supersedes the earlier A.2.2
+    (Opus) recommendation.
+    Rejected: A.2.2 (Opus), A.2.3 (both).
+
+  A3 — [2.6]-A.3 — The default format
+    A caller who names no format needs a default; the UI ([4.5])
+    pre-selects one. Which one is "the" export?
+      A.3.1 MP3 — widest playback compatibility; OGG the open
+        alternative.
+      A.3.2 OGG/Vorbis — the open lead; less universal playback.
+      A.3.3 WAV — the validated audio as-is (no longer an export).
+      A.3.4 No default — the caller must specify : friction; an error
+        on every omission.
+    DECIDED: [2.6]-A.3.1 (amended) — default = MP3. Widest playback
+    compatibility; OGG is the open alternative. If obj.3's "open"
+    should lead the default, an appendium flips it to OGG.
+    Rejected: A.3.2, A.3.3, A.3.4.
+
+  A4 — [2.6]-A.4 — Encoding parameters
+    Each format has parameters — sample rate, bit depth, bitrate,
+    compression level. [2.5]-A.5.1 settled the native rate travels
+    with the result. [0.7] requires no magic numbers. Should
+    parameters be fixed defaults, per-request, or literals?
+      A.4.1 Constants for the defaults: sample rate = the result's
+        native rate (no resample); MP3 bitrate = a named constant
+        (speech-grade, e.g. MP3_BITRATE_KBPS = 128); OGG/Vorbis
+        quality = a named constant (e.g. OGG_QUALITY = 4). All in
+        `constants` : explicit, testable, no magic numbers.
+      A.4.2 Per-request parameters (bitrate / depth knobs on the
+        export request) : flexibility; a knob nobody asked for; a
+        reserved shape ([2.6]-D.3).
+      A.4.3 Literals inline per format : violates [0.7].
+    DECIDED: [2.6]-A.4.1 — named constants; no resample (the native
+    rate is a fact); per-request knobs reserved at D.3.
+    Rejected: A.4.2 (reserved), A.4.3.
+
+  A5 — [2.6]-A.5 — Which tool per format
+    [0.2] put both ffmpeg (system binary) and soundfile (Python) in
+    the stack; [2.1]-B.1.1 used them for the input direction
+    (decode → PCM 16-bit). The output direction is [2.6]'s.
+      A.5.1 ffmpeg for both — one tool, one invocation pattern: pipe
+        raw float32 PCM via stdin, write the file, any output format
+        : one code path; a subprocess per encode (negligible); uniform
+        flags; -map_metadata -1 for determinism (D.4.1).
+      A.5.2 soundfile for WAV+FLAC, ffmpeg for Opus/Vorbis : no
+        subprocess for the lossless path; two tools and two code paths
+        (moot — no lossless export).
+      A.5.3 soundfile only : no lossy output — breaks A.1.1.
+    DECIDED: [2.6]-A.5.1 — ffmpeg for both. Uniformity wins: one
+    invocation, one place for flags, all formats. soundfile stays for
+    the [2.1] input direction.
+    Rejected: A.5.2, A.5.3.
+
+  ── Part B — OUTPUT ARTEFACT & LOCATION ─────────────────────────────────
+
+  B0 — Why outputs need a home
+    [2.2]-A.3.1's profile dirs cover raw/, samples/, voice/ — no home
+    for outputs. [0.1] A9.4's temp dir (data/tmp/job_<id>/) is cleaned
+    on job completion — but a download happens AFTER the job
+    completes. So the output needs a durable home outside temp.
+
+  B1 — [2.6]-B.1 — Where the encoded file lives
+      B.1.1 A per-profile outputs/ dir: data/profiles/<id>/outputs/
+        <output_id>.<ext> — persistent; parallel to raw/samples/voice
+        : durable; re-downloadable; deleted with the profile
+        ([2.2]-B.2.1).
+      B.1.2 Ephemeral per-job file in data/tmp/job_<id>/, retained
+        until fetched or a TTL : no persistence; the [0.1] A9.4 rule
+        needs a carve-out; a re-download after the TTL fails.
+      B.1.3 No file — encode on demand at download time : needs the
+        audio re-synthesized or a stored master (which is B.1.1
+        anyway).
+    DECIDED: [2.6]-B.1.1 — the outputs dir extends the [2.2]-A.3.1
+    layout (appendium A4 to [2.2], produced alongside this writeup);
+    the profile's hard delete covers it; no separate cleanup.
+    Rejected: B.1.2, B.1.3.
+
+  B2 — [2.6]-B.2 — Filename convention
+    [2.2]-A.1.1 made UUID the identity pattern; a file needs a name
+    that cannot collide and needs no human meaning.
+      B.2.1 <output_id>.<ext> — a UUID per synthesis output; the
+        canonical WAV master and its transcode share the id, differ by
+        extension : collision-free; opaque; one id per output.
+      B.2.2 Text-derived slug + timestamp : readable; collision-prone;
+        leaks text into a filename.
+      B.2.3 Sequence number : readable; resets on delete; weak
+        identity.
+    DECIDED: [2.6]-B.2.1 — UUID + extension; the human-facing name
+    (e.g. a Content-Disposition filename) is [3.1]'s choice. No
+    outputs DB table now — the job record ([3.4]) carries the path;
+    the dir listing is the index.
+    Rejected: B.2.2, B.2.3.
+
+  B3 — [2.6]-B.3 — Retention & cleanup
+    Outputs are re-derivable (synthesis is deterministic —
+    [1.3]-B.4.1), so persistence is a convenience, not a requirement.
+    What deletes an output?
+      B.3.1 Persist until the profile is deleted — the profile's hard
+        delete ([2.2]-B.2.1) removes the outputs dir too; no TTL, no
+        separate endpoint : one delete path; no cleanup machinery.
+      B.3.2 TTL-based cleanup (e.g. 7 days) : bounded disk; a sweeper
+        to run; surprises the user.
+      B.3.3 A manual delete-output endpoint : control; an extra
+        endpoint; the disk is small anyway.
+    DECIDED: [2.6]-B.3.1 — persist with the profile; die with the
+    profile. Encode temp files stay under data/tmp/job_<id>/ per
+    [0.1] A9.4.
+    Rejected: B.3.2, B.3.3.
+
+  ── Part C — DELIVERY CONTRACT ──────────────────────────────────────────
+
+  C1 — [2.6]-C.1 — What the encoder hands back
+    [3.1] will serve the download; [3.4] records the job. The
+    encoder's return value is the handover.
+      C.1.1 An ExportResult record: output_id, path, format,
+        sample_rate, duration_s, size_bytes — a typed record; [3.1]
+        serves `path` : typed; all the facts [3.1]/[4.5] need.
+      C.1.2 The encoded bytes in memory : [3.1] returns them directly;
+        RAM for a multi-MB file; no file means no re-download.
+      C.1.3 Just the path : minimal; loses the metadata.
+    DECIDED: [2.6]-C.1.1 — the record + the file; [3.1] exposes the
+    download (its header choice — inline vs attachment — is [3.1]'s).
+    Rejected: C.1.2, C.1.3.
+
+  C2 — [2.6]-C.2 — Canonical WAV master + cached transcode
+    A user may want MP3 now and OGG later. The SynthesisResult lives
+    in memory only inside the job ([2.5]-C.1.1). If the job encodes
+    only the requested format, a later request needs a re-synthesis
+    (CPU) — or a stored lossless master.
+      C.2.1 The job ALWAYS writes the canonical WAV
+        (<output_id>.wav, internal — not an export); a non-WAV request
+        is a transcode from the WAV (<output_id>.<ext>, cached);
+        re-exports never re-synthesize : lossless master; cheap
+        transcodes; deterministic source.
+      C.2.2 The job encodes only the requested format : no master; a
+        later format = re-synthesis (slow) or impossible.
+      C.2.3 Encode all formats eagerly : triple work per job; wasted
+        encodes.
+    DECIDED: [2.6]-C.2.1 — the WAV is the master (lossless, native
+    rate); every export format is a transcode from it; the transcode
+    is cached in outputs/ under the same output_id. The master stays
+    internal — it is not downloadable (if that changes, an appendium
+    exposes it as a third export).
+    Rejected: C.2.2, C.2.3.
+
+  C3 — [2.6]-C.3 — The delivery surface
+    [3.1] serves HTTP; [4.5] plays and offers a download. What does
+    [2.6]'s contract say about delivery?
+      C.3.1 [2.6] hands a file + the ExportResult; [3.1] serves it
+        (FileResponse / StreamingResponse) — inline playback and
+        download are header/route choices in [3.1] : boundary clean;
+        the HTTP is not [2.6]'s.
+      C.3.2 [2.6] streams the bytes : couples the encoder to HTTP.
+      C.3.3 [2.6] defines the endpoints : the encoder owns routes —
+        wrong layer.
+    DECIDED: [2.6]-C.3.1 — [2.6] delivers a file and a record; the
+    transport is [3.1]'s.
+    Rejected: C.3.2, C.3.3.
+
+  C4 — [2.6]-C.4 — Who triggers the encode
+    The synthesis job ([2.5]) ends with a validated SynthesisResult.
+    Does the encode happen inside that job, or as a separate
+    job/step?
+      C.4.1 The synthesis job ends with the encode: validate → write
+        canonical WAV → transcode if the requested format differs →
+        done; one job, one user action : one action, one result; the
+        user's "synthesize" yields a downloadable audio.
+      C.4.2 A separate export job per format : an extra job per
+        format; the user waits twice.
+      C.4.3 Encode synchronously in the API : the API blocks; the
+        encoder is CPU-bound.
+    DECIDED: [2.6]-C.4.1 — the encode is the last step of the
+    synthesis job (the requested format is a parameter of it); a later
+    format request is a short transcode-only job or a sync call —
+    [3.4]/[3.1] decide.
+    Rejected: C.4.2, C.4.3.
+
+  ── Part D — BOUNDARIES & RESERVED SHAPES ───────────────────────────────
+
+  D1 — [2.6]-D.1 — What [2.6] is NOT
+    The pipeline's step boundaries — [2.5] validates; [2.4] is the
+    artifact; [2.2] owns the profile row; [3.4] the job state;
+    [3.1] the HTTP.
+      D.1.1 Not validation (it encodes something already known-good —
+        [2.5]-C.2.1); not synthesis; not the artifact; not input
+        preprocessing; does not touch the profile row or job state;
+        does not do HTTP : boundaries clean; each concern in its home.
+      D.1.2 Re-validate the encoded file : duplicated checks;
+        [2.5]-C.2.1 chose one home.
+      D.1.3 Update the profile row / job record : [2.2]'s / [3.4]'s
+        work.
+    DECIDED: [2.6]-D.1.1 — the encoder is the tail of the pipeline:
+    SynthesisResult in, file + ExportResult out; nothing else.
+    Rejected: D.1.2, D.1.3.
+
+  D2 — [2.6]-D.2 — Excluded formats
+    Objective 3 says "open-source/non-proprietary". Which common
+    formats are excluded and why?
+      D.2.1 Excluded: AAC/M4A (active patent pools), WMA
+        (Microsoft-proprietary) — not built, not promised. MP3 is
+        INCLUDED per A.1 (patents expired 2017; proprietary history
+        noted).
+      D.2.2 Include AAC/M4A : the phone-native format; proprietary
+        codec — out.
+      D.2.3 Include WMA : proprietary — out.
+    DECIDED: [2.6]-D.2.1 — AAC/M4A and WMA excluded with the reason
+    stated. MP3's inclusion is the engineer's reading of obj.3: free
+    to use since 2017.
+    Rejected: D.2.2, D.2.3.
+
+  D3 — [2.6]-D.3 — Reserved shapes
+    Aspect 7 — design the shape, build at the phase that triggers it;
+    dollarTracker will want per-capability gates.
+      D.3.1 Reserved, not built: additional formats; per-request
+        bitrate/quality knobs; bitrate tiers (a premium axis at
+        dollarTracker); an outputs table / library metadata at
+        commercial; batch/zip export : shapes named; nothing dormant.
+      D.3.2 Build the tiers/knobs now : speculative; dollarTracker
+        decides.
+      D.3.3 Name nothing : a later feature = a redesign.
+    DECIDED: [2.6]-D.3.1 — the format set is a constant
+    (EXPORT_FORMATS = ["mp3","ogg"]), so a new format is a constant +
+    a handler; the tiers are dollarTracker's.
+    Rejected: D.3.2, D.3.3.
+
+  D4 — [2.6]-D.4 — Deterministic encoding
+    Aspect 6 — same input → same output. ffmpeg can embed
+    encoder-version/date metadata in FLAC/OGG. Same audio + same
+    params should produce the same bytes.
+      D.4.1 Strip metadata on encode (-map_metadata -1): no
+        timestamps, no encoder tags; same input + same params → same
+        bytes : reproducible; a rebuild reproduces the file.
+      D.4.2 Leave ffmpeg defaults (encoder tags embedded) : files
+        differ per encoder version; weaker reproducibility.
+      D.4.3 No determinism claim : breaks aspect 6 for outputs.
+    DECIDED: [2.6]-D.4.1 — metadata stripped; the output is
+    deterministic from (audio, format, constants).
+    Rejected: D.4.2, D.4.3.
+
+
+WHERE
+  STAGE
+    Phase 2 — Backend — Voice Cloning & TTS Pipeline. The last stage —
+    encoding the validated SynthesisResult and delivering the file.
+  POSITION
+    Phase 2, after [2.5] (TTS synthesis — hands the validated result);
+    before [3.1] (the API — serves the file) and [4.5] (the synthesis
+    UI — triggers the export and downloads). Phase 2 ends here.
+  PREDECESSOR
+    [2.5]-C.1.1 (the in-memory SynthesisResult); [2.5]-C.2.1 (the
+    validation gate is in [2.5] — no re-validation); [2.5]-A.5.1 (the
+    native rate); [2.5]-D.4.1 (synthesis does not encode); [1.3]-B.2.1
+    (the result shape); [1.3]-B.3.1 (InferenceRuntimeError); [2.2]-
+    A.3.1 (the profile dirs); [2.2]-B.2.1 (hard delete); [0.2] (ffmpeg
+    in the stack); [0.5] (data/ ownership); [0.1] A9.4 (temp
+    isolation); [0.7] (constants policy).
+  SUCCESSOR
+    [3.1] API (the download endpoint; Content-Disposition; the
+    ExportResult fields); [3.4] job queue (the job record carries the
+    path; the transcode-only job if any); [4.5] synthesis UI (play,
+    format selector, download); devTracker (the encoder module, the
+    constants, the ffmpeg invocation); deployTracker (ffmpeg presence
+    on the target); commercial phase (bitrate tiers, per-request
+    knobs, batch export, an outputs table, possibly MP3's re-open —
+    already included).
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : a validated SynthesisResult (float32 ndarray +
+                         sample_rate); a target format (mp3 | ogg;
+                         default mp3); the output_id (UUID).
+  Processing           : write the canonical WAV master
+                         (<output_id>.wav) from the array; if the
+                         requested format differs, transcode from the
+                         master to <output_id>.<ext> (cached); ffmpeg
+                         via stdin (raw float32 PCM), -map_metadata -1;
+                         assemble the ExportResult record.
+  Output               : files under data/profiles/<id>/outputs/; an
+                         ExportResult record (output_id, path,
+                         format, sample_rate, duration_s, size_bytes).
+  Software / libraries : ffmpeg (system binary — both formats);
+                         numpy (the array → raw PCM); constants
+                         (MP3_BITRATE_KBPS, OGG_QUALITY).
+  Pipeline position    : Phase 2 — voice pipeline — the final stage
+                         (between synthesis [2.5] and the API [3.1]).
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  [2.5] handed a validated SynthesisResult in memory and explicitly
+  did not encode or write files ([2.5]-D.4.1). Objective 3 requires
+  export in open/non-proprietary formats. [0.7] used a format list as
+  an example constant; the real set is decided here. [2.2]'s profile
+  dirs had no outputs home; [0.1] A9.4's temp dir is cleaned before a
+  download could happen. During consultation the engineer amended the
+  recommended format set — from WAV + FLAC + OGG/Vorbis to MP3 + OGG
+  (two lossy formats), with the WAV kept as an internal master. The
+  trade-off of the amendment — no lossless export, a proprietary-
+  history format included — was discussed and accepted: MP3's patents
+  expired 2017; the WAV master stays internal for transcodes.
+
+Suggestions (if any)
+  A.1 format set    : MP3 + OGG/Vorbis (chosen, amended) / WAV+FLAC+OGG
+                      / lossless only / add AAC
+  A.2 OGG codec     : Vorbis .ogg (chosen, amended) / Opus .opus /
+                      both
+  A.3 default       : MP3 (chosen, amended) / OGG / WAV / no default
+  A.4 parameters    : named constants (chosen) / per-request knobs /
+                      literals
+  A.5 tool          : ffmpeg for both (chosen) / soundfile+ffmpeg /
+                      soundfile only
+  B.1 output home   : per-profile outputs/ dir (chosen) / temp with
+                      TTL / encode on demand
+  B.2 filename      : <output_id>.<ext> UUID (chosen) / slug+timestamp
+                      / sequence
+  B.3 retention     : persist with the profile (chosen) / TTL /
+                      delete endpoint
+  C.1 handover      : ExportResult record + path (chosen) / bytes /
+                      path only
+  C.2 master        : canonical WAV master + cached transcode
+                      (chosen) / requested format only / encode all
+  C.3 delivery      : file + record, [3.1] serves (chosen) / [2.6]
+                      streams / [2.6] defines endpoints
+  C.4 trigger       : encode at the end of the synthesis job (chosen)
+                      / separate export job / sync in the API
+  D.1 boundaries    : not validation/synthesis/artifact/preprocessing/
+                      row/state/HTTP (chosen) / re-validate / update
+                      state
+  D.2 exclusions    : AAC/M4A, WMA (chosen) / include AAC / include
+                      WMA
+  D.3 reserved      : formats, knobs, tiers, outputs table, batch
+                      (chosen) / build now / name nothing
+  D.4 determinism   : strip metadata (chosen) / ffmpeg defaults / no
+                      claim
+
+Recommendation
+  Adopt the chosen items. The export set is MP3 + OGG/Vorbis (the
+  engineer's amended set — MP3 for universal playback, OGG/Vorbis for
+  the open stack; the WAV master internal); OGG = Vorbis (.ogg);
+  default = MP3; parameters are named constants (native rate, no
+  resample; MP3 bitrate; OGG quality); ffmpeg for both with
+  -map_metadata -1. A per-profile outputs/ dir
+  (data/profiles/<id>/outputs/) with <output_id>.<ext> UUID filenames;
+  persist until the profile is deleted. The encoder returns an
+  ExportResult record; the job always writes the canonical WAV master
+  and transcodes to the requested format (cached); the encode is the
+  last step of the synthesis job; [3.1] serves the file. Boundaries:
+  not validation, not synthesis, not the artifact; exclusions named;
+  reserved shapes kept; metadata stripped for determinism.
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations across the four
+  parts with one amendment (the format set: MP3 + OGG/Vorbis instead
+  of WAV + FLAC + OGG; the WAV master kept internal):
+  [2.6]-A.1.1 (amended), A.2.1 (amended), A.3.1 (amended), A.4.1,
+  A.5.1, B.1.1, B.2.1, B.3.1, C.1.1, C.2.1, C.3.1, C.4.1, D.1.1,
+  D.2.1, D.3.1, D.4.1.
+  Reason : filters — obj.3's reading (MP3 free since 2017; OGG open);
+  no re-validation; durability across the job boundary; the profile's
+  hard delete covers outputs; no magic numbers; deterministic
+  encoding; no new dependencies; learner-legibility. The amendment was
+  discussed: no lossless export; the internal WAV master is retained
+  so a future format is a transcode, not a re-synthesis.
+
+Contribution to pipeline
+  Phase 2 (voice pipeline) — the final stage: SynthesisResult →
+  encoded export file.
+
+Expected output
+  A complete encoding/export design — format set, parameters, tool,
+  output home, filename, retention, handover record, master +
+  transcode, delivery, trigger, boundaries, reserved shapes,
+  determinism. Handles [2.6]-A.1 … [2.6]-D.4 for citation. Plus [2.2]
+  appendium A4 (the outputs/ dir).
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — Format set & encoding
+
+  [2.6]-A.1.1   Export format set = MP3 + OGG/Vorbis (two lossy
+                formats). The WAV master ([2.6]-C.2.1) stays internal
+                on disk — not an export. EXPORT_FORMATS =
+                ["mp3","ogg"] (the [0.7] example list was illustrative
+                and is superseded).
+  [2.6]-A.2.1   OGG codec = Vorbis; extension .ogg. (Opus/.opus
+                rejected — a naming mismatch.)
+  [2.6]-A.3.1   Default format = MP3 (widest playback); OGG the open
+                alternative.
+  [2.6]-A.4.1   Parameters as named constants: sample rate = the
+                result's native rate (no resample); MP3_BITRATE_KBPS
+                (e.g. 128); OGG_QUALITY (e.g. 4). No literals.
+  [2.6]-A.5.1   ffmpeg for both — one invocation pattern: pipe raw
+                float32 PCM via stdin, write the file,
+                -map_metadata -1. soundfile stays for the [2.1]
+                input direction.
+
+Part B — Output artefact & location
+
+  [2.6]-B.1.1   Per-profile outputs/ dir:
+                data/profiles/<id>/outputs/<output_id>.<ext>. Persistent;
+                parallel to raw/samples/voice; deleted with the profile
+                ([2.2]-B.2.1). ([2.2] appendium A4 adds the dir.)
+  [2.6]-B.2.1   Filename <output_id>.<ext> — a UUID per synthesis
+                output; the WAV master and its transcode share the
+                id, differ by extension. No outputs DB table — the job
+                record ([3.4]) carries the path; the dir listing is
+                the index.
+  [2.6]-B.3.1   Persist until the profile is deleted — the hard
+                delete ([2.2]-B.2.1) removes the outputs dir; no TTL,
+                no separate endpoint. Encode temp files stay under
+                data/tmp/job_<id>/ per [0.1] A9.4.
+
+Part C — Delivery contract
+
+  [2.6]-C.1.1   ExportResult record: output_id, path, format,
+                sample_rate, duration_s, size_bytes. [3.1] serves
+                `path` (its header choice — inline vs attachment —
+                is [3.1]'s).
+  [2.6]-C.2.1   The job ALWAYS writes the canonical WAV master
+                (<output_id>.wav, internal — not an export); a non-WAV
+                request is a cached transcode from the master
+                (<output_id>.<ext>); re-exports never re-synthesize.
+  [2.6]-C.3.1   [2.6] hands a file + the ExportResult; [3.1] serves
+                it (FileResponse / StreamingResponse); the transport
+                is [3.1]'s.
+  [2.6]-C.4.1   The encode is the last step of the synthesis job
+                (validate → write canonical WAV → transcode if the
+                requested format differs → done); a later format
+                request is a short transcode-only job or a sync call —
+                [3.4]/[3.1] decide.
+
+Part D — Boundaries & reserved shapes
+
+  [2.6]-D.1.1   [2.6] is NOT validation, NOT synthesis, NOT the
+                artifact, NOT input preprocessing; does not touch the
+                profile row or the job state; does not do HTTP.
+                SynthesisResult in → file + ExportResult out.
+  [2.6]-D.2.1   Excluded formats: AAC/M4A (active patent pools), WMA
+                (Microsoft-proprietary). MP3 is included per A.1
+                (patents expired 2017; proprietary history noted).
+  [2.6]-D.3.1   Reserved, not built: additional formats; per-request
+                bitrate/quality knobs; bitrate tiers (a dollarTracker
+                premium axis); an outputs table / library metadata at
+                commercial; batch/zip export.
+  [2.6]-D.4.1   Deterministic encoding: strip metadata
+                (-map_metadata -1); same audio + same params → same
+                bytes.
+
+Teaching captured (not decisions)
+
+  The format-set amendment — why MP3 + OGG, not WAV + FLAC + OGG
+    The [0.7] example constant listed WAV, FLAC, OGG as illustrative
+    "open formats". The engineer narrowed the EXPORT set to MP3 + OGG
+    (two lossy formats) — obj.3's "open/non-proprietary" read as
+    "free to use / open": MP3's patents expired in 2017 (free to use,
+    with a proprietary history); OGG/Vorbis is open. The WAV is kept
+    as an INTERNAL master, not an export — so a future format request
+    is a transcode (cheap) and never a re-synthesis (CPU). The trade:
+    no downloadable lossless file; a smaller, more universal export
+    set.
+
+  OGG is a container; the codec is the decision
+    Ogg is a Xiph container — the audio inside is Vorbis or Opus. The
+    extension follows the codec: .ogg (Vorbis) / .opus (Opus). The
+    engineer's "ogg" implies Vorbis; Opus is the IETF speech standard
+    (RFC 6716, royalty-free, better quality per bitrate) but its
+    extension does not match the "ogg" naming. Vorbis was chosen —
+    the naming matches, the playback support is universal.
+
+  Why the output needs a dir outside temp (B.1.1)
+    [0.1] A9.4 cleans data/tmp/job_<id>/ on job completion or
+    failure. A download happens AFTER the job — so a file in temp
+    would be gone before the user clicked. The outputs dir is the
+    durable home: per-profile (so the hard delete [2.2]-B.2.1 covers
+    it), UUID-named (collision-free), persistent until the profile
+    dies.
+
+  The master + transcode pattern (C.2.1)
+    The SynthesisResult is in memory only inside the job ([2.5]-
+    C.1.1). The job always writes the WAV master — lossless, native
+    rate, internal. A requested format (MP3 or OGG) is a transcode
+    from that master. A later format request never re-synthesizes:
+    either it reuses a cached transcode (same output_id, same
+    extension) or transcodes from the master. Cost: two files on disk
+    per output at most (master + one cached transcode). Saving:
+    re-export is a subprocess, not a CPU inference.
+
+  Why the encode is inside the synthesis job (C.4.1)
+    One user action ("synthesize") should produce one downloadable
+    result. The synthesis job's tail — validate ([2.5]-C) → write
+    master → transcode the requested format — gives the user a
+    finished audio in one step. A separate export job would mean the
+    user waits twice; a sync encode in the API would block the
+    request.
+
+  Determinism for encoded files (D.4.1)
+    Aspect 6 — same input → same output. ffmpeg can embed
+    encoder-version and date metadata in its output. Stripping with
+    -map_metadata -1 removes those tags: same audio + same params →
+    same bytes. A rebuild reproduces the same file — reproducible in
+    the strict sense, not just audibly identical.
+
+  The boundary with [2.5] — no re-validation
+    [2.5]-C.2.1 chose [2.5] as the validation gate's home — before
+    the result leaves synthesis. [2.6] encodes something already
+    known-good; a second validation here would be a duplicated check
+    with a second source of truth. The gate is one, in [2.5].
+
+  Cross-references (as applied)
+    - [0.1] obj.3 — the export requirement — Part A
+    - [0.1] A9.4 — temp rule — B.3.1
+    - [0.2] — ffmpeg + soundfile — A.5.1
+    - [0.5] — data/ ownership — B.1.1
+    - [0.7] — constants; no magic numbers — A.4.1
+    - [1.3]-B.2.1 — SynthesisResult shape — C.1.1
+    - [1.3]-B.3.1 — InferenceRuntimeError — D.1.1
+    - [2.1]-B.1.1 — the input direction (decode) — A.5.1
+    - [2.2]-A.3.1 — the profile dirs — B.1.1 (appendium A4)
+    - [2.2]-B.2.1 — hard delete — B.1.1 / B.3.1
+    - [2.5]-C.1.1 — the in-memory handover — C.1.1
+    - [2.5]-C.2.1 — the gate's home — D.1.1
+    - [2.5]-A.5.1 — the native rate — A.4.1
+    - [2.5]-D.4.1 — synthesis does not encode — Part C
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - [3.1] API — the download endpoint; Content-Disposition; serving
+    FileResponse / StreamingResponse; the ExportResult fields
+  - [3.4] job queue — the job record carries the path; a transcode-only
+    job if any; the job record's ExportResult fields
+  - [4.5] synthesis UI — play; format selector; download
+  - devTracker — the encoder module; the constants (MP3_BITRATE_KBPS,
+    OGG_QUALITY); the ffmpeg invocation (stdin pipe,
+    -map_metadata -1); the outputs dir creation
+  - deployTracker — ffmpeg presence on the target (already required
+    by [2.1])
+  - [2.2] appendium A4 — the outputs/ dir (produced alongside this
+    writeup)
+  - Commercial phase — bitrate tiers (dollarTracker); per-request
+    knobs; batch/zip export; an outputs table / library metadata;
+    possibly exposing the WAV master as a third export
+  - Tick [2.6] (writeup accepted) — pending user confirm
+  - Tick 0.1–0.8 + 1.1 + 1.2 + 1.3 + 2.1 + 2.2 + 2.3 + 2.4 + 2.5 —
+    still pending user confirm
+
+================================================================================
+END OF [2.6] AUDIO ENCODING & EXPORT
+================================================================================
