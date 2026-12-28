@@ -1,0 +1,727 @@
+================================================================================
+[3.4] — JOB QUEUE HANDLING
+companion writeup to designTracker [3.4]
+================================================================================
+
+WHAT
+  IDENTITY
+    The async execution layer — the job record (its schema, its home in
+    the SQLite jobs table, its lifecycle vocabulary, its retention),
+    the queue machinery (the enqueue API, the serial dispatcher, the
+    duplicate rejection, the profile-delete cancel, the restart sweep,
+    the temp dir owner, the job id), the progress/callback wiring, the
+    read surface the polling hits, the boundaries and the reserved
+    shapes.
+  SCOPE
+    Includes: the job record fields; the five-state status vocabulary;
+    where the record lives (the SQLite jobs table — an appendium to
+    [2.2]); the retention (cascade with the profile delete; no TTL);
+    the enqueue API the routers call; the serial dispatcher; the
+    per-profile per-kind duplicate rejection; the profile-delete cancel
+    (queued → cancelled; running → flag the service checks); the
+    startup sweep; the temp dir owner; the job id type; the callback
+    closure; the progress fields; the GET /jobs/{job_id} response
+    shape; the result field; what [3.4] is NOT; the reserved shapes.
+    Excludes: the services themselves ([2.3], [2.5], [2.6]); the
+    polling transport and policy ([3.2]-B); the store's jobs map
+    ([3.3]); the route definition and the error code set ([3.1]); the
+    callback wiring inside the services ([2.3]-B.2.1 / [2.5]-B.3.1 —
+    the queue wires it); the adapters ([1.3]); the UI ([4.x]).
+  QUESTION
+    Given that [2.3]-B.1.1 and [2.5]-B.1.1 settled that both slow
+    operations are offloaded to the [3.4] queue (the API returns a job
+    id), that [2.3]-B.5.1 and [2.5]-B.2.1 settled one serial queue,
+    that [0.1] A9.3 settled the callback pattern, that [3.1]-D.1.1
+    gave [3.4] the job record schema, the dispatcher and the callback
+    wiring, and that [3.2]-B.3.1's subscribeJob delivers (status,
+    phase, progress, error?, result?) — what is the record, where does
+    it live, what runs the jobs, and what does the polling read?
+  SETTLED FORM
+    Part A — the full record (job_id, kind, profile_id, status, phase,
+    progress, error?, result?, created_at, started_at, finished_at);
+    the five-state vocabulary; the SQLite jobs table (SQLAlchemy +
+    Alembic — a [2.2] appendium A5); terminal records cascade with the
+    profile delete, no TTL.
+    Part B — enqueue(kind, profile_id, payload) -> job_id (the
+    duplicate check lives there → 409); a ThreadPoolExecutor
+    (max_workers=1) as the serial guarantee; per-profile per-kind
+    duplicate rejection; the profile-delete cancel (queued →
+    cancelled; running → a flag the service checks at the per-sample
+    boundary); the startup sweep (any queued/running record → failed
+    "interrupted", temp cleaned); the dispatcher owns the temp dir;
+    job id = UUID v4.
+    Part C — the dispatcher builds a progress_cb closure that writes
+    the record; the service never imports the queue; progress fields
+    phase + progress (0–100); GET /jobs/{job_id} returns the full
+    record; result = the ExportResult (synthesis) or null
+    (calibration).
+    Part D — [3.4] is not the services, the polling transport, the
+    store, the route, the services' callback wiring; reserved: a
+    jobs-list endpoint, SSE push, concurrency > 1, a TTL.
+
+
+WHY
+  DEMAND
+    [2.3]-B.1.1 and [2.5]-B.1.1 both say the API returns a job id and
+    points at the [3.4] queue. [2.3]-B.2.1 settled the callback
+    contract (the module never imports the queue) — the queue wires
+    it. [2.3]-B.3.1 / [2.5]-B.3.1 settled the progress signals (phase
+    names + percentage). [2.3]-B.4.1 settled the temp rule
+    (data/tmp/job_<id>/ cleaned on completion or failure). [2.3]-B.5.1
+    settled the serial queue and the duplicate rejection; [2.5]-B.2.1
+    says synthesis joins the same serial queue. [2.3]-C.3.1 says the
+    job record carries the error; [2.5]-C.4.1 the gate failure lands
+    in the job record. [2.2]-B.2.1 says the profile delete cancels
+    in-flight jobs. [3.1]-D.1.1 gave [3.4] the record schema, the
+    dispatcher and the wiring. [3.2]-B.3.1's subscribeJob delivers the
+    status shape. [3.3]-C.1.1 says the store's JobStatus is a subset
+    of the record. [1.2]-B.2.2's restart: on-failure:5 and [2.2]'s
+    SQLite substrate are the facts that decide the record's home.
+    What remained open: the record's fields; the status words; the
+    home (in-memory vs a table); retention; the enqueue API; the
+    dispatcher; the duplicate scope; the delete cancel; the restart
+    behaviour; the temp owner; the id type; the closure; the read
+    shape; the result field; the boundaries.
+  OBJECTIVE TIE
+    0.1 obj.5 (simple GUI — one job map, one serial discipline, one
+    status read); obj.7 (commercial posture — the jobs table is the
+    shape a jobs-list endpoint would read).
+  IF UNDECIDED
+    The record has no schema — the route returns whatever the store
+    hopes; the record is lost on restart — the client polls a running
+    job forever; the duplicate rejection has no scope — the same
+    profile queues two calibrations; the delete leaves queued jobs
+    that run against a deleted profile; the temp dir has two owners;
+    the callback is wired in two places; the result is untyped.
+  FILTERS
+    (a) the callback pattern holds ([0.1] A9.3); (b) the serial
+    guarantee ([2.3]-B.5.1, [1.2]-C.3.1) is structural; (c) a restart
+    tells the truth (not a 404, not a forever-running); (d) the
+    record is self-sufficient for the terminal UI; (e) the DB layer
+    already exists ([2.2]-A.2.2 — SQLite) — the table is a migration;
+    (f) no new dependency; (g) learner-legibility.
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [0.1] A9.2 — progress reporting first-class
+    - [0.1] A9.3 — the callback pattern — the module never imports
+      the queue
+    - [0.1] A9.4 — per-job temp isolation: data/tmp/job_<id>/ cleaned
+      on completion or failure
+    - [1.2]-C.2.1 — one process loads the project's models
+    - [1.2]-C.3.1 — one container at a time
+    - [1.2]-B.2.2 — restart: on-failure:5 (the crash-recovery path)
+    - [1.2]-B.3.2 — RAM 16 GB cap
+    - [1.3]-A.2.1 — sync interface functions; the caller offloads
+    - [2.2]-A.2.2 — SQLite for metadata (the substrate)
+    - [2.2]-A.4.1 — tables profiles, samples, meta; Alembic
+      migrations
+    - [2.2]-B.1.1 — the 3-state machine
+    - [2.2]-B.2.1 — on profile delete: in-flight jobs cancelled
+    - [2.3]-B.1.1 — calibration offloaded; the API returns a job id
+    - [2.3]-B.2.1 — optional progress_cb; the queue wires it
+    - [2.3]-B.3.1 — phase names + per-sample counter
+    - [2.3]-B.4.1 — temp rule
+    - [2.3]-B.5.1 — serial queue + the per-profile duplicate
+      rejection
+    - [2.3]-C.3.1 — failure: state unchanged, error in the job
+      record, temp cleaned, previous ref intact
+    - [2.5]-B.1.1 — synthesis offloaded
+    - [2.5]-B.2.1 — the same serial queue
+    - [2.5]-B.3.1 — phases
+    - [2.5]-B.4.1 — temp
+    - [2.5]-C.4.1 — gate failure → InferenceRuntimeError; the job
+      record carries the failure
+    - [2.6]-C.4.1 — the encode is the tail of the synthesis job
+    - [2.6]-C.1.1 — ExportResult (output_id, path, format,
+      sample_rate, duration_s, size_bytes)
+    - [3.1]-A.1.1 — GET /jobs/{job_id}
+    - [3.1]-D.1.1 — [3.4] owns the record schema, the dispatcher, the
+      callback wiring; the route is the baseline status read
+    - [3.2]-B.3.1 — subscribeJob(jobId, onUpdate); the status shape
+    - [3.2]-B.2.1 — polling: 1s while queued/running, stop at
+      terminal
+    - [3.3]-C.1.1 — the store's JobStatus is a subset of the record
+    - [3.3]-C.3.1 — on terminal: unsubscribe, retain, invalidate
+    - [3.3]-C.4.1 — a reload orphans the job (the record remains; the
+      UI lost the id)
+
+
+HOW
+
+  ── Part A — THE JOB RECORD & ITS LIFECYCLE ────────────────────────────
+
+  A0 — What the queue is for
+    [2.3]-B.1.1 and [2.5]-B.1.1 offloaded the two slow operations to
+    the [3.4] queue; the API returns a job id. The queue is the
+    record (what the polling reads), the dispatcher (what runs the
+    jobs), and the callback closure (how progress reaches the
+    record) — inside the one Python process ([1.2]-C.2.1). It runs
+    the services ([2.3], [2.5], [2.6]); it does not implement them.
+
+  A1 — [3.4]-A.1 — The job record fields
+    [3.2]-B.3.1's status shape is (status, phase, progress, error?,
+    result?); [3.1]-A.1.1 says the route returns "job status +
+    progress + result ref". But the queue itself needs the job's kind
+    (calibration / synthesis), its profile (for the duplicate
+    rejection, the delete cancel, the invalidation), and its times.
+      A.1.1 Full record: job_id, kind, profile_id, status, phase,
+        progress, error?, result?, created_at, started_at,
+        finished_at : ~10 fields; the store reads a subset; everything
+        the queue, the route and the UI need.
+      A.1.2 The [3.2] status shape only : minimal wire; no kind, no
+        profile — the duplicate rejection and the delete cancel cannot
+        find the job.
+      A.1.3 Full record + a payload echo : audit; the payload can hold
+        the whole text — duplicated data.
+    DECIDED: [3.4]-A.1.1 — the record carries identity, ownership,
+    state, progress and times; the wire reads what it needs.
+    Rejected: A.1.2, A.1.3.
+
+  A2 — [3.4]-A.2 — The status vocabulary
+    [3.2]-B.2.1's polling stops at a terminal state (completed /
+    failed / cancelled); [2.2]-B.2.1 makes the profile delete cancel
+    in-flight jobs.
+      A.2.1 queued → running → completed | failed | cancelled (five
+        states) : matches the words already in [3.2] and [2.2].
+      A.2.2 queued | running | terminal + an outcome field : three
+        states + one field to read twice.
+      A.2.3 queued | running | done (with a success flag) : "failed"
+        is not a state.
+    DECIDED: [3.4]-A.2.1 — the five words the siblings already use;
+    one field the UI switches on.
+    Rejected: A.2.2, A.2.3.
+
+  A3 — [3.4]-A.3 — Where the record lives (THE FORK)
+    [2.2]-A.2.2 settled SQLite for metadata (profiles, samples, meta)
+    via SQLAlchemy + Alembic; [0.4]'s database layer exists.
+    [1.2]-B.2.2's restart: on-failure:5 means a restart can happen
+    mid-job. [3.3]-C.4.1 reserved a jobs-list endpoint. In-memory or
+    a table?
+      A.3.1 SQLite table jobs (SQLAlchemy + an Alembic migration) :
+        persists across a restart; the startup sweep can mark orphans;
+        a future jobs-list reads it; one migration.
+      A.3.2 In-memory dict only : simplest; a restart loses the
+        record → the poll gets 404 (a defined but uninformative
+        outcome); a jobs-list cannot be built.
+      A.3.3 In-memory + a JSON file per job : two stores to keep in
+        sync.
+    DECIDED: [3.4]-A.3.1 — the DB layer already exists; a restart
+    should leave a record that tells the truth ("failed:
+    interrupted"), not a 404. The jobs table is added by [2.2]
+    appendium A5 (produced alongside this writeup).
+    Rejected: A.3.2, A.3.3.
+
+  A4 — [3.4]-A.4 — Retention of terminal records
+    [3.3]-C.3.1 — the store retains the terminal record until
+    dismissal. The [3.4] record — how long?
+      A.4.1 Cascade with the profile delete; otherwise kept :
+        [2.2]-B.2.1's hard delete removes the profile's rows — the
+        job rows go too; a solo DB is tiny.
+      A.4.2 A TTL (e.g. 7 days) : bounded; a sweeper; nothing needs
+        it.
+      A.4.3 Keep forever, never cascade : orphaned rows after a
+        delete.
+    DECIDED: [3.4]-A.4.1 — no TTL at self-consumption; the profile's
+    delete is the only cleanup; a TTL is a reserved shape.
+    Rejected: A.4.2, A.4.3.
+
+  ── Part B — THE QUEUE, THE DISPATCHER & THE ENQUEUE API ────────────────
+
+  B1 — [3.4]-B.1 — The enqueue API
+    [2.3]-A.3.1 — validation fail-fast at the API boundary;
+    [2.3]-B.1.1 — the API returns a job id; [2.3]-B.5.1 — the
+    duplicate rejection. What does the router call?
+      B.1.1 The queue exposes enqueue(kind, profile_id, payload) ->
+        job_id; the duplicate check lives there (a conflict the router
+        maps to 409); the API-boundary validation stays in the router
+        : one call; the router owns the wire, the queue owns the job.
+      B.1.2 A JobService between router and queue : an extra layer for
+        a two-step call.
+      B.1.3 The router calls the service; the service enqueues itself :
+        the service imports the queue — breaks [0.1] A9.3.
+    DECIDED: [3.4]-B.1.1 — the router validates and maps; the queue
+    creates the record and enqueues.
+    Rejected: B.1.2, B.1.3.
+
+  B2 — [3.4]-B.2 — The dispatcher shape
+    One process ([1.2]-C.2.1); [1.3]-A.2.1 — sync interface
+    functions, the caller offloads; the serial queue ([2.3]-B.5.1).
+      B.2.1 ThreadPoolExecutor(max_workers=1) — the serial guarantee
+        is the pool size; the worker is a thread (the event loop stays
+        free); stdlib : serial by construction; stdlib; shutdown
+        handled.
+      B.2.2 A worker thread + queue.Queue : more control; more code.
+      B.2.3 asyncio.Queue + a background task + to_thread : the same
+        thread, wrapped in asyncio.
+      B.2.4 Starlette BackgroundTasks : runs after the response; no
+        job id; no serial guarantee.
+    DECIDED: [3.4]-B.2.1 — one stdlib call gives the serial
+    guarantee the queue was designed around.
+    Rejected: B.2.2, B.2.3, B.2.4.
+
+  B3 — [3.4]-B.3 — The duplicate rejection scope
+    [2.3]-B.5.1 — "a second calibration for the same profile while one
+    is queued/running"; [2.5]-B.2.1 — the same serial queue.
+      B.3.1 Per-profile, per-kind: a second calibration while a
+        calibration is queued/running → 409; a synthesis and a
+        calibration for the same profile may coexist (serial — one
+        after the other) : [2.3]-B.5.1's wording; the synthesis reads
+        a reference the calibration does not touch until it completes.
+      B.3.2 Per-profile, any kind: one job per profile at a time :
+        stricter; blocks a synthesis while a calibration runs.
+      B.3.3 Global: one job at a time : the serial queue already does
+        that at run time; a global reject would refuse a queued job.
+    DECIDED: [3.4]-B.3.1 — per-kind; the serial queue orders the rest.
+    Rejected: B.3.2, B.3.3.
+
+  B4 — [3.4]-B.4 — The profile-delete cancel
+    [2.2]-B.2.1 — on profile delete, in-flight calibration jobs
+    cancelled/rejected.
+      B.4.1 The delete route calls queue.cancel_for_profile(profile_id):
+        queued records → cancelled (the dispatcher skips them); the
+        running job's record → cancelled + a flag the service checks
+        at the per-sample boundary : queued ones are cheap; the running
+        one stops at the next boundary.
+      B.4.2 Refuse the delete while a job is running : the user must
+        wait; a blocked delete.
+      B.4.3 Delete the job rows silently : the client's poll gets 404.
+    DECIDED: [3.4]-B.4.1 — a flag the service reads; the dispatcher
+    skips cancelled records.
+    Rejected: B.4.2, B.4.3.
+
+  B5 — [3.4]-B.5 — The restart sweep (WHY THE TABLE)
+    [1.2]-B.2.2's on-failure:5 — a restart happens after a crash; with
+    the record persisted (A.3.1) a queued/running record survives the
+    restart that killed the job.
+      B.5.1 On startup: every record still queued/running → failed
+        with the code interrupted; its temp dir cleaned : the record
+        tells the truth; the poll sees a terminal state.
+      B.5.2 Leave them : the client polls a running job forever.
+      B.5.3 Delete them : the client gets 404.
+    DECIDED: [3.4]-B.5.1 — the sweep is the reason the record
+    persists; without it A.3.1 is pointless.
+    Rejected: B.5.2, B.5.3.
+
+  B6 — [3.4]-B.6 — The temp dir owner
+    [0.1] A9.4 — data/tmp/job_<id>/ cleaned on completion or failure.
+      B.6.1 The dispatcher owns the lifecycle: creates
+        data/tmp/job_<id>/ when the job starts, removes it when the
+        job ends (success or failure); the startup sweep removes
+        leftovers : one owner; the service just writes inside.
+      B.6.2 The service creates and cleans : each service repeats the
+        rule.
+      B.6.3 Both : a race.
+    DECIDED: [3.4]-B.6.1 — the queue owns the directory; the service
+    writes inside it.
+    Rejected: B.6.2, B.6.3.
+
+  B7 — [3.4]-B.7 — The job id type
+    [2.2]-A.1.1 used UUID for profiles; [2.6]-B.2.1 for output_id.
+      B.7.1 UUID v4 : the same pattern as profiles and outputs.
+      B.7.2 A short id : shorter URLs; a collision risk to manage.
+    DECIDED: [3.4]-B.7.1 — one id convention across the app.
+    Rejected: B.7.2.
+
+  ── Part C — PROGRESS, CALLBACKS & THE READ SURFACE ─────────────────────
+
+  C1 — [3.4]-C.1 — The callback wiring
+    [2.3]-B.2.1 — optional progress_cb; the queue wires it;
+    [0.1] A9.3 — the module never imports the queue.
+      C.1.1 The dispatcher builds a closure progress_cb(phase,
+        percent) that writes the record; passes it to the service :
+        the closure is the interface; the service never imports the
+        queue.
+      C.1.2 The service returns progress : no callback; the service
+        cannot report mid-run.
+      C.1.3 The service writes the record : the service knows the
+        record — breaks [0.1] A9.3.
+    DECIDED: [3.4]-C.1.1 — the closure is the one seam; the service's
+    signature already accepts progress_cb.
+    Rejected: C.1.2, C.1.3.
+
+  C2 — [3.4]-C.2 — The progress fields
+    [2.3]-B.3.1 — phase names + a percentage; [3.2]-B.3.1 — the
+    status shape.
+      C.2.1 phase (string) + progress (0–100 int) : matches
+        [2.3]-B.3.1 / [2.5]-B.3.1.
+      C.2.2 phase + progress + a free message : a message per call; no
+        consumer.
+      C.2.3 A percentage only : no phase context.
+    DECIDED: [3.4]-C.2.1 — the two fields the services already produce.
+    Rejected: C.2.2, C.2.3.
+
+  C3 — [3.4]-C.3 — The GET /jobs/{job_id} response shape
+    [3.1]-A.1.1 — "job status + progress + result ref"; [3.3]-C.1.1 —
+    the store's JobStatus is a subset.
+      C.3.1 The full record — the wire model mirrors the table row :
+        one shape; the store reads a subset.
+      C.3.2 A subset tailored to the UI : the route hides fields the
+        store may need later.
+      C.3.3 The record + derived fields : derived data on the wire —
+        no need.
+    DECIDED: [3.4]-C.3.1 — one shape on the wire; the store picks
+    what it reads.
+    Rejected: C.3.2, C.3.3.
+
+  C4 — [3.4]-C.4 — The result field
+    [2.6]-C.1.1 — ExportResult (output_id, path, format, sample_rate,
+    duration_s, size_bytes); [3.3]-C.3.1 — the store keeps output_id?.
+      C.4.1 Synthesis: the full ExportResult; calibration: null (the
+        state is on the profile) : the UI shows format/duration/size
+        without an extra fetch.
+      C.4.2 Only the output_id : the UI fetches the output record /
+        lists outputs.
+      C.4.3 A generic untyped result blob : untyped.
+    DECIDED: [3.4]-C.4.1 — the terminal record is self-sufficient for
+    the UI.
+    Rejected: C.4.2, C.4.3.
+
+  ── Part D — BOUNDARIES & RESERVED SHAPES ───────────────────────────────
+
+  D1 — [3.4]-D.1 — What [3.4] is NOT
+    The siblings — [2.3]/[2.5]/[2.6] the services; [3.2] the polling
+    transport; [3.3] the store; [3.1] the route.
+      D.1.1 Not the services ([2.3], [2.5], [2.6]); not the polling
+        transport ([3.2]); not the store's jobs map ([3.3]); not the
+        route definition ([3.1]); not the callback wiring inside the
+        services ([2.3]-B.2.1 / [2.5]-B.3.1 — the queue wires it) :
+        one home per concern.
+      D.1.2 The queue also runs the services' logic : the dispatcher
+        becomes the service.
+      D.1.3 The queue also owns the route : crosses into [3.1].
+    DECIDED: [3.4]-D.1.1 — the queue is the record, the dispatcher,
+    the closure and the sweep; nothing else.
+    Rejected: D.1.2, D.1.3.
+
+  D2 — [3.4]-D.2 — Reserved shapes
+    Aspect 7 — name the shape, build at the trigger.
+      D.2.1 Reserved, not built: a jobs-list endpoint (the
+        reload-orphan fix, [3.3]-C.4.1); SSE push (behind [3.2]'s
+        subscribe); concurrency > 1; a TTL on terminal records :
+        shapes named; nothing dormant.
+      D.2.2 Build the jobs-list now : speculative.
+      D.2.3 Name nothing : a later feature = a redesign.
+    DECIDED: [3.4]-D.2.1 — the jobs table (A.3.1) is the shape the
+    jobs-list would read; the subscribe function ([3.2]-B.3.1) is the
+    shape SSE would fill.
+    Rejected: D.2.2, D.2.3.
+
+
+WHERE
+  STAGE
+    Phase 3 — WebApp logic. The async execution layer — the record,
+    the dispatcher, the callback wiring, the read surface.
+  POSITION
+    Phase 3, after [3.1] (the route the polling hits), [3.2] (the
+    subscribe function the UI uses) and [3.3] (the store's jobs map);
+    before [4.x] (the UI that displays the progress and the result).
+  PREDECESSOR
+    [0.1] A9.2 / A9.3 / A9.4 (progress, the callback pattern, the
+    temp rule); [1.2]-C.2.1 / C.3.1 / B.2.2 / B.3.2 (one process, one
+    at a time, the restart, the RAM cap); [1.3]-A.2.1 (sync
+    interface, caller offloads); [2.2]-A.2.2 / A.4.1 (SQLite; the
+    tables); [2.2]-B.2.1 (the delete cancels); [2.3]-B.1.1 / B.2.1 /
+    B.3.1 / B.4.1 / B.5.1 / C.3.1 (the calibration contract);
+    [2.5]-B.1.1 / B.2.1 / B.3.1 / B.4.1 / C.4.1 (the synthesis
+    contract); [2.6]-C.4.1 / C.1.1 (the encode tail; ExportResult);
+    [3.1]-A.1.1 / D.1.1 (the route; [3.4]'s ownership); [3.2]-B.3.1
+    / B.2.1 (subscribeJob; polling); [3.3]-C.1.1 / C.3.1 / C.4.1
+    (the subset; terminal retain; reload orphan).
+  SUCCESSOR
+    [4.x] the UI — the progress display, the terminal result, the
+    error display; devTracker — the jobs table migration, the
+    dispatcher, the enqueue API, the closure, the startup sweep, the
+    cancel; deployTracker — nothing (the queue is runtime only); the
+    commercial phase — a jobs-list endpoint, SSE push, concurrency >
+    1, a TTL.
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : an enqueue call (kind, profile_id, payload);
+                         the services' progress callbacks; the
+                         profile-delete event; the startup event.
+  Processing           : create the record (UUID, status queued); the
+                         dispatcher picks it up (status running);
+                         builds the temp dir and the progress closure;
+                         passes them to the service; writes the
+                         progress updates into the record; on terminal
+                         → the final status, the result / the error,
+                         the finished_at, temp cleaned; the startup
+                         sweep marks orphans failed "interrupted".
+  Output               : the job record (the GET /jobs/{job_id}
+                         response); the progress updates the polling
+                         reads; the terminal result / error; the
+                         temp dir's lifecycle.
+  Software / libraries : ThreadPoolExecutor (stdlib); SQLAlchemy +
+                         Alembic (the jobs table); pydantic (the wire
+                         model).
+  Pipeline position    : Phase 3 — webApp logic — the async execution
+                         layer (between the services [2.x] and the
+                         polling [3.2]).
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  [2.3]-B.1.1 and [2.5]-B.1.1 offloaded both slow operations to the
+  [3.4] queue; the API returns a job id. The callbacks, the progress
+  signals, the temp rule, the serial discipline, the duplicate
+  rejection, the delete cancel and the error recording were all
+  settled in the services' writeups and pointed at [3.4]. [3.1]-D.1.1
+  gave [3.4] the record schema, the dispatcher and the wiring.
+  [3.2]-B.3.1 delivers the status shape; [3.3]-C.1.1 says the store
+  reads a subset. [1.2]-B.2.2's restart and [2.2]'s SQLite substrate
+  are the facts that decide the record's home. What remained open: the
+  record's fields; the status vocabulary; the record's home
+  (in-memory vs a table — the one real fork); retention; the enqueue
+  API; the dispatcher; the duplicate scope; the delete cancel; the
+  restart behaviour; the temp owner; the id type; the closure; the
+  read shape; the result field; the boundaries; the reserved shapes.
+
+Suggestions (if any)
+  A.1 record fields : the full record (chosen) / the [3.2] shape only
+                     / + a payload echo
+  A.2 status words  : queued / running / completed | failed | cancelled
+                     (chosen) / three states + an outcome field / a
+                     success flag
+  A.3 record home   : the SQLite jobs table (chosen) / in-memory dict
+                     / a JSON file per job
+  A.4 retention     : cascade with the profile delete; no TTL
+                     (chosen) / a TTL / forever
+  B.1 enqueue API   : enqueue(kind, profile_id, payload) -> job_id
+                     (chosen) / a JobService / the service enqueues
+  B.2 dispatcher    : ThreadPoolExecutor(max_workers=1) (chosen) / a
+                     thread + queue.Queue / an asyncio queue /
+                     BackgroundTasks
+  B.3 duplicate     : per-profile, per-kind (chosen) / per-profile any
+                     kind / global
+  B.4 delete cancel : cancel_for_profile — queued → cancelled; running
+                     → a flag the service checks (chosen) / refuse the
+                     delete / delete the rows
+  B.5 restart sweep : queued/running → failed "interrupted" (chosen) /
+                     leave them / delete them
+  B.6 temp owner    : the dispatcher (chosen) / the service / both
+  B.7 job id        : UUID v4 (chosen) / a short id
+  C.1 callback      : a closure the dispatcher builds (chosen) / the
+                     service returns progress / the service writes the
+                     record
+  C.2 progress      : phase + progress 0–100 (chosen) / + a message /
+                     a percentage only
+  C.3 read shape    : the full record (chosen) / a subset / + derived
+                     fields
+  C.4 result        : the ExportResult (synthesis) or null (chosen) /
+                     the output_id only / an untyped blob
+  D.1 boundaries    : not the services, the transport, the store, the
+                     route, the services' wiring (chosen) / the queue
+                     runs the logic / owns the route
+  D.2 reserved      : a jobs-list endpoint, SSE, concurrency > 1, a
+                     TTL (chosen) / build now / name nothing
+
+Recommendation
+  Adopt the chosen items. The full record in a SQLite jobs table (an
+  appendium to [2.2]); the five-state vocabulary; the enqueue API the
+  router calls (the duplicate check → 409); a
+  ThreadPoolExecutor(max_workers=1) as the serial guarantee; the
+  per-profile per-kind duplicate rejection; the profile-delete cancel
+  (queued → cancelled; running → a flag the service checks); the
+  startup sweep (orphans → failed "interrupted"); the dispatcher owns
+  the temp dir; UUID job ids; the progress closure the dispatcher
+  builds; phase + progress; the full record on the wire; the result =
+  the ExportResult (synthesis) or null (calibration).
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations across the four
+  parts ([3.4]-A.1.1, A.2.1, A.3.1, A.4.1, B.1.1, B.2.1, B.3.1,
+  B.4.1, B.5.1, B.6.1, B.7.1, C.1.1, C.2.1, C.3.1, C.4.1, D.1.1,
+  D.2.1).
+  Reason : filters — the callback pattern holds; the serial guarantee
+  is structural; a restart tells the truth; the record is
+  self-sufficient for the terminal UI; the DB layer already exists;
+  no new dependency; learner-legibility. The [2.2] appendium A5 (the
+  jobs table) is produced alongside this writeup.
+
+Contribution to pipeline
+  Phase 3 (webApp logic) — the async execution layer: the record,
+  the dispatcher, the callback wiring, the read surface.
+
+Expected output
+  A complete job-queue design — the record and its home, the
+  dispatcher, the enqueue API, the duplicate/cancel/sweep edges, the
+  callback closure, the read shape, the boundaries, the reserved
+  shapes. Handles [3.4]-A.1 … [3.4]-D.2 for citation. Plus [2.2]
+  appendium A5 (the jobs table).
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — The job record & its lifecycle
+
+  [3.4]-A.1.1   The record: job_id, kind (calibration | synthesis),
+                profile_id, status, phase, progress, error?, result?,
+                created_at, started_at, finished_at.
+  [3.4]-A.2.1   Status vocabulary: queued → running → completed |
+                failed | cancelled (five states).
+  [3.4]-A.3.1   The record lives in a SQLite jobs table (SQLAlchemy +
+                an Alembic migration) — persists across a restart.
+                ([2.2] appendium A5 adds the table.)
+  [3.4]-A.4.1   Terminal records kept; cascade with the profile
+                delete ([2.2]-B.2.1); no TTL.
+
+Part B — The queue, the dispatcher & the enqueue API
+
+  [3.4]-B.1.1   enqueue(kind, profile_id, payload) -> job_id; the
+                duplicate check lives there (→ 409); the API-boundary
+                validation stays in the router.
+  [3.4]-B.2.1   The dispatcher: ThreadPoolExecutor(max_workers=1) —
+                the serial guarantee is the pool size; the worker is a
+                thread; stdlib.
+  [3.4]-B.3.1   Duplicate rejection: per-profile, per-kind — a second
+                calibration while a calibration is queued/running →
+                409; synthesis and calibration for the same profile
+                may coexist (serial).
+  [3.4]-B.4.1   Profile-delete cancel: queue.cancel_for_profile —
+                queued → cancelled (the dispatcher skips); running →
+                cancelled + a flag the service checks at the per-sample
+                boundary.
+  [3.4]-B.5.1   The startup sweep: every record still queued/running →
+                failed with the code interrupted; its temp dir
+                cleaned.
+  [3.4]-B.6.1   Temp dir owner: the dispatcher creates
+                data/tmp/job_<id>/ at start and removes it at end
+                (success or failure); the startup sweep removes
+                leftovers.
+  [3.4]-B.7.1   Job id = UUID v4.
+
+Part C — Progress, callbacks & the read surface
+
+  [3.4]-C.1.1   The dispatcher builds a closure progress_cb(phase,
+                percent) that writes the record; passes it to the
+                service; the service never imports the queue.
+  [3.4]-C.2.1   Progress fields: phase (string) + progress (0–100
+                int).
+  [3.4]-C.3.1   GET /jobs/{job_id} returns the full record (the wire
+                model mirrors the table row); the store reads a
+                subset ([3.3]-C.1.1).
+  [3.4]-C.4.1   The result field: synthesis → the full ExportResult
+                ([2.6]-C.1.1); calibration → null.
+
+Part D — Boundaries & reserved shapes
+
+  [3.4]-D.1.1   [3.4] is not the services ([2.3]/[2.5]/[2.6]), not the
+                polling transport ([3.2]), not the store's jobs map
+                ([3.3]), not the route definition ([3.1]), not the
+                callback wiring inside the services ([2.3]-B.2.1 /
+                [2.5]-B.3.1).
+  [3.4]-D.2.1   Reserved, not built: a jobs-list endpoint (the
+                reload-orphan fix); SSE push; concurrency > 1; a TTL
+                on terminal records.
+
+Teaching captured (not decisions)
+
+  Why the record lives in the DB, not in a dict (A.3)
+    The one real fork. In-memory is simpler — and it fails a restart
+    badly: [1.2]-B.2.2's restart: on-failure:5 means the container can
+    restart mid-job; an in-memory record dies with the process, so the
+    client's poll gets 404 — a defined but uninformative outcome
+    ("this job never existed" vs "it was interrupted"). The SQLite
+    substrate already exists ([2.2]-A.2.2), the database layer is
+    there ([0.4]), Alembic is there. A jobs table is one migration —
+    and the startup sweep (B.5) turns a lost record into a truth: a
+    record still queued/running after a restart is marked failed
+    "interrupted". The sweep is the reason the table exists: without
+    it, persistence is pointless; with it, a restart leaves a record
+    that tells the client what happened.
+
+  The serial guarantee is the pool size (B.2)
+    [2.3]-B.5.1 settled a serial queue and [1.2]-C.3.1 settled one
+    project at a time. The dispatcher makes that structural:
+    ThreadPoolExecutor(max_workers=1) runs one task at a time by
+    construction — no lock, no ordering code, no race. The worker is a
+    thread, so the event loop stays free. One stdlib call gives the
+    guarantee the queue was designed around; a hand-rolled worker +
+    queue.Queue would re-implement it.
+
+  The closure is the interface (C.1)
+    [0.1] A9.3 — the module never imports the queue. The service's
+    signature already accepts progress_cb ([2.3]-B.2.1). The
+    dispatcher builds a closure that writes the record and passes it
+    in. The service calls the callback; the closure writes the DB; the
+    polling reads the DB. Three owners, one seam, no import. A service
+    that imported the queue would know the record — the concealed
+    coupling the callback pattern exists to prevent.
+
+  The duplicate rejection is per-kind (B.3)
+    [2.3]-B.5.1's wording — "a second calibration for the same profile
+    while one is queued/running". A synthesis and a calibration for
+    the same profile may coexist: they are different kinds, the serial
+    queue orders them, and the synthesis reads a reference the
+    calibration does not touch until it completes. Per-kind keeps the
+    rejection's scope exactly as the service settled it; a per-any-
+    kind or global rule would refuse work the serial queue can order.
+
+  The delete cancel: a queued job is cheap, a running one is a flag (B.4)
+    A queued job is a row — mark it cancelled and the dispatcher skips
+    it. A running job is mid-forward-pass — the flag is checked at the
+    per-sample boundary ([2.3]-A.1.1's extraction loop). The job stops
+    at the next boundary; the record says cancelled; the temp dir is
+    cleaned by the dispatcher (B.6). Refusing the delete (B.4.2) would
+    block the user on a slow CPU job.
+
+  The temp dir has one owner (B.6)
+    [0.1] A9.4 settled the path and the cleanup. The dispatcher is the
+    one owner: create at start, remove at end (success or failure);
+    the startup sweep removes leftovers. A service that also cleaned
+    would race; a service that created would own a lifecycle the
+    queue controls. The service just writes inside.
+
+  The record is self-sufficient (C.4)
+    A terminal synthesis job carries the full ExportResult
+    ([2.6]-C.1.1): the UI shows format, duration, size without an
+    extra fetch — the terminal record is the result. A calibration
+    job's result is null: its outcome is the profile's state ([2.2]-
+    B.1.1) and the UI refetches the detail ([3.3]-B.2.1). One field,
+    two kinds, no special case.
+
+  Cross-references (as applied)
+    - [0.1] A9.3 — the callback pattern — C.1.1
+    - [0.1] A9.4 — the temp rule — B.6.1
+    - [1.2]-B.2.2 — the restart — A.3.1, B.5.1
+    - [1.2]-C.3.1 — one at a time — B.2.1
+    - [2.2]-A.2.2 / A.4.1 — SQLite + the tables — A.3.1
+    - [2.2]-B.2.1 — the delete cancels — B.4.1
+    - [2.3]-B.2.1 / B.3.1 / B.4.1 / B.5.1 — the calibration
+      contract — C.1.1, C.2.1, B.6.1, B.2.1, B.3.1
+    - [2.5]-B.2.1 / B.3.1 / B.4.1 / C.4.1 — the synthesis contract —
+      B.2.1, C.2.1, B.6.1, A.2.1
+    - [2.6]-C.1.1 — ExportResult — C.4.1
+    - [3.1]-D.1.1 — [3.4]'s ownership — D.1.1
+    - [3.2]-B.3.1 — the status shape — A.1.1, C.3.1
+    - [3.3]-C.1.1 — the subset — C.3.1
+    - [3.3]-C.3.1 — the terminal retain — A.4.1
+    - [3.3]-C.4.1 — the reload orphan — D.2.1 (reserved jobs-list)
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - [4.x] the UI — the progress display, the terminal result, the error
+    display
+  - devTracker — the jobs table migration; the dispatcher; the enqueue
+    API; the closure; the startup sweep; the cancel
+  - [2.2] appendium A5 — the jobs table (produced alongside this
+    writeup)
+  - Commercial phase — a jobs-list endpoint (the reload-orphan fix);
+    SSE push; concurrency > 1; a TTL on terminal records
+  - Tick [3.4] (writeup accepted) — pending user confirm
+  - Tick 0.1–0.8 + 1.1 + 1.2 + 1.3 + 2.1 + 2.2 + 2.3 + 2.4 + 2.5 +
+    2.6 + 3.1 + 3.2 + 3.3 — still pending user confirm
+
+================================================================================
+END OF [3.4] JOB QUEUE HANDLING
+================================================================================

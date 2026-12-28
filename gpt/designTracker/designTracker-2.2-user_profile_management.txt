@@ -656,6 +656,47 @@ OPEN ITEMS / CARRIED FORWARD
   - tick [2.2] (writeup accepted) — pending user confirm
   - tick 0.1–0.8 + 1.1 + 1.2 + 1.3 + 2.1 — still pending user confirm
 
+
+================================================================================
+APPENDIUM A5 — amends [2.2]
+================================================================================
+Appended : 2026-12-28
+Amends   : [2.2] — User profile management (the DB tables)
+Reason   : [3.4]-A.3.1 settled that the job record lives in a SQLite
+           jobs table (SQLAlchemy + Alembic) — [2.2]-A.4.1's table list
+           (profiles, samples, meta) did not include it. The record
+           persists across a restart ([1.2]-B.2.2) so the startup sweep
+           ([3.4]-B.5.1) can mark orphans failed "interrupted".
+
+CHANGES
+
+  A5.1  [2.2]-A.4.1 — table list extended
+        Was : tables `profiles`, `samples`, `meta` (holding
+              schema_version) via SQLAlchemy; Alembic migrations in
+              backend/app/database/migrations/.
+        Now : + table `jobs` — the job record ([3.4]-A.1.1): job_id
+              (UUID), kind (calibration | synthesis), profile_id,
+              status (queued | running | completed | failed |
+              cancelled), phase, progress, error?, result?,
+              created_at, started_at, finished_at.
+              Terminal records cascade with the profile delete
+              ([3.4]-A.4.1); no TTL.
+
+  A5.2  Unchanged
+        - SQLite + filesystem audio ([2.2]-A.2.2)
+        - The profiles / samples / meta tables
+        - Alembic migrations in backend/app/database/migrations/
+        - All other [2.2] decisions
+
+  A5.3  Universal reference
+        [3.4]-A.3.1 — the jobs table. See [3.4] writeup, decision
+        A.3.1.
+
+================================================================================
+END APPENDIUM A5
+================================================================================
+
+
 ================================================================================
 END OF [2.2] USER PROFILE MANAGEMENT
 ================================================================================
