@@ -222,11 +222,13 @@ now proceed to do its .txt writeup, make sure to include everything we've discus
 agreed on others. 
 next
 
-[2.3]-all
+
 
 [1.1]-B
 confirm all your recommendations. 
 next 
+
+[2.3]-all
 
 [0.5]
 valid. 

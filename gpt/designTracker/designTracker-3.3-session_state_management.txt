@@ -1,0 +1,742 @@
+================================================================================
+[3.3] — SESSION & STATE MANAGEMENT
+companion writeup to designTracker [3.3]
+================================================================================
+
+WHAT
+  IDENTITY
+    The frontend state layer — what the client stores, how server state is
+    kept current, and how job state is tracked. The Zustand store's
+    topology (one store, sliced), the state inventory (shared vs
+    ephemeral), the active-profile field, the no-persistence posture,
+    the per-slice status shape, the fetch-and-invalidate rules, the
+    derived-vs-server facts, the job map and its subscription lifecycle,
+    the boundaries, and the reserved shapes.
+  SCOPE
+    Includes: store topology (slices); the state inventory (server state,
+    cross-view client state, ephemeral form state); the active profile
+    (store field vs route); persistence (none); the per-slice status
+    shape; the initial-fetch policy; the invalidation triggers; the
+    sample-count gate's value (server-computed, an appendium to [3.1]);
+    staleness (read, not derived); the capabilities/health cadence; the
+    job map; the subscription wiring on trigger; terminal handling;
+    navigation away and reload; what [3.3] is NOT; the reserved shapes.
+    Excludes: the routes and the error body ([3.1]); the client
+    functions and subscribeJob ([3.2]); the job record schema and the
+    dispatcher ([3.4]); the components and hooks that read the stores
+    ([4.x]); the API's server-side state ([2.2] DB); the UI visual
+    design ([4.2]/[4.3]); the layout/navigation design ([4.1]).
+  QUESTION
+    Given that [0.2] chose Zustand in frontend/core/state/, that
+    [3.2]-B.3.1 left state ownership to [3.3] ("the bridge is stateless
+    — [3.3] owns state"), and that [3.1]'s catalogue and [3.2]'s client
+    exist to be called — what does the frontend store, how does it stay
+    current with the server, and how does it track the jobs the
+    subscribe function feeds?
+  SETTLED FORM
+    Part A — one Zustand store composed of slices (profiles / jobs /
+    capabilities / active) under one useAppStore hook; shared state
+    only in the store (server state + cross-view client state);
+    ephemeral form state component-local; activeProfileId as a store
+    field (no router); no persistence; per-slice status shape
+    {status, error?, data}.
+    Part B — on mount: profiles + capabilities (+ health); detail on
+    selection; explicit invalidation per mutation/terminal event; the
+    effective samples_required computed server-side ([3.1] appendium
+    A1); staleness read from the profile detail, not derived;
+    capabilities once on mount, re-fetched on a 503 model_not_loaded or
+    manual refresh.
+    Part C — jobs: Record<job_id, JobStatus>; the store action calls the
+    trigger, receives the job_id, calls subscribeJob, writes into the
+    map, stores the unsubscribe; on terminal: unsubscribe, retain the
+    record (error? / output_id?), trigger invalidation, clear on
+    dismissal; the subscription survives in-app navigation; a reload
+    orphans the job (known limitation; reserved shapes).
+    Part D — the store is not the bridge, the contract, the job record
+    schema, the UI, or server-side state; reserved: persistence,
+    account state, optimistic updates, undo, a jobs-list endpoint.
+
+
+WHY
+  DEMAND
+    [3.2]-B.3.1 settled the bridge as a stateless subscribe function and
+    declared "[3.3] owns state". [0.2] chose Zustand in
+    frontend/core/state/ — DOM-free, React Native-compatible.
+    [0.4] gave frontend/core/state/ to the stores. [3.1]'s catalogue
+    (profiles list, profile detail, samples, outputs, capabilities,
+    health) is what the store reads; [3.2]'s client functions and
+    subscribeJob are what it calls. Without this writeup: every
+    component holds its own copy of the profile list (and they drift);
+    the "3 of 5 samples" gate is mirrored from a constant that can be
+    model-tightened (drift); the staleness check is re-derived in the
+    client (a second source of truth); the invalidation after a
+    mutation is forgotten (the UI shows a deleted profile); the job
+    subscription is wired in a component (lost on unmount); the
+    per-slice loading/error shape is improvised per component.
+  OBJECTIVE TIE
+    0.1 obj.5 (simple GUI — one shared state layer is what keeps the
+    UI simple and consistent); obj.7 (commercial posture — account
+    state and persistence are reserved in the right seam).
+  IF UNDECIDED
+    Duplicate copies of server data; stale views after mutations; a
+    drift-prone frontend mirror of N_SAMPLES_FOR_CALIBRATION; a second
+    staleness derivation; subscriptions lost on component unmount; the
+    terminal job record with the output_id lost before the UI can show
+    it; localStorage sneaks into core (a DOM import — layering
+    violated).
+  FILTERS
+    (a) core stays DOM-free ([0.2]); (b) the server is the single
+    source of truth for state / count / staleness ([2.4]-B.1.1); (c)
+    the store is the shared layer; forms are local; (d) one
+    subscription lifecycle owned by the store; (e) no drift — the
+    server computes the effective values; (f) no persistence at
+    self-consumption; (g) learner-legibility.
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [0.1] obj.5 — simple GUI
+    - [0.2] — Zustand; frontend/core/state/; the layering rule (core
+      has no DOM imports; React Native-compatible)
+    - [0.4] — frontend/core/{api,state,models}/
+    - [0.6] — camelCase .ts files in core/state/
+    - [0.7] — no magic numbers; constants
+    - [2.1]-A.3.1 — N_SAMPLES_FOR_CALIBRATION; the CapabilitySet
+      tightening
+    - [2.2]-B.1.1 — the 3-state machine; the sample count is a
+      DERIVED QUERY
+    - [2.2]-B.3.1 — manual calibration + auto-stale on model swap
+    - [2.2]-B.4.1 — multiple profiles; UUID the key
+    - [2.3]-B.1.1 / [2.5]-B.1.1 — the trigger routes return a job id
+    - [2.3]-B.5.1 / [2.5]-B.2.1 — one serial queue; one job at a time
+    - [2.4]-A.3.1 — voice_ref_model vs the active model (the staleness
+      comparison)
+    - [2.4]-B.1.1 — the DB state is authoritative
+    - [2.6]-C.1.1 — ExportResult (output_id, path, format,
+      sample_rate, duration_s, size_bytes)
+    - [2.6]-C.4.1 — the encode is the tail of the synthesis job
+    - [1.3]-C.2.1 — CapabilitySet
+    - [3.1]-A.1.1 — the thirteen-route catalogue
+    - [3.1]-A.2.1 — the URL structure
+    - [3.1]-B.2.1 — the error body and the code set
+    - [3.1]-C.3.1 — the health shape
+    - [3.1]-C.5.1 — no auth
+    - [3.2]-A.3.1 — the typed ApiError (the code union)
+    - [3.2]-B.3.1 — subscribeJob(jobId, onUpdate); the bridge is
+      stateless — [3.3] owns state
+    - [3.2]-B.2.1 — the polling policy
+    - [3.2]-C.1.1 — the bridge is not state
+
+
+HOW
+
+  ── Part A — STORE TOPOLOGY & STATE INVENTORY ──────────────────────────
+
+  A0 — What the state layer is for
+    The frontend has three kinds of state: SERVER state (owned by the
+    backend — profiles, samples, outputs, capabilities, health — the
+    client's copy is a cache); CROSS-VIEW CLIENT state (which profile
+    is active; the job map — the UI's own facts that several views
+    read); EPHEMERAL state (the text being typed, the file selected,
+    the upload progress — one component's business). The store is the
+    layer for the first two; the third stays in the component. Getting
+    this split wrong is the classic mistake: a store that receives a
+    keystroke re-renders every subscriber.
+
+  A1 — [3.3]-A.1 — Store topology
+    [0.2] chose Zustand; [0.4] gave frontend/core/state/ to the stores;
+    [3.2]-B.3.1 left state ownership here. Zustand's idiomatic shape
+    is one store composed of slices — one hook, slice boundaries.
+    Alternatives: a store per domain, one flat store, React Context.
+      A.1.1 One store composed of slices (profiles / jobs /
+        capabilities / active — combined via one create()); one hook
+        useAppStore; slices as modularity units : one hook; slice
+        boundaries for modularity (aspect 1).
+      A.1.2 One store per domain — separate hooks and files : more
+        imports; cross-slice reads (active profile + jobs) composed at
+        the component.
+      A.1.3 A single flat store, no slices : one file grows unbounded.
+      A.1.4 React Context + useReducer : contradicts [0.2] (Zustand
+        chosen).
+    DECIDED: [3.3]-A.1.1 — Zustand's idiomatic pattern; the slice is
+    the modularity unit; one hook for the UI.
+    Rejected: A.1.2, A.1.3, A.1.4.
+
+  A2 — [3.3]-A.2 — State inventory
+    Server state vs client state vs form state. The store is the
+    shared-state layer; a typing draft is not shared.
+      A.2.1 The store holds SHARED state only: server state (profiles
+        list, profile detail incl. samples + outputs, capabilities,
+        health) + cross-view client state (activeProfileId, job
+        statuses); ephemeral form state (the text being typed, the
+        file selected, upload progress) stays COMPONENT-LOCAL : the
+        store is the shared layer; keystrokes do not re-render
+        subscribers.
+      A.2.2 Everything in the store, including form fields : every
+        keystroke re-renders the store's subscribers; the store
+        becomes the form.
+      A.2.3 Only server state in the store; activeProfileId and jobs in
+        component state : no cross-view sharing; the selection must be
+        lifted anyway.
+    DECIDED: [3.3]-A.2.1 — shared in the store, ephemeral in the
+    component; [4.x] decides the form's shape.
+    Rejected: A.2.2, A.2.3.
+
+  A3 — [3.3]-A.3 — The active profile
+    The app is a profile-centric flow. Where does "which profile am I
+    looking at" live? [4.1] (layout & navigation) may add a router
+    later.
+      A.3.1 activeProfileId in the store (a client-state field); set on
+        selection; a reload resets to the profile list : one place; no
+        router machinery.
+      A.3.2 The route param (/profiles/:id) : URL-addressable;
+        refresh-safe; a router + routing machinery for a single-user
+        app.
+      A.3.3 Both — the route is the truth, the store caches : two
+        sources; sync logic.
+    DECIDED: [3.3]-A.3.1 — no router at self-consumption; the store
+    field is the truth. If [4.1] adds a router, an appendium flips it
+    to the route param.
+    Rejected: A.3.2, A.3.3.
+
+  A4 — [3.3]-A.4 — Persistence — none at self-consumption
+    [0.2]'s layering rule — core must not import DOM APIs; localStorage
+    is a DOM API. A reload losing state is acceptable solo.
+      A.4.1 No persistence — state lives in the tab's memory; a reload
+        re-fetches from the server : core stays DOM-free; no
+        stale-cache bugs.
+      A.4.2 localStorage via Zustand's persist middleware : a reload
+        restores; localStorage is DOM (must live outside core or via a
+        storage adapter); a stale cache vs the server.
+      A.4.3 sessionStorage : the same as A.4.2 with a shorter life.
+    DECIDED: [3.3]-A.4.1 — none; reserved shape (aspect 7): a storage
+    adapter behind Zustand's persist middleware at the phase that
+    needs it.
+    Rejected: A.4.2, A.4.3.
+
+  A5 — [3.3]-A.5 — Loading / error shape per resource
+    [3.2]-A.3.1 gave a typed ApiError; each server-state slice must say
+    idle / loading / error / data.
+      A.5.1 Per-slice status: profiles: { status: 'idle'|'loading'|
+        'error'|'ready', error?: ApiError, data: Profile[] } :
+        explicit; the UI shows spinner / error / empty; one pattern.
+      A.5.2 One global loading flag : coarse; one slow fetch blocks
+        everything's display.
+      A.5.3 Errors in a toast store : loses per-resource context.
+    DECIDED: [3.3]-A.5.1 — per-resource status; the code union from
+    [3.2]-A.3.1 is what the UI branches on.
+    Rejected: A.5.2, A.5.3.
+
+  ── Part B — SERVER-STATE READING & REFRESH ─────────────────────────────
+
+  B1 — [3.3]-B.1 — Initial fetch on mount
+    On app load the store must populate. What is fetched, when?
+      B.1.1 On mount: fetch the profiles list + capabilities (+ health);
+        on profile selection: fetch that profile's detail (samples +
+        outputs) : lazy per-selection; no wasted requests.
+      B.1.2 Everything on mount (every profile's detail) : more
+        requests; wasted for unopened profiles.
+      B.1.3 Components fetch on demand; no central fetch : each
+        component fetches; the store is not the source.
+    DECIDED: [3.3]-B.1.1 — list + capabilities on mount; detail on
+    selection.
+    Rejected: B.1.2, B.1.3.
+
+  B2 — [3.3]-B.2 — Invalidation triggers
+    The subtle part — the store must know when to refetch. Mutations
+    change server state.
+      B.2.1 Explicit invalidation after each mutation and terminal
+        job: create/delete profile → refetch list; sample upload →
+        refetch the profile detail; calibration terminal → refetch the
+        profile detail; synthesis terminal → refetch the profile's
+        outputs : the response / the terminal event is the trigger; a
+        small invalidate(what) per slice.
+      B.2.2 A time-based refresh : polls everything; wasted.
+      B.2.3 No invalidation : the store goes stale after every
+        mutation.
+    DECIDED: [3.3]-B.2.1 — explicit triggers, one action per event.
+    Rejected: B.2.2, B.2.3.
+
+  B3 — [3.3]-B.3 — The sample-count gate's value
+    The UI shows "3 of 5 samples". The 5 is N_SAMPLES_FOR_CALIBRATION
+    ([2.1]-A.3.1), possibly model-tightened by CapabilitySet. A
+    frontend mirror can drift.
+      B.3.1 The backend exposes the EFFECTIVE requirement in the
+        profile detail response (e.g. samples_required), computed
+        server-side (constant + CapabilitySet tightening) : no drift; a
+        small [3.1] appendium.
+      B.3.2 The frontend mirrors the constant in
+        frontend/core/constants.ts : no API change; a drift risk —
+        documented.
+      B.3.3 The UI shows only the count, no requirement : less useful.
+    DECIDED: [3.3]-B.3.1 — the value is a server-side fact (it can be
+    model-tightened); [3.1] appendium A1 adds samples_required to the
+    profile detail. (B.3.2 was the no-API-change alternative — not
+    chosen.)
+    Rejected: B.3.2, B.3.3.
+
+  B4 — [3.3]-B.4 — Staleness — read the state, do not derive
+    [2.4]-B.1.1 — the DB state is authoritative; [2.2]-B.3.1 — auto-mark
+    stale on model swap (the backend compares voice_ref_model vs the
+    active model). The profile detail already carries the state.
+      B.4.1 Read state from the profile detail : the server is
+        authoritative; no client derivation.
+      B.4.2 Derive in the client: compare voice_ref_model vs the
+        capabilities' model_name+version : a second source of truth;
+        duplicates the backend check.
+      B.4.3 Both : the same mismatch detected twice.
+    DECIDED: [3.3]-B.4.1 — the state machine is the source of truth
+    ([2.4]-B.1.1); the client displays.
+    Rejected: B.4.2, B.4.3.
+
+  B5 — [3.3]-B.5 — Capabilities & health cadence
+    Capabilities changes only if the model is swapped (a restart);
+    health is mostly a deployTracker probe ([3.1]-C.3.1).
+      B.5.1 Capabilities once on mount, re-fetched after a 503
+        model_not_loaded or a manual refresh; health once on mount (a
+        footer badge) : one request; the 503 is the signal the model
+        changed.
+      B.5.2 Poll both every 30 s : a steady request stream for a value
+        that changes on restart only.
+      B.5.3 Not in the store — the component fetches : no shared copy;
+        duplicate fetches.
+    DECIDED: [3.3]-B.5.1 — once on mount; re-fetch on 503 and on manual
+    refresh.
+    Rejected: B.5.2, B.5.3.
+
+  ── Part C — JOB STATE LIFECYCLE ────────────────────────────────────────
+
+  C1 — [3.3]-C.1 — The job state shape in the store
+    [3.2]-B.3.1 — subscribeJob(jobId, onUpdate) delivers the job status
+    shape (status, phase, progress, error?, result?). [3.4] owns the
+    record schema. The serial queue means one running — a queued job
+    can coexist.
+      C.1.1 A map keyed by job_id: jobs: Record<string, JobStatus>;
+        the UI picks the relevant one : a queued job and a running job
+        both tracked; one place.
+      C.1.2 A single activeJob field : mirrors one-at-a-time; loses
+        the queued one.
+      C.1.3 An array : order not meaningful; duplicates possible.
+    DECIDED: [3.3]-C.1.1 — the map; the UI reads the job it triggered.
+    Rejected: C.1.2, C.1.3.
+
+  C2 — [3.3]-C.2 — Subscription wiring on trigger
+    The trigger routes (POST /profiles/{id}/calibrate, POST /synthesize)
+    return a job id ([2.3]-B.1.1, [2.5]-B.1.1). The store's action calls
+    the bridge.
+      C.2.1 The store action calls the trigger, receives the job_id,
+        calls subscribeJob(jobId, onUpdate); onUpdate writes into the
+        jobs map; the unsubscribe is stored : one place; the component
+        calls one action.
+      C.2.2 The component calls the trigger and subscribeJob itself :
+        the logic in the component; every trigger site repeats it.
+      C.2.3 The store polls the job itself : re-implements the bridge.
+    DECIDED: [3.3]-C.2.1 — the store owns the subscription lifecycle;
+    components call startCalibration(profileId) / startSynthesis(...).
+    Rejected: C.2.2, C.2.3.
+
+  C3 — [3.3]-C.3 — Terminal handling
+    Terminal = completed / failed / cancelled ([3.2]-B.2.1). On
+    synthesis the job's result carries the output_id ([2.6]-C.1.1); on
+    failure the error (code + message).
+      C.3.1 On terminal: unsubscribe; keep the terminal record in the
+        map (status, error?, output_id?); trigger the invalidation
+        (B.2.1) : the UI shows the result or the error; the record
+        stays until dismissed or replaced.
+      C.3.2 Delete the record on terminal : the output link has nowhere
+        to come from.
+      C.3.3 Keep polling the terminal job : wasted requests.
+    DECIDED: [3.3]-C.3.1 — retain the terminal record (it carries the
+    output_id / the error); invalidate per B.2.1; cleared on dismissal
+    or the next trigger of the same kind.
+    Rejected: C.3.2, C.3.3.
+
+  C4 — [3.3]-C.4 — Navigation away & reload
+    The store lives as long as the tab; the subscription is held by the
+    store, not a component. The job keeps running in [3.4]. A reload
+    loses the store — and the job id.
+      C.4.1 The store's subscription survives in-app navigation
+        (tab-lifetime); a reload orphans the job — the [3.4] record
+        remains but the UI lost the id; reserved: a jobs-list endpoint
+        or persisted ids : in-app navigation is safe; a reload is a
+        known limitation.
+      C.4.2 A reload re-subscribes from a persisted job id
+        (localStorage) : needs persistence (A.4 says none) + a DOM API
+        outside core.
+      C.4.3 Cancel the job on navigation : the job keeps running
+        server-side anyway.
+    DECIDED: [3.3]-C.4.1 — in-app navigation is safe; a reload is a
+    known limitation; the reserved shape is a jobs-list endpoint
+    (commercial) or persisted ids.
+    Rejected: C.4.2, C.4.3.
+
+  ── Part D — BOUNDARIES & RESERVED SHAPES ───────────────────────────────
+
+  D1 — [3.3]-D.1 — What [3.3] is NOT
+    The siblings — [3.2] the bridge, [3.1] the contract, [3.4] the
+    queue, [4.x] the UI.
+      D.1.1 Not the bridge ([3.2] — the client and subscribeJob); not
+        the API contract ([3.1]); not the job record schema ([3.4]);
+        not UI components or hooks ([4.x]); not server-side state
+        ([2.2] DB). The store is the consumer of the bridge and the
+        feeder of the UI : one home per concern.
+      D.1.2 The store also defines the API calls : crosses into [3.2].
+      D.1.3 The store also renders : crosses into [4.x].
+    DECIDED: [3.3]-D.1.1 — the store is the shared-state layer; it
+    calls the bridge and the UI reads it.
+    Rejected: D.1.2, D.1.3.
+
+  D2 — [3.3]-D.2 — Reserved shapes
+    Aspect 7 — name the shape, build at the trigger.
+      D.2.1 Reserved, not built: persistence across refresh (a storage
+        adapter behind Zustand's persist middleware — a web/ concern,
+        core stays DOM-free); account/multi-user state (commercial);
+        optimistic updates; undo; a jobs-list endpoint for reload
+        recovery : shapes named; nothing dormant.
+      D.2.2 Build persistence now : speculative.
+      D.2.3 Name nothing : a later feature = a redesign.
+    DECIDED: [3.3]-D.2.1 — the persist middleware is the seam; the
+    storage adapter lives outside core.
+    Rejected: D.2.2, D.2.3.
+
+
+WHERE
+  STAGE
+    Phase 3 — WebApp logic. The frontend state layer — the shared state
+    the UI reads and the job lifecycle the bridge feeds.
+  POSITION
+    Phase 3, after [3.1] (the routes the store reads) and [3.2] (the
+    client and subscribeJob the store calls); before [3.4] (the job
+    record schema the polling reads) and [4.x] (the components and
+    hooks that read the store).
+  PREDECESSOR
+    [0.2] (Zustand; core/state/; the layering rule); [0.4] (the dirs);
+    [0.6] (naming); [0.7] (no magic numbers); [1.3]-C.2.1
+    (CapabilitySet); [2.1]-A.3.1 (N_SAMPLES_FOR_CALIBRATION);
+    [2.2]-B.1.1 (the state machine; the derived count); [2.2]-B.3.1
+    (auto-stale); [2.2]-B.4.1 (multiple profiles, UUID); [2.3]-B.1.1 /
+    [2.5]-B.1.1 (the job id); [2.3]-B.5.1 / [2.5]-B.2.1 (one job at a
+    time); [2.4]-A.3.1 / B.1.1 (the staleness comparison; the DB state
+    authoritative); [2.6]-C.1.1 / C.4.1 (ExportResult; the encode
+    tail); [3.1]-A.1.1 (the catalogue); [3.1]-B.2.1 (the code set);
+    [3.1]-C.3.1 (the health shape); [3.1]-C.5.1 (no auth); [3.2]-A.3.1
+    (the typed ApiError); [3.2]-B.3.1 (subscribeJob; the bridge is
+    stateless); [3.2]-C.1.1 (the bridge is not state).
+  SUCCESSOR
+    [3.4] the job queue — the job record schema the polling reads (the
+    store's JobStatus is a subset of it); [4.x] the UI — the hooks that
+    read the store; the components that call the store actions; [4.1]
+    the layout & navigation (if a router is added, the active profile
+    flips to a route param by appendium); devTracker — the store
+    implementation, the slices, the actions; commercial phase —
+    persistence, account state, optimistic updates, undo, a jobs-list
+    endpoint.
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : the server state (profiles list, profile
+                         detail, samples, outputs, capabilities,
+                         health); the job statuses from subscribeJob;
+                         the user actions (selection, create/delete,
+                         upload, trigger).
+  Processing           : fetch on mount and on selection; store the
+                         per-slice status; invalidate on mutations and
+                         terminal events; hold the activeProfileId;
+                         call the trigger routes and subscribeJob; write
+                         the job statuses into the map; on terminal —
+                         unsubscribe, retain the record, invalidate.
+  Output               : the shared state the UI reads — the profiles
+                         slice, the profile detail slice, the
+                         capabilities slice, the jobs map, the active
+                         profile id; the store actions the components
+                         call.
+  Software / libraries : Zustand (the store, the slices); the bridge
+                         functions ([3.2]); the typed ApiError
+                         ([3.2]-A.3.1); TypeScript wire types
+                         (frontend/core/models/).
+  Pipeline position    : Phase 3 — webApp logic — the frontend state
+                         layer (between the bridge [3.2] and the UI
+                         [4.x]).
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  [3.2]-B.3.1 settled the bridge as a stateless subscribe function and
+  left state ownership here. [0.2] chose Zustand in
+  frontend/core/state/. [3.1]'s catalogue is what the store reads;
+  [3.2]'s client functions are what it calls. [2.2]-B.1.1's sample
+  count is a derived query and [2.1]-A.3.1's constant can be
+  model-tightened ([2.1]-A.3.1) — a frontend mirror would drift.
+  [2.4]-B.1.1 made the DB state authoritative — staleness is a server
+  fact, not a client derivation. [2.3]-B.5.1 settled one job at a time
+  — the job map must hold the queued one too. [2.6]-C.1.1's ExportResult
+  carries the output_id the UI needs after the job ends. What remained
+  open: the store topology; the state inventory; the active profile's
+  home; persistence; the per-slice status shape; the fetch and
+  invalidation rules; the sample-count gate's source; the staleness
+  source; the capabilities/health cadence; the job map; the
+  subscription wiring; terminal handling; navigation/reload; the
+  boundaries; the reserved shapes.
+
+Suggestions (if any)
+  A.1 topology     : one store, slices (chosen) / a store per domain /
+                     one flat store / Context
+  A.2 inventory    : shared in the store; forms component-local
+                     (chosen) / everything in the store / server-only
+  A.3 active       : a store field (chosen) / the route param / both
+  A.4 persistence  : none (chosen) / localStorage / sessionStorage
+  A.5 status shape : per-slice {status, error?, data} (chosen) / one
+                     global flag / a toast store
+  B.1 initial      : list + capabilities on mount; detail on selection
+                     (chosen) / everything on mount / no central fetch
+  B.2 invalidation : explicit per event (chosen) / a time-based
+                     refresh / none
+  B.3 sample gate  : server-computed samples_required ([3.1] appendium)
+                     (chosen) / a frontend mirror / count only
+  B.4 staleness    : read the state (chosen) / derive in the client /
+                     both
+  B.5 cadence      : once on mount; refetch on 503 (chosen) / poll /
+                     component-local
+  C.1 job map      : Record<job_id, JobStatus> (chosen) / one active
+                     job / an array
+  C.2 wiring       : the store action calls the trigger + subscribeJob
+                     (chosen) / the component / the store polls
+  C.3 terminal     : unsubscribe; retain; invalidate (chosen) / delete
+                     the record / keep polling
+  C.4 navigation   : the store subscription survives in-app
+                     navigation (chosen) / persisted ids / cancel
+  D.1 boundaries   : not the bridge, contract, schema, UI, server
+                     state (chosen) / the store defines the calls / it
+                     renders
+  D.2 reserved     : persistence, account state, optimistic updates,
+                     undo, a jobs-list endpoint (chosen) / build now /
+                     name nothing
+
+Recommendation
+  Adopt the chosen items. One Zustand store composed of slices; shared
+  state only in the store (forms component-local); activeProfileId a
+  store field; no persistence; per-slice status. Fetch the list +
+  capabilities on mount and the detail on selection; invalidate
+  explicitly per mutation/terminal event; the effective
+  samples_required computed server-side (a [3.1] appendium); staleness
+  read from the detail; capabilities re-fetched on a 503. The job map
+  keyed by job_id; the store action calls the trigger and subscribeJob;
+  on terminal — unsubscribe, retain, invalidate; the subscription
+  survives in-app navigation, a reload orphans the job. The store is
+  the consumer of the bridge and the feeder of the UI; persistence,
+  account state, optimistic updates, undo, a jobs-list endpoint are
+  reserved.
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations across the four
+  parts ([3.3]-A.1.1, A.2.1, A.3.1, A.4.1, A.5.1, B.1.1, B.2.1,
+  B.3.1, B.4.1, B.5.1, C.1.1, C.2.1, C.3.1, C.4.1, D.1.1, D.2.1).
+  Reason : filters — core stays DOM-free; the server is the single
+  source of truth for state / count / staleness; the store is the
+  shared layer; one subscription lifecycle; no drift; no persistence;
+  learner-legibility. The [3.1] appendium A1 (samples_required) is
+  produced alongside this writeup.
+
+Contribution to pipeline
+  Phase 3 (webApp logic) — the frontend state layer: the shared state
+  the UI reads and the job lifecycle the bridge feeds.
+
+Expected output
+  A complete state-layer design — topology, inventory, active profile,
+  persistence, status shape, fetch/invalidation rules, the
+  samples_required appendium, staleness, cadence, the job map, the
+  subscription wiring, terminal handling, navigation/reload, the
+  boundaries, the reserved shapes. Handles [3.3]-A.1 … [3.3]-D.2 for
+  citation. Plus [3.1] appendium A1.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — Store topology & state inventory
+
+  [3.3]-A.1.1   One Zustand store composed of slices (profiles / jobs
+                / capabilities / active) via one create(); one hook
+                useAppStore; the slice is the modularity unit.
+  [3.3]-A.2.1   The store holds SHARED state only: server state
+                (profiles list, profile detail incl. samples + outputs,
+                capabilities, health) + cross-view client state
+                (activeProfileId, the job map). Ephemeral form state
+                (the text being typed, the file selected, upload
+                progress) stays COMPONENT-LOCAL.
+  [3.3]-A.3.1   activeProfileId is a store field (client state); no
+                router at self-consumption; if [4.1] adds a router, an
+                appendium flips it to the route param.
+  [3.3]-A.4.1   No persistence — state lives in the tab's memory; a
+                reload re-fetches from the server; core stays DOM-free.
+  [3.3]-A.5.1   Per-slice status shape: { status: 'idle'|'loading'|
+                'error'|'ready', error?: ApiError, data } — the UI
+                branches on the code union from [3.2]-A.3.1.
+
+Part B — Server-state reading & refresh
+
+  [3.3]-B.1.1   On mount: fetch the profiles list + capabilities (+
+                health); on profile selection: fetch that profile's
+                detail (samples + outputs).
+  [3.3]-B.2.1   Explicit invalidation per event: create/delete profile
+                → refetch list; sample upload → refetch the profile
+                detail; calibration terminal → refetch the profile
+                detail; synthesis terminal → refetch the profile's
+                outputs.
+  [3.3]-B.3.1   The effective samples_required is computed server-side
+                (constant + CapabilitySet tightening) and exposed in
+                the profile detail response — [3.1] appendium A1.
+                No frontend mirror.
+  [3.3]-B.4.1   Staleness — read `state` from the profile detail; no
+                client-side derivation. The state machine is the source
+                of truth ([2.4]-B.1.1).
+  [3.3]-B.5.1   Capabilities once on mount, re-fetched after a 503
+                model_not_loaded or a manual refresh; health once on
+                mount.
+
+Part C — Job state lifecycle
+
+  [3.3]-C.1.1   jobs: Record<job_id, JobStatus> — a map keyed by
+                job_id; a queued job and a running job both tracked.
+  [3.3]-C.2.1   The store action calls the trigger, receives the
+                job_id, calls subscribeJob(jobId, onUpdate); onUpdate
+                writes into the jobs map; the unsubscribe is stored.
+                Components call startCalibration(profileId) /
+                startSynthesis(...).
+  [3.3]-C.3.1   On terminal (completed / failed / cancelled):
+                unsubscribe; retain the terminal record (status,
+                error?, output_id?); trigger the B.2.1 invalidation;
+                cleared on dismissal or the next trigger of the same
+                kind.
+  [3.3]-C.4.1   The store's subscription survives in-app navigation
+                (tab-lifetime); a reload orphans the job — the [3.4]
+                record remains but the UI lost the id; a known
+                limitation. Reserved: a jobs-list endpoint or persisted
+                ids.
+
+Part D — Boundaries & reserved shapes
+
+  [3.3]-D.1.1   The store is not the bridge ([3.2]), not the API
+                contract ([3.1]), not the job record schema ([3.4]),
+                not UI components/hooks ([4.x]), not server-side state
+                ([2.2]). It calls the bridge and feeds the UI.
+  [3.3]-D.2.1   Reserved, not built: persistence across refresh (a
+                storage adapter behind Zustand's persist middleware — a
+                web/ concern; core stays DOM-free); account/multi-user
+                state (commercial); optimistic updates; undo; a
+                jobs-list endpoint for reload recovery.
+
+Teaching captured (not decisions)
+
+  Three kinds of state — and why only two go in the store (A.2)
+    SERVER state (owned by the backend; the client's copy is a cache) —
+    belongs in the store: several views read it, and the copy must be
+    one. CROSS-VIEW CLIENT state (which profile is active; the job
+    map) — belongs in the store: it is the UI's own fact, but more
+    than one view reads it. EPHEMERAL state (the text being typed, the
+    file selected, the upload progress) — stays in the component: it
+    is one component's business, and putting it in the store would
+    re-render every subscriber on every keystroke. The split is the
+    classic one: shared in the store, local in the form.
+
+  Why the server computes the sample gate's value (B.3)
+    The UI shows "3 of 5 samples". The 5 is N_SAMPLES_FOR_CALIBRATION,
+    and [2.1]-A.3.1 lets a model's CapabilitySet tighten it. A
+    frontend mirror of the constant would be correct until the model
+    changes its requirement — then the UI would offer a "calibrate"
+    button the backend refuses (not_enough_samples) or hide the button
+    long after the gate is open. Computing the effective value
+    server-side (constant + CapabilitySet tightening, in the profile
+    detail response) means the UI never holds a second truth. One
+    field in one response is cheaper than one drift.
+
+  Why staleness is read, not derived (B.4)
+    [2.2]-B.3.1 made staleness the backend's comparison — voice_ref_model
+    vs the active model, the stale transition owned by the server. If
+    the client also compared voice_ref_model against the capabilities'
+    model_name+version, there would be two implementations of the same
+    rule, and a bug in one would make the UI disagree with the gate
+    that actually refuses the request. The state field in the profile
+    detail is the answer; the client displays it.
+
+  Why the subscription lives in the store, not the component (C.2)
+    The job keeps running after the user navigates away from the page
+    that started it. If the subscribe call were owned by a component,
+    unmounting would unsubscribe and the UI would forget a job that is
+    still running. The store lives as long as the tab — its
+    subscription survives in-app navigation; the component only calls
+    an action (startSynthesis) and reads the jobs map. On a reload the
+    tab's memory is gone, and with it the job id — the [3.4] record
+    still exists server-side, but the UI has no handle on it. That is
+    the known limitation; the reserved shape (a jobs-list endpoint)
+    would let a reload rediscover running jobs.
+
+  Why the terminal record is retained (C.3)
+    A completed synthesis job carries the output_id the UI needs to
+    link the audio and the download. A failed job carries the code and
+    the message. Deleting the record on terminal would delete the link
+    and the error before the user saw them. So on terminal the
+    subscription stops but the record stays — until the user dismisses
+    it or triggers another of the same kind.
+
+  Why no persistence — and the layering rule (A.4)
+    localStorage is a DOM API. [0.2]'s layering rule keeps core
+    DOM-free so a future React Native branch reuses it unchanged.
+    Persisting from the store would either import a DOM API into core
+    or add a storage adapter outside it. At self-consumption a reload
+    re-fetches from the local server in milliseconds — persistence buys
+    almost nothing and costs a stale-cache risk. The reserved shape is
+    the persist middleware with a web/ storage adapter — a seam, not a
+    build.
+
+  Why slices, not a store per domain (A.1)
+    The cross-slice reads matter: the jobs map and the active profile
+    are read together (a job belongs to the active profile). Slices in
+    one store share state without prop drilling or cross-store
+    subscriptions; one hook is what the UI imports. The slice is still
+    the modularity unit — a slice's shape and actions live together.
+
+  Cross-references (as applied)
+    - [0.2] — Zustand; core/state/; the layering rule — A.1.1, A.4.1
+    - [0.4] — the dirs — A.1.1
+    - [2.1]-A.3.1 — N_SAMPLES_FOR_CALIBRATION — B.3.1
+    - [2.2]-B.1.1 — the state machine; the derived count — B.4.1
+    - [2.2]-B.3.1 — auto-stale — B.4.1
+    - [2.3]-B.1.1 / [2.5]-B.1.1 — the job id — C.2.1
+    - [2.3]-B.5.1 / [2.5]-B.2.1 — one job at a time — C.1.1
+    - [2.4]-A.3.1 / B.1.1 — the staleness comparison; the DB state
+      authoritative — B.4.1
+    - [2.6]-C.1.1 / C.4.1 — ExportResult; the encode tail — C.3.1
+    - [3.1]-A.1.1 — the catalogue — B.1.1
+    - [3.1]-B.2.1 — the code set — A.5.1
+    - [3.1]-C.3.1 — the health shape — B.5.1
+    - [3.2]-A.3.1 — the typed ApiError — A.5.1
+    - [3.2]-B.3.1 — subscribeJob; the bridge is stateless — C.2.1
+    - [3.2]-C.1.1 — the bridge is not state — D.1.1
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - [3.4] the job queue — the job record schema the polling reads (the
+    store's JobStatus is a subset of it)
+  - [4.x] the UI — the hooks that read the store; the components that
+    call the store actions
+  - [4.1] the layout & navigation — if a router is added, the active
+    profile flips to a route param by appendium
+  - [3.1] appendium A1 — samples_required in the profile detail
+    (produced alongside this writeup)
+  - devTracker — the store implementation; the slices; the actions
+  - Commercial phase — persistence; account state; optimistic updates;
+    undo; a jobs-list endpoint
+  - Tick [3.3] (writeup accepted) — pending user confirm
+  - Tick 0.1–0.8 + 1.1 + 1.2 + 1.3 + 2.1 + 2.2 + 2.3 + 2.4 + 2.5 +
+    2.6 + 3.1 + 3.2 — still pending user confirm
+
+================================================================================
+END OF [3.3] SESSION & STATE MANAGEMENT
+================================================================================
