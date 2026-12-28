@@ -1,0 +1,735 @@
+================================================================================
+[4.2] — AESTHETIC SYSTEM
+companion writeup to designTracker [4.2]
+================================================================================
+
+WHAT
+  IDENTITY
+    The visual language of VoiceBuddy — the styling technology, the design
+    tokens (where they live, the palette roles, typography, the scales,
+    radii/borders/shadows, iconography, the focus ring), their
+    application to the shell the tabs and the ViewState wrapper, the
+    shared primitives, the interactive state set, the accessibility
+    floors, the dark-only posture, the boundaries and the reserved
+    shapes.
+  SCOPE
+    Includes: the styling technology (plain CSS + custom properties +
+    CSS Modules); the tokens file location; the roles-based dark
+    palette; the typography stacks; the type and spacing scales; the
+    radii/borders/shadows; the iconography (lucide-react); the focus
+    ring; the shell and header tokens; the tabs and ViewState styling;
+    the four shared primitives; the hover/focus/active/disabled state
+    vocabulary; the contrast floors; dark-only; what [4.2] is NOT; the
+    reserved shapes.
+    Excludes: the page structure, the shell's layout, the tab structure
+    ([4.1]); motion rules, durations, easing, the job-indicator pulse
+    ([4.3]); the calibration flow's internals — script display, upload
+    form, progress ([4.4]); the synthesis flow's internals — text input,
+    player, format selector, download ([4.5]); the language scope
+    representation ([4.6]); the store ([3.3]) and the bridge ([3.2]);
+    the actual hex values of the tokens (settled at devTracker).
+  QUESTION
+    Given that obj.6 requires "minimalistic, modern, dark-tone /
+    muted-colors, smooth animations", that [0.2] fixed React + Vite + TS
+    without a styling technology, that [0.7] forbids magic numbers
+    (tokens are the visual layer's constants), and that [4.1] settled
+    the structure (shell, header elements, tabs, ViewState wrapper)
+    without the visuals — what does the visual language consist of, and
+    where does [4.2] end and [4.3]/[4.4]/[4.5] begin?
+  SETTLED FORM
+    Part A — plain CSS + CSS custom properties + CSS Modules; one
+    tokens.css (:root); a roles-based dark palette; a system font
+    stack + a mono stack; a type scale and a 4px-base spacing scale;
+    three radii, one border, two shadows; lucide-react; one global
+    focus ring.
+    Part B — the shell/header tokens; the underline tabs and the
+    ViewState states; four primitives (Button, Input, Card, Badge);
+    four interactive states; contrast floors (7:1 / 4.5:1); dark only.
+    Part C — [4.2] is the visual language only; reserved: a light theme
+    (a .light class over the same variable names), a theme switch, density
+    modes, a component-library migration.
+
+
+WHY
+  DEMAND
+    Objective 6 says the aesthetics are minimalistic, modern,
+    dark-tone / muted-colors, smooth animations. The motion half is
+    [4.3]; the visual half is [4.2]. [0.2] chose React + Vite + TS but
+    no styling technology — a real fork. [0.7] requires no magic
+    numbers — the visual layer's constants are the tokens. [4.1] settled
+    the structure: the shell (header + main), the header elements
+    (name, Profiles link, health badge, job indicator), the three
+    workspace tabs, the ViewState wrapper (loading / error / empty /
+    ready), with the error banner showing the message and the small code
+    — but no colour, no font, no size. [4.4] and [4.5] will build the
+    flow forms; they need one button, one input, one card, one badge.
+    Without this writeup: every component invents its own colours and
+    sizes; the dark/muted aesthetic is a guess per file; the states
+    (hover/focus/disabled) are inconsistent; the contrast floor is not
+    written down; [4.4]/[4.5] each grow their own primitives.
+  OBJECTIVE TIE
+    0.1 obj.6 (the visual half — dark, muted, minimal, modern);
+    obj.5 (a simple GUI reads better with one consistent visual
+    language); obj.13 (local-first — a system font stack, no CDN);
+    obj.14 (reproducibility — tokens are constants).
+  IF UNDECIDED
+    The styling technology is chosen per component (CSS in one place,
+    inline styles in another); the tokens are scattered literals —
+    [0.7] violated; the dark palette is six near-blacks that don't
+    agree; the contrast floor is not met on a muted palette; the
+    interactive states are invented per button; [4.4]/[4.5] build
+    their own primitives; the boundary with [4.3] is a negotiation.
+  FILTERS
+    (a) obj.6 — dark, muted, minimal, modern; (b) no magic numbers —
+    tokens are constants ([0.7]); (c) no external network dependency —
+    a system font stack, no CDN ([0.1] obj.13); (d) the tokens are one
+    source of truth — a CSS variable is the constant; (e) the boundary
+    with [4.1] structure, [4.3] motion, [4.4]/[4.5] flows is clean;
+    (f) a11y — contrast and focus; (g) learner-legibility.
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [0.1] obj.5 (simple GUI), obj.6 (aesthetics — dark, muted,
+      minimal, modern), obj.13 (local-first — no cloud, no external
+      dependency), obj.14 (reproducibility)
+    - [0.2] — React + Vite + TS; frontend/web/ = the React DOM UI;
+      no CSS framework chosen; the Prettier/ESLint extensions
+    - [0.4] — .vscode/settings.json committed (the editor's formatOnSave,
+      not the app's)
+    - [0.6] B5 — 2-space indentation in TS/JSON
+    - [0.7] — no magic numbers; constants
+    - [4.1] — the shell (header + main); the header elements (name ·
+      Profiles link · health badge · job indicator); the three
+      workspace tabs; the ViewState wrapper; the error banner showing
+      message + small code
+    - [4.1]-B.3.1 — the tab bar, the profile header — [4.1]'s
+      structure
+    - [4.1]-B.4.1 — the ViewState wrapper (loading/error/empty/ready)
+    - [4.3] — animation, not yet designed — the motion sibling
+    - [4.4] / [4.5] — the flows, not yet designed — consumers of the
+      tokens and the primitives
+    - [4.6] — language scope, not yet designed
+
+
+HOW
+
+  ── Part A — STYLING APPROACH & THE DESIGN TOKENS ──────────────────────
+
+  A0 — What the visual layer is for
+    [4.1] drew the skeleton — pages, shell, tabs, the ViewState
+    wrapper. [4.2] is the vocabulary every component speaks: one
+    tokens file (:root variables), one palette (dark, muted, roles),
+    one type scale, one spacing scale, three radii, one focus ring,
+    four primitives. Every component consumes a token (var(--…)) — no
+    literal colours, sizes or shadows in a component file. The motion
+    (durations, easing) is [4.3]'s.
+
+  A1 — [4.2]-A.1 — Styling technology
+    [0.2] fixed React + Vite + TS; no styling technology was chosen.
+    obj.6 wants minimalistic, modern, dark-tone/muted. [0.7] forbids
+    magic numbers — a design token is the visual layer's constant. The
+    choice decides how tokens are consumed and how components are
+    authored.
+      A.1.1 Plain CSS with CSS custom properties (:root { --color-bg:
+        … }) + CSS Modules for component scoping — no framework :
+        native; tokens are real CSS variables (a theme switch is one
+        class); zero dependency; more CSS written by hand.
+      A.1.2 Tailwind CSS — utility classes; a config holds the tokens
+        : fast to write; a build-time dep; tokens live in
+        tailwind.config (JS, not CSS); class-soup in JSX; a heavier
+        portfolio read.
+      A.1.3 styled-components / Emotion — CSS-in-JS : tokens in TS; a
+        runtime dep; a runtime cost; less common in 2026.
+      A.1.4 A component library (MUI, Chakra) : prebuilt everything;
+        fights the "minimalistic, dark, muted" aesthetic; a large dep.
+    DECIDED: [4.2]-A.1.1 — CSS custom properties are the natural home
+    for the tokens (one :root block, theme-switchable); CSS Modules
+    scope per component; no dep; matches obj.6's minimalism.
+    Rejected: A.1.2, A.1.3, A.1.4.
+
+  A2 — [4.2]-A.2 — Where the tokens live
+    [0.7]'s no-magic-numbers policy applied to the visual layer. One
+    source of truth for every colour, size, radius, shadow.
+      A.2.1 One frontend/web/styles/tokens.css — :root with CSS custom
+        properties — imported once by main.tsx; components consume
+        var(--…) : one file; the CSS variable is the token; DevTools
+        shows the name.
+      A.2.2 Tokens in TS (tokens.ts) consumed via inline styles or
+        CSS-in-JS : typed; contradicts A.1.1.
+      A.2.3 Tokens duplicated — CSS vars + a TS mirror : drift risk.
+    DECIDED: [4.2]-A.2.1 — one CSS file, one :root block; the variable
+    name is the constant. No TS mirror (no drift).
+    Rejected: A.2.2, A.2.3.
+
+  A3 — [4.2]-A.3 — The palette — dark, muted
+    obj.6 — dark-tone / muted-colors. A muted dark palette means a
+    low-saturation near-black surface family plus one restrained
+    accent. The exact hexes are the tokens; the ROLES are the decision.
+      A.3.1 Roles-based dark palette: bg (deep neutral) · surface (one
+        step up) · surface-raised · border (subtle) · text-primary ·
+        text-muted · accent (one muted hue — e.g. a desaturated
+        teal/indigo) · danger · success · warning : every component
+        reads a role; a re-theme is a variable change.
+      A.3.2 A flat list of named hexes (no roles) : components guess
+        which colour to use; no theme discipline.
+      A.3.3 Roles + light-mode variants now : a light theme nobody
+        asked for ([4.2]-C.2 reserved).
+      A.3.4 Only two colours (bg, text) : not enough to distinguish
+        states (error, accent, border).
+    DECIDED: [4.2]-A.3.1 — roles, dark values; a light theme is the
+    reserved shape (C.2). The exact hexes are settled at devTracker
+    (the tokens file).
+    Rejected: A.3.2, A.3.3, A.3.4.
+
+  A4 — [4.2]-A.4 — Typography
+    obj.6 — minimalistic, modern. Fonts: system stack (zero download) or
+    a web font (a request + a licence). The UI text is mostly labels, a
+    few headings.
+      A.4.1 System font stack (system-ui, -apple-system, "Segoe UI",
+        Roboto, sans-serif); a monospace stack for the code (the error
+        code, ids) : zero request; offline-first (obj.13); every OS
+        has a clean UI font.
+      A.4.2 A bundled web font (Inter / IBM Plex Sans) : consistent
+        across OSes; a file in the repo; a licence; a load.
+      A.4.3 A CDN font : a network dependency — contradicts
+        local-first.
+    DECIDED: [4.2]-A.4.1 — the system stack + a mono stack; no
+    download; offline; the sizes are tokens (A.5).
+    Rejected: A.4.2, A.4.3.
+
+  A5 — [4.2]-A.5 — Type scale & spacing scale
+    [0.7] — no magic numbers; a scale gives every size a name.
+      A.5.1 A modular scale: type — 12 / 14 / 16 / 20 / 24 px roles
+        (caption, body-sm, body, h2, h1); spacing — a 4 px base →
+        4 / 8 / 12 / 16 / 24 / 32 tokens; each as a CSS variable :
+        one scale; every size named; a reader sees var(--space-3).
+      A.5.2 A denser scale (10 / 12 / 13 / 14 / 16 / 18 / 20 / 24) :
+        finer control; more tokens.
+      A.5.3 Ad-hoc sizes per component : magic numbers — violates
+        [0.7].
+    DECIDED: [4.2]-A.5.1 — the compact scale; the 4 px base is a
+    convention; each value a variable.
+    Rejected: A.5.2, A.5.3.
+
+  A6 — [4.2]-A.6 — Radii, borders, shadows
+    Minimalistic + modern = restrained radius, subtle borders, minimal
+    shadow (a dark UI relies on borders/elevation, not heavy shadows).
+      A.6.1 Three radius tokens (sm 4 · md 8 · full 9999); one border
+        token (1px, --color-border); two shadow tokens (sm elevation,
+        md modal) : small surface; enough for cards/buttons/badges.
+      A.6.2 A larger token set (five radii, four shadows) : more
+        control; not needed.
+      A.6.3 Zero radius (sharp corners) : a valid minimal look; reads
+        as dated.
+    DECIDED: [4.2]-A.6.1 — three radii, one border, two shadows.
+    Rejected: A.6.2, A.6.3.
+
+  A7 — [4.2]-A.7 — Iconography
+    obj.6. Icons appear in the header (health badge, job indicator),
+    the tabs, the buttons (upload, play, download).
+      A.7.1 lucide-react — one icon package, tree-shakeable,
+        stroke-based, minimalist : a dep; consistent set; stroke style
+        fits minimalism.
+      A.7.2 Inline SVG per icon — no dep : no dep; hand-authored;
+        inconsistent.
+      A.7.3 An icon font : a font load; dated.
+      A.7.4 Text-only (no icons) : no dep; the header's signals are
+        text; less scannable.
+    DECIDED: [4.2]-A.7.1 — lucide-react: one dep, one style,
+    tree-shaken to the icons used.
+    Rejected: A.7.2, A.7.3, A.7.4.
+
+  A8 — [4.2]-A.8 — Focus ring
+    A keyboard user must see where focus is; a dark muted UI needs a
+    visible ring that fits.
+      A.8.1 One focus token — --focus-ring: 2px solid
+        var(--color-accent) + a 2px offset via outline-offset; applied
+        through a global :focus-visible rule : one rule; visible;
+        matches the accent.
+      A.8.2 The browser default : may be invisible on dark.
+      A.8.3 Per-component custom focus : inconsistent.
+    DECIDED: [4.2]-A.8.1 — one global :focus-visible rule; the accent
+    colour; offset so it never touches the border.
+    Rejected: A.8.2, A.8.3.
+
+  ── Part B — APPLICATION & STATES ───────────────────────────────────────
+
+  B1 — [4.2]-B.1 — Shell and header tokens
+    [4.1] settled the shell (header + main) and the header elements
+    (name, Profiles link, health badge, job indicator) — the structure.
+    [4.2] gives them their tokens.
+      B.1.1 Header: --color-surface bg, --color-border bottom border,
+        a --space-4 vertical padding, the name in --text-body + accent;
+        the health badge = a small dot (success/danger) + text; the job
+        indicator = a muted text + an animated dot (the motion is
+        [4.3]'s) : one surface step above the page bg; subtle border;
+        the indicator signals read without shouting.
+      B.1.2 A translucent header : a modern look; a backdrop-blur — a
+        GPU cost; not needed.
+      B.1.3 No surface difference (bg = page) : less separation.
+    DECIDED: [4.2]-B.1.1 — the header is one surface step; the badge
+    is a dot + text; the job indicator is text + a dot (its pulse is
+    [4.3]).
+    Rejected: B.1.2, B.1.3.
+
+  B2 — [4.2]-B.2 — Tabs & the ViewState wrapper
+    [4.1]-B.3.1 gave the workspace three tabs; [4.1]-B.4.1 gave the
+    ViewState wrapper (loading/error/empty/ready) with the error banner
+    showing message + small code.
+      B.2.1 Tabs: a horizontal row, active tab = --color-text + a 2px
+        accent underline, inactive = --color-text-muted; the wrapper:
+        loading = a small spinner + --color-text-muted; error = a
+        --color-danger-tinted surface + the message + the code in mono
+        small; empty = --color-text-muted one line : the states read
+        differently; the code is legible in mono.
+      B.2.2 Pills / filled tab style : a valid look; heavier.
+      B.2.3 The error shown as a plain red text line : no surface; easy
+        to miss.
+    DECIDED: [4.2]-B.2.1 — underline tabs; tinted error surface; mono
+    for the code.
+    Rejected: B.2.2, B.2.3.
+
+  B3 — [4.2]-B.3 — The shared primitives
+    [4.4] and [4.5] will build the flow forms — they need one button,
+    one input, one card, one badge; a primitive per type keeps the look
+    consistent.
+      B.3.1 Four primitives in frontend/web/components/ui/: Button
+        (variants primary/secondary/danger), Input (text/file/label +
+        error slot), Card, Badge — styled from tokens only :
+        [4.4]/[4.5] compose from them; one look; one change updates
+        all.
+      B.3.2 Style per feature (no shared primitives) : each flow looks
+        its own way; drift.
+      B.3.3 A larger primitive set (Select, Dialog, Toast, Tabs) : more
+        upfront; over-design before [4.4]/[4.5] need them.
+    DECIDED: [4.2]-B.3.1 — the four primitives; the flows may add
+    feature-local components later without adding a new primitive
+    pattern. (A <TabBar> is [4.1]'s structure; a Spinner is a tiny
+    local helper.)
+    Rejected: B.3.2, B.3.3.
+
+  B4 — [4.2]-B.4 — State set — hover / focus / active / disabled
+    Every interactive element (buttons, tabs, links) needs a consistent
+    state vocabulary.
+      B.4.1 Four states, token-mapped: hover = a --color-surface-hover
+        step / a brighten; focus = the [4.2]-A.8 ring; active = a
+        subtle darken; disabled = --color-text-muted + cursor:
+        not-allowed + reduced opacity : consistent across every
+        primitive.
+      B.4.2 Per-primitive states : drift.
+      B.4.3 No explicit states (browser defaults) : inconsistent on
+        dark.
+    DECIDED: [4.2]-B.4.1 — the four states are tokens, not per-component
+    inventions.
+    Rejected: B.4.2, B.4.3.
+
+  B5 — [4.2]-B.5 — Accessibility — contrast & focus
+    A dark muted palette can drift below the WCAG contrast floor.
+    Text-primary on bg must be legible.
+      B.5.1 Contrast rules as token constraints: text-primary vs bg ≥
+        7:1; text-muted vs bg ≥ 4.5:1; the accent used for text ≥ 4.5:1;
+        a check at devTracker when the hexes are picked : legible; a
+        rule not a hope.
+      B.5.2 "Looks fine" — no rule : a muted palette is exactly where
+        low contrast hides.
+      B.5.3 Full WCAG AA audit tooling in CI : thorough; a CI that
+        doesn't exist yet ([0.4] deferred .github/).
+    DECIDED: [4.2]-B.5.1 — the contrast floor written into the token
+    choice; the actual hexes are picked to meet it at devTracker.
+    Rejected: B.5.2, B.5.3.
+
+  B6 — [4.2]-B.6 — Dark-only — no light theme
+    obj.6 says dark-tone. A light theme is a second palette to
+    maintain.
+      B.6.1 Dark only — one palette; the tokens are the dark values; a
+        light theme is the reserved shape (C.2) : what obj.6 asked
+        for; one palette.
+      B.6.2 Dark + light via prefers-color-scheme : a second palette
+        now; not asked for.
+      B.6.3 Dark default + a theme switch in a settings view : a
+        settings view doesn't exist ([4.1]-C.2.1 reserved).
+    DECIDED: [4.2]-B.6.1 — dark only; the CSS-variable structure leaves
+    a light theme as an additive class later.
+    Rejected: B.6.2, B.6.3.
+
+  ── Part C — BOUNDARIES & RESERVED SHAPES ───────────────────────────────
+
+  C1 — [4.2]-C.1 — What [4.2] is NOT
+    The siblings [4.1] structure, [4.3] motion, [4.4] the calibration
+    flow UI, [4.5] the synthesis flow UI, [4.6] language scope.
+      C.1.1 [4.2] is the visual language — tokens, typography, palette,
+        primitives, states, a11y. Not the structure ([4.1]); not the
+        motion — durations, easing, the pulse of the job indicator
+        ([4.3]); not the calibration flow's internals ([4.4]); not the
+        synthesis flow's internals ([4.5]); not the language scope
+        ([4.6]) : one home per concern.
+      C.1.2 [4.2] also sets the motion rules : crosses into [4.3].
+      C.1.3 [4.2] also owns the flow forms : crosses into
+        [4.4]/[4.5].
+    DECIDED: [4.2]-C.1.1 — the tokens and the primitives; the motion is
+    [4.3]'s; the flows are [4.4]/[4.5]'s.
+    Rejected: C.1.2, C.1.3.
+
+  C2 — [4.2]-C.2 — Reserved shapes
+    Aspect 7 — name the shape, build at the trigger.
+      C.2.1 Reserved, not built: a light theme (a .light class over the
+        same variable names); a theme switch in a settings view (the
+        settings view is reserved at [4.1]-C.2.1); density modes
+        (compact / comfortable); a component-library migration : shapes
+        named; nothing dormant.
+      C.2.2 Build a light theme now : not asked for.
+      C.2.3 Name nothing : a later feature = a redesign.
+    DECIDED: [4.2]-C.2.1 — the variable structure (:root + a future
+    .light class) is the shape; a theme switch is a settings-view
+    addition; the primitives are already the seam for a library
+    migration.
+    Rejected: C.2.2, C.2.3.
+
+
+WHERE
+  STAGE
+    Phase 4 — Frontend. The visual language — the tokens, the palette,
+    the primitives, the states, the a11y floors.
+  POSITION
+    Phase 4, after [4.1] (the structure the visuals dress); before
+    [4.3] (the motion that animates the tokens), [4.4] (the calibration
+    flow — consumes the primitives), [4.5] (the synthesis flow —
+    consumes the primitives), [4.6] (the language scope).
+  PREDECESSOR
+    [0.1] obj.6 (dark, muted, minimal, modern); [0.2] (React + Vite +
+    TS; no styling framework chosen); [0.7] (no magic numbers —
+    tokens are constants); [4.1] (the shell, the header elements, the
+    tabs, the ViewState wrapper — the structure to dress); [0.2] A2
+    (Prettier/ESLint — formatting); [0.6] B5 (2-space indentation);
+    [0.1] obj.13 (local-first — the font stack).
+  SUCCESSOR
+    [4.3] the motion — durations/easing applied to the tokens and the
+    states — the job-indicator pulse, the tab transition, the
+    ViewState fade; [4.4] the calibration flow — composes the Button,
+    Input, Card, Badge from [4.2]; [4.5] the synthesis flow — same;
+    [4.6] the language scope; devTracker — the tokens.css hexes, the
+    primitive components, the global :focus-visible rule; commercial
+    phase — a light theme, a theme switch, density modes, a library
+    migration.
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : the structure from [4.1] (the shell, the
+                         header, the tabs, the ViewState wrapper); the
+                         aesthetic goals (obj.6 — dark, muted, minimal,
+                         modern); the no-magic-numbers policy ([0.7]).
+  Processing           : settle the styling technology; the tokens file;
+                         the palette roles; the font stacks; the type
+                         and spacing scales; the radii / borders /
+                         shadows; the iconography; the focus ring;
+                         apply the tokens to the shell, the tabs, the
+                         ViewState; define the four primitives; the
+                         four interactive states; the contrast floors;
+                         the dark-only posture; name the reserved
+                         shapes.
+  Output               : the visual language — one tokens file, one
+                         palette, one scale family, four primitives,
+                         the state tokens, the a11y floors — that
+                         every component consumes.
+  Software / libraries : CSS custom properties + CSS Modules;
+                         lucide-react (the one icon dep); the system
+                         font stack + a mono stack; no CSS framework.
+  Pipeline position    : Phase 4 — frontend — the visual layer (between
+                         the structure [4.1] and the motion [4.3] /
+                         the flows [4.4]/[4.5]).
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  obj.6 requires a dark, muted, minimal, modern aesthetic; the motion
+  half is [4.3], the visual half is [4.2]. [0.2] fixed React + Vite +
+  TS without a styling technology. [0.7] forbids magic numbers — the
+  visual layer's constants are tokens. [4.1] settled the structure
+  (shell, header elements, tabs, ViewState wrapper, the error banner's
+  message + small code) without any visuals. [4.4] and [4.5] will need
+  shared primitives. The contrast floor must be written down because a
+  muted dark palette is exactly where low contrast hides. What
+  remained open: the styling technology; the tokens' home; the palette
+  roles; the fonts; the scales; the radii/borders/shadows; the
+  iconography; the focus ring; the shell/header/tabs/ViewState tokens;
+  the primitives; the interactive states; the contrast floors; dark-
+  only vs a light theme; the boundary; the reserved shapes.
+
+Suggestions (if any)
+  A.1 technology    : plain CSS + CSS custom properties + CSS Modules
+                      (chosen) / Tailwind / CSS-in-JS / a component
+                      library
+  A.2 tokens home   : one tokens.css (:root) (chosen) / TS tokens / a
+                      duplicate mirror
+  A.3 palette       : roles-based dark palette (chosen) / a flat list
+                      / roles + light now / two colours only
+  A.4 typography    : the system stack + a mono stack (chosen) / a
+                      bundled web font / a CDN font
+  A.5 scales        : the modular type scale + the 4 px spacing scale
+                      (chosen) / a denser scale / ad-hoc sizes
+  A.6 radii/borders : three radii, one border, two shadows (chosen) /
+    /shadows          a larger set / zero radius
+  A.7 icons         : lucide-react (chosen) / inline SVG / an icon font
+                      / text-only
+  A.8 focus         : one global :focus-visible rule (chosen) / the
+                      browser default / per-component
+  B.1 shell tokens  : the header one surface step; the badge dot +
+                      text; the job indicator text + dot (chosen) / a
+                      translucent header / no surface difference
+  B.2 tabs & wrapper: underline tabs; a tinted error surface; a mono
+                      code (chosen) / pill tabs / a plain red line
+  B.3 primitives    : four — Button, Input, Card, Badge (chosen) / no
+                      shared primitives / a larger set
+  B.4 states        : four token-mapped states (chosen) / per-primitive
+                      / browser defaults
+  B.5 a11y          : contrast floors 7:1 / 4.5:1 / 4.5:1 (chosen) /
+                      "looks fine" / CI audit tooling
+  B.6 theme         : dark only (chosen) / prefers-color-scheme / a
+                      settings switch
+  C.1 boundaries    : the visual language only (chosen) / also the
+                      motion / also the forms
+  C.2 reserved      : a light theme, a theme switch, density modes, a
+                      library migration (chosen) / build now / name
+                      nothing
+
+Recommendation
+  Adopt the chosen items. Plain CSS + CSS custom properties + CSS
+  Modules; one tokens.css (:root); a roles-based dark palette; the
+  system font stack + a mono stack; the type scale (12–24 px) + a
+  4 px-base spacing scale; three radii, one border, two shadows;
+  lucide-react; one global focus ring. The header is one surface step;
+  the tabs underline; the ViewState error tinted; the four primitives
+  (Button, Input, Card, Badge); the four interactive states; the
+  contrast floors (7:1 / 4.5:1 / 4.5:1); dark only. The boundary with
+  [4.3]/[4.4]/[4.5]/[4.6] is clean; the reserved shapes are named.
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations across the three
+  parts ([4.2]-A.1.1, A.2.1, A.3.1, A.4.1, A.5.1, A.6.1, A.7.1,
+  A.8.1, B.1.1, B.2.1, B.3.1, B.4.1, B.5.1, B.6.1, C.1.1, C.2.1).
+  Reason : filters — obj.6 (dark, muted, minimal, modern); no magic
+  numbers (tokens as constants); no network dependency (the system
+  font stack, no CDN); one source of truth (a CSS variable is the
+  token); a clean boundary with the siblings; a11y (contrast and
+  focus); learner-legibility.
+
+Contribution to pipeline
+  Phase 4 (frontend) — the visual language: tokens, palette, scale,
+  primitives, states, a11y floors.
+
+Expected output
+  A complete aesthetic-system design — the styling technology, the
+  tokens, the palette roles, the fonts, the scales, the radii/borders/
+  shadows, the icons, the focus ring, the shell/tabs/ViewState tokens,
+  the primitives, the states, the contrast floors, dark-only, the
+  boundaries, the reserved shapes. Handles [4.2]-A.1 … [4.2]-C.2 for
+  citation.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — Styling approach & the design tokens
+
+  [4.2]-A.1.1   Styling: plain CSS + CSS custom properties (:root) +
+                CSS Modules per component; no CSS framework.
+  [4.2]-A.2.1   Tokens: frontend/web/styles/tokens.css — one :root
+                block; imported once by main.tsx; components consume
+                var(--…); no TS mirror.
+  [4.2]-A.3.1   Palette — roles-based, dark: bg · surface ·
+                surface-raised · border · text-primary · text-muted ·
+                accent · danger · success · warning. Exact hexes at
+                devTracker.
+  [4.2]-A.4.1   Typography: a system font stack (system-ui,
+                -apple-system, "Segoe UI", Roboto, sans-serif) + a
+                monospace stack (for the error code and ids). No web
+                font, no CDN.
+  [4.2]-A.5.1   Scales: type — 12 / 14 / 16 / 20 / 24 px roles
+                (caption, body-sm, body, h2, h1); spacing — a 4 px base
+                → 4 / 8 / 12 / 16 / 24 / 32; each as a CSS variable.
+  [4.2]-A.6.1   Radii: three (sm 4 · md 8 · full 9999); border: one
+                (1px, --color-border); shadows: two (sm elevation, md
+                modal).
+  [4.2]-A.7.1   Icons: lucide-react (stroke-based, tree-shakeable).
+  [4.2]-A.8.1   Focus: one --focus-ring token (2px solid
+                var(--color-accent)) + outline-offset 2px; a global
+                :focus-visible rule.
+
+Part B — Application & states
+
+  [4.2]-B.1.1   Shell/header tokens: header = --color-surface +
+                bottom border + --space-4 padding; the name in body
+                text + accent; the health badge = a dot (success/
+                danger) + text; the job indicator = text + a dot (the
+                pulse is [4.3]'s).
+  [4.2]-B.2.1   Tabs: underline style — active = text + 2px accent
+                underline; inactive = muted. ViewState: loading =
+                spinner + muted; error = a --color-danger-tinted
+                surface + the message + the code in mono small; empty
+                = a muted one-line prompt.
+  [4.2]-B.3.1   Four primitives in frontend/web/components/ui/:
+                  Button  — variants primary / secondary / danger
+                  Input   — text / file / label + an error slot
+                  Card
+                  Badge
+                Styled from tokens only. (A <TabBar> is [4.1]'s
+                structure; a Spinner is a tiny local helper.)
+  [4.2]-B.4.1   Interactive states (token-mapped): hover = a
+                --color-surface-hover step; focus = the [4.2]-A.8
+                ring; active = a subtle darken; disabled =
+                --color-text-muted + cursor: not-allowed + reduced
+                opacity.
+  [4.2]-B.5.1   Contrast floors: text-primary vs bg ≥ 7:1; text-muted
+                vs bg ≥ 4.5:1; accent-as-text ≥ 4.5:1 — checked when
+                the hexes are picked at devTracker.
+  [4.2]-B.6.1   Dark only — one palette; a light theme is the
+                reserved shape.
+
+Part C — Boundaries & reserved shapes
+
+  [4.2]-C.1.1   [4.2] is the visual language only — tokens,
+                typography, palette, primitives, states, a11y. Not the
+                structure ([4.1]); not the motion ([4.3]); not the
+                calibration flow's internals ([4.4]); not the synthesis
+                flow's internals ([4.5]); not the language scope
+                ([4.6]).
+  [4.2]-C.2.1   Reserved, not built: a light theme (a future .light
+                class over the same variable names); a theme switch
+                (the settings view is reserved at [4.1]-C.2.1);
+                density modes; a component-library migration.
+
+Teaching captured (not decisions)
+
+  Why CSS custom properties, not Tailwind (A.1)
+    The design tokens are constants — [0.7]'s rule applied to the
+    visual layer. CSS custom properties (:root { --color-bg: … }) are
+    the natural home: one file, one block, every value named, DevTools
+    shows the token name beside the value. A theme switch — reserved,
+    not built — is a single class over the same variable names. Tailwind
+    would move the tokens into a JS config (tailwind.config) and the
+    components into utility-class soup — fast for a single author,
+    harder to read as a portfolio piece, and the tokens would no
+    longer be CSS. styled-components adds a runtime dep; a component
+    library fights the "minimalistic, dark, muted" aesthetic. No
+    framework, no dep, one tokens file.
+
+  Roles, not hexes (A.3)
+    A palette of roles — bg, surface, surface-raised, border,
+    text-primary, text-muted, accent, danger, success, warning — means
+    a component asks for "text-muted", not "#8a8f98". A re-theme is a
+    variable change; a light theme (reserved) is a .light class over
+    the same variable names. The hexes themselves are devTracker's
+    detail — chosen to satisfy the contrast floors (B.5). The roles
+    are the design decision; the hexes are the implementation.
+
+  The system font stack — and why not a web font (A.4)
+    A web font means a file in the repo (a licence), a download, and a
+    request. obj.13's local-first posture says the app works offline
+    after first setup — a system stack keeps it so. Every OS ships a
+    clean UI sans — the minimal, modern look is not lost. A mono stack
+    for the error code and the ids: the code is read character by
+    character; mono makes it legible.
+
+  A 4 px base (A.5)
+    Every spacing value is a multiple of 4 (4, 8, 12, 16, 24, 32) —
+    one rhythm across every component. A component consumes
+    var(--space-3), not "12px". The scale is short on purpose:
+    captions 12, body 14/16, headings 20/24. A denser scale (A.5.2)
+    adds options nobody will use; ad-hoc sizes are magic numbers
+    ([0.7]).
+
+  Restrained surfaces — borders, not shadows (A.6)
+    A dark UI relies on subtle borders and one-step surface elevation
+    (bg → surface → surface-raised). Heavy shadows read as dated and
+    muddy a muted palette. Three radii (4, 8, full) cover buttons,
+    cards, and badges; one border token and two shadow tokens cover
+    the rest. A larger token set (A.6.2) is over-design.
+
+  One focus ring, globally (A.8)
+    A keyboard user must see focus. On a dark muted UI the browser
+    default may be invisible. One rule — :focus-visible with a 2px
+    accent outline + 2px offset — is visible, matches the accent, and
+    is inherited by every interactive element. Per-component focus
+    styling (A.8.3) drifts; the browser default (A.8.2) disappears.
+
+  The four primitives (B.3)
+    [4.4] and [4.5] will build the flow forms. Without shared
+    primitives each flow invents its own button and input — and the
+    dark, muted look drifts. Four primitives — Button (three
+    variants), Input (text/file/label + error slot), Card, Badge — are
+    the minimum the flows need. A larger set (Select, Dialog, Toast,
+    Tabs) is over-design before [4.4]/[4.5] ask for them. The <TabBar>
+    is [4.1]'s structure; a Spinner is a tiny local helper — neither
+    needs a primitive.
+
+  Four interactive states (B.4)
+    Every interactive element has hover, focus, active, disabled.
+    Token-mapping them — hover = a surface step, focus = the ring,
+    active = a subtle darken, disabled = muted + not-allowed + reduced
+    opacity — means every button and tab behaves the same way. Browser
+    defaults (B.4.3) are inconsistent on dark; per-primitive states
+    (B.4.2) drift.
+
+  Contrast floors written down (B.5)
+    A muted dark palette is exactly where low contrast hides —
+    "looks fine" (B.5.2) is the failure. Writing the floors down —
+    text-primary vs bg ≥ 7:1, text-muted vs bg ≥ 4.5:1, accent-as-text
+    ≥ 4.5:1 — makes the token choice a rule, checked when the hexes
+    are picked at devTracker. No CI audit tooling yet (B.5.3) — the
+    CI itself is deferred ([0.4]).
+
+  Dark only (B.6)
+    obj.6 asked for dark. A light theme is a second palette to
+    maintain; prefers-color-scheme (B.6.2) builds it now for nobody;
+    a settings switch (B.6.3) needs the settings view that does not
+    exist ([4.1]-C.2.1 reserved). One palette; the CSS-variable
+    structure leaves a light theme as an additive .light class later.
+
+  The boundary — structure, visuals, motion, flows (C.1)
+    [4.1] drew the skeleton (pages, shell, tabs, the ViewState
+    wrapper); [4.2] gives it the vocabulary (tokens, primitives,
+    states, a11y); [4.3] animates it (durations, easing, the
+    job-indicator pulse); [4.4]/[4.5] fill the flow internals with
+    components composed from the [4.2] primitives. A decision here
+    that looks like motion (a transition duration) is [4.3]'s; a
+    decision that looks like a form field is [4.4]/[4.5]'s. The
+    boundary is clean because the pipeline phase boundary and the file
+    layout already split them.
+
+  Cross-references (as applied)
+    - [0.1] obj.6 — dark, muted, minimal, modern — A.1.1, A.3.1,
+      A.4.1, B.6.1
+    - [0.1] obj.13 — local-first — A.4.1 (the system font stack)
+    - [0.7] — no magic numbers — A.2.1, A.5.1
+    - [4.1] — the shell, the header, the tabs, the ViewState wrapper —
+      B.1.1, B.2.1, B.3.1
+    - [4.1]-B.4.1 — the error banner's message + small code — B.2.1
+    - [4.1]-C.2.1 — the settings view reserved — B.6.3
+    - [0.4] — .github/ CI deferred — B.5.3
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - [4.3] the motion — the durations, the easing, the job-indicator
+    pulse, the tab transition, the ViewState fade
+  - [4.4] the calibration flow UI — composes the [4.2] primitives
+  - [4.5] the synthesis flow UI — composes the [4.2] primitives
+  - [4.6] the language scope representation
+  - devTracker — the tokens.css hexes (picked to meet the contrast
+    floors); the four primitive components; the global :focus-visible
+    rule; the main.tsx import
+  - Commercial phase — a light theme; a theme switch; density modes;
+    a component-library migration
+  - Tick [4.2] (writeup accepted) — pending user confirm
+  - Tick 0.1–0.8 + 1.1 + 1.2 + 1.3 + 2.1 + 2.2 + 2.3 + 2.4 + 2.5 +
+    2.6 + 3.1 + 3.2 + 3.3 + 3.4 + 4.1 — still pending user confirm
+
+================================================================================
+END OF [4.2] AESTHETIC SYSTEM
+================================================================================
