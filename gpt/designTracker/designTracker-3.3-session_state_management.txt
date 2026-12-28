@@ -740,3 +740,74 @@ OPEN ITEMS / CARRIED FORWARD
 ================================================================================
 END OF [3.3] SESSION & STATE MANAGEMENT
 ================================================================================
+
+
+
+
+
+
+
+
+
+
+
+
+
+================================================================================
+APPENDIUM A1 — amends [3.3]
+================================================================================
+Appended : 2026-12-28
+Amends   : [3.3] — Session & state management (the active profile)
+Reason   : [4.1]-A.1.1 adopted React Router — the URL is the view's
+           source of truth; the active profile moves to the route
+           param. [3.3]-A.3.1 kept activeProfileId in the store with
+           no router, and explicitly flagged this flip ("if [4.1]
+           adds a router, an appendium flips it to the route param").
+           The flip is now made.
+
+CHANGES
+
+  A1.1  [3.3]-A.3.1 — activeProfileId retired from the store
+        Was : activeProfileId in the store (a client-state field); set
+              on selection; a reload resets to the profile list; no
+              router.
+        Now : the route param /profiles/:id IS the active profile
+              ([4.1]-A.1.1). The store no longer carries an
+              activeProfileId field; the profile is selected through
+              the URL. The app shell reads the param (via the router)
+              and fetches the detail.
+
+  A1.2  What the store keeps
+        - jobs map ([3.3]-C.1.1) — unchanged
+        - per-slice statuses ([3.3]-A.5.1) — unchanged
+        - profiles list, capabilities, health — unchanged
+        - activeProfileId — REMOVED
+        The store is the shared-state layer for what is NOT in the
+        URL.
+
+  A1.3  The selection action
+        Was : a store action set activeProfileId on selection.
+        Now : navigation (a router push / a link click) sets the
+        profile; the workspace page reads the route param and calls
+        the detail fetch ([3.3]-B.1.1).
+        (The store's profile-detail fetch is still a store action —
+        only the "which profile" source changed.)
+
+  A1.4  Unchanged
+        - No persistence ([3.3]-A.4.1)
+        - Per-slice status shape ([3.3]-A.5.1)
+        - The invalidation rules ([3.3]-B.2.1)
+        - The server-computed sample gate ([3.3]-B.3.1)
+        - Staleness read from the detail ([3.3]-B.4.1)
+        - The job map, the subscription wiring, the terminal retain
+          ([3.3]-C.1.1 / C.2.1 / C.3.1)
+        - Reload orphans the job ([3.3]-C.4.1)
+        - All other [3.3] decisions
+
+  A1.5  Universal reference
+        [4.1]-A.1.1 — React Router; the route param is the active
+        profile. See [4.1] writeup, decision A.1.1.
+
+================================================================================
+END APPENDIUM A1
+================================================================================

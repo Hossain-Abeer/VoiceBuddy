@@ -1,0 +1,648 @@
+================================================================================
+[4.1] — LAYOUT & NAVIGATION
+companion writeup to designTracker [4.1]
+================================================================================
+
+WHAT
+  IDENTITY
+    The page structure and navigation flow — the views that exist, the URLs
+    that address them, the shell they render inside, the profile workspace's
+    tabs, the loading/error/empty wrapper, the reload behaviour, and the
+    boundaries with the sibling frontend subsections.
+  SCOPE
+    Includes: the router (React Router) and the activeProfileId move from
+    the store to the route param ([3.3] appendium A1); the page inventory
+    (three pages); the URL design; the landing and the default tab; the
+    app shell (header + main); the persistent header elements; the profile
+    workspace tabs and the handoff to [4.4]/[4.5]; the loading/error/empty
+    ViewState wrapper; the reload behaviour; what [4.1] is NOT; the
+    reserved shapes.
+    Excludes: the visual design — colours, typography, spacing,
+    iconography ([4.2]); motion rules ([4.3]); the calibration flow's
+    internals — script display, upload form, progress display ([4.4]);
+    the synthesis flow's internals — text input, playback, format selector,
+    download ([4.5]); the language scope representation ([4.6]); the
+    store's shape ([3.3]); the bridge ([3.2]); the routes' contract
+    ([3.1]); the job record schema ([3.4]); the API endpoints.
+  QUESTION
+    Given that [3.3]-A.3.1 kept activeProfileId in the store with no
+    router (and noted "if [4.1] adds a router, an appendium flips it to
+    the route param"), that [3.1]-A.4.1 already built the prod SPA
+    catch-all fallback, that obj.5 requires the simplest, most
+    user-friendly GUI, and that [4.2]–[4.6] fill in the visual and flow
+    details — what pages exist, how does the user navigate between them,
+    what shell holds them, and where does [4.1] end and [4.2]–[4.6] begin?
+  SETTLED FORM
+    Part A — React Router (A.1.1); activeProfileId moves to the route
+    param via a [3.3] appendium A1; three pages — `/` profile list,
+    `/profiles/:id` workspace, `/status` capabilities + health; tabs are
+    component-local state (not in the URL); landing = `/`; default tab =
+    synthesize if calibrated, else samples.
+    Part B — shell = header + main (no footer, no sidebar); persistent
+    header: name · Profiles link · health badge → /status · job
+    indicator (jobs map); the workspace has three tabs (Samples → [4.4],
+    Synthesize → [4.5], Outputs → [4.5]) with a workspace header above
+    the tab bar (name + state + "3 of 5"); a shared ViewState wrapper
+    (loading / error / empty / ready); a reload restores the profile
+    from the URL, resets the tab, and orphans a running job (known
+    limitation).
+    Part C — [4.1] is structure only; not [4.2]–[4.6], not [3.1]–[3.3];
+    reserved: settings view, breadcrumbs, keyboard shortcuts, mobile
+    layout, jobs-list view.
+
+
+WHY
+  DEMAND
+    Objective 5 says the GUI and navigation must be the simplest,
+    most user-friendly possible. [3.3]-A.3.1 kept the active profile
+    in the store and explicitly flagged the flip path ("if [4.1] adds a
+    router, an appendium flips it to the route param"). [3.1]-A.4.1
+    already provided the prod SPA catch-all (StaticFiles(html=True)
+    after the routers + index.html fallback) — which is used only if a
+    router exists. [3.2]-A.6.1 placed the <audio> element and the
+    download anchor in web/. [3.3]-A.2.1 left ephemeral form state
+    component-local. [3.3]-C.4.1 accepted that in-app navigation is
+    safe (the store subscription survives) and a reload orphans the
+    job. [2.2]-B.1.1's state machine decides the default tab. The
+    frontend needs a page structure before [4.2]–[4.5] can fill the
+    visuals; without it, the pages, the shell and the tab layout would
+    be improvised per component.
+  OBJECTIVE TIE
+    0.1 obj.5 (simplest GUI — the back button, three pages, one shell);
+    obj.7 (commercial posture — a router is the standard portfolio
+    signal; reserved settings view etc. keep the shape open).
+  IF UNDECIDED
+    The URL structure is improvised — the SPA fallback sits unused; the
+    back button does nothing; the page count grows ad-hoc per feature;
+    the shell has no home for the job indicator; [4.4]/[4.5] invent
+    their own containers and disagree about the wrapper; the reload
+    behaviour is undefined; the boundary between structure and visuals
+    is a negotiation.
+  FILTERS
+    (a) obj.5 — the user-friendly navigation (back button, refresh-safe
+    profile URL); (b) one home per concern — [4.1] structure, [4.2]–
+    [4.5] internals; (c) use what was already built — the SPA fallback
+    from [3.1]-A.4.1; (d) no new dependency beyond the router;
+    (e) the store stays the shared-state layer — the active profile
+    moves to the URL (a public, shareable, refresh-safe fact);
+    (f) learner-legibility.
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [0.1] obj.5 — simplest, most user-friendly GUI
+    - [0.1] obj.7 — commercial posture; native app deferred
+    - [0.2] — React + Vite + TS; frontend/web/ = React DOM UI;
+      frontend/core/ = platform-agnostic; dependency flows web → core
+    - [0.4] — frontend/web/, frontend/core/{api,state,models}/
+    - [2.1]-A.4.1 — the in-app progressive script display (capture UX)
+    - [2.2]-B.1.1 — the 3-state machine (uncalibrated → calibrated →
+      stale)
+    - [2.2]-B.4.1 — multiple profiles, UUID the key
+    - [3.1]-A.4.1 — prod: StaticFiles(html=True) after routers + the
+      SPA catch-all fallback to index.html; dev: Vite 5173
+    - [3.2]-A.6.1 — outputUrl(id); the <audio> element and the
+      download anchor in web/
+    - [3.3]-A.2.1 — ephemeral form state component-local
+    - [3.3]-A.3.1 — activeProfileId a store field; "if [4.1] adds a
+      router, an appendium flips it to the route param"
+    - [3.3]-A.5.1 — per-slice status {status, error?, data}
+    - [3.3]-B.2.1 — invalidation per event
+    - [3.3]-B.3.1 — the server-computed samples_required (the "3 of 5"
+      count)
+    - [3.3]-B.4.1 — staleness read from the profile detail
+    - [3.3]-C.1.1 — jobs: Record<job_id, JobStatus>
+    - [3.3]-C.3.1 — on terminal: unsubscribe, retain, invalidate
+    - [3.3]-C.4.1 — in-app navigation safe; reload orphans the job
+    - [3.4]-C.3.1 — GET /jobs/{job_id} response
+    - [4.2] aesthetics · [4.3] animation · [4.4] calibration flow UI ·
+      [4.5] TTS & export flow UI · [4.6] language scope — not yet
+      designed; [4.1] fixes structure, they fill the internals
+
+
+HOW
+
+  ── Part A — NAVIGATION MODEL & PAGE INVENTORY ──────────────────────────
+
+  A0 — What this subsection fixes
+    [4.1] is the skeleton: which pages exist, how the user moves between
+    them (the URL), what shell holds them, and where [4.1] hands off to
+    [4.2]–[4.5]. The visual details (colours, motion, the forms) belong
+    to the sibling subsections. The boundary is the point of this
+    writeup.
+
+  A1 — [4.1]-A.1 — Router vs store-driven view switching (THE FORK)
+    [3.3]-A.3.1 kept activeProfileId in the store with no router — and
+    noted "if [4.1] adds a router, an appendium flips it to the route
+    param". But [3.1]-A.4.1 already built the prod SPA catch-all
+    fallback (StaticFiles(html=True) after routers + index.html
+    fallback) — a router-shaped provision that is unused without a
+    router. obj.5 says "simplest, most user-friendly GUI" — the
+    browser back button is a usability feature. obj.7 — a router is a
+    portfolio signal.
+      A.1.1 React Router — the URL is the source of truth for the view;
+        activeProfileId moves to the route param (a [3.3] appendium);
+        the SPA fallback is used : back button works; refresh-safe per
+        view; standard portfolio signal; +1 dep + route config + the
+        appendium.
+      A.1.2 Store-driven — activeView + activeProfileId in the store;
+        conditional render : no new dep; no URL; the back button does
+        nothing; the SPA fallback stays unused.
+      A.1.3 Hash routing (no lib) : a URL without a dep; DIY; weaker
+        signal.
+    DECIDED: [4.1]-A.1.1 — the SPA fallback was paid for already; the
+    back button is an obj.5 win; the appendium is one field flipped.
+    The [3.3] appendium A1 (produced alongside this writeup) retires
+    the activeProfileId store field and the active-profile-as-store-
+    field decision ([3.3]-A.3.1) — the route param is now the truth.
+    Rejected: A.1.2 (store-driven), A.1.3 (hash routing).
+
+  A2 — [4.1]-A.2 — Page inventory
+    The pipeline's user-facing operations are profile management,
+    samples, calibration, synthesis, outputs, status. The "create a
+    profile" action is a modal/inline form on the list — not a page.
+      A.2.1 Three pages — / profile list · /profiles/:id profile
+        workspace (tabs) · /status capabilities + health : every
+        operation reachable; minimal page count.
+      A.2.2 Separate routes per tab — /profiles/:id/samples,
+        …/synthesize, …/outputs : back-button between tabs; more routes
+        for one workspace.
+      A.2.3 Two pages only — / list · /profiles/:id workspace (status
+        via a header badge link) : fewer pages; status page disappears.
+      A.2.4 A page per operation (five+ pages) : deep navigation for a
+        solo app.
+    DECIDED: [4.1]-A.2.1 — three pages; the workspace's tabs cover
+    the pipeline.
+    Rejected: A.2.2, A.2.3, A.2.4.
+
+  A3 — [4.1]-A.3 — URL design
+    A.2.1's three pages; the profile page is the only parameterized
+    one; the profile id is a UUID ([2.2]-A.1.1).
+      A.3.1 / · /profiles/:id · /status — the URL names the profile;
+        tabs are component-local state (not in the URL) : simple;
+        refresh-safe for the profile; a reload resets the tab to the
+        default.
+      A.3.2 Tabs as query params — /profiles/:id?tab=synthesize :
+        refresh-safe per tab; +1 param to read.
+      A.3.3 Tabs as path segments — A.2.2 : more routes.
+      A.3.4 No profile id in the URL — /workspace + the store :
+        contradicts A.1.1.
+    DECIDED: [4.1]-A.3.1 — the URL carries the profile; a tab is
+    transient UI state; a reload lands on the default tab (B.5).
+    Rejected: A.3.2, A.3.3, A.3.4.
+
+  A4 — [4.1]-A.4 — Default landing & the default tab
+    / is the natural landing. On /profiles/:id — which tab opens by
+    default? The state machine ([2.2]-B.1.1) knows calibrated vs
+    uncalibrated/stale; the recurring action is synthesis; the
+    prerequisite is calibration.
+      A.4.1 Landing = / (profile list); default tab = synthesize if
+        calibrated, else samples (uncalibrated / stale → the
+        prerequisite) : one click to the main action for a ready
+        profile; the setup flow for a not-ready one.
+      A.4.2 Default tab always samples : simplest rule; a calibrated
+        profile always lands on the setup tab.
+      A.4.3 Default tab always synthesize : not-ready profile lands on
+        a disabled action.
+      A.4.4 Landing = the last active profile's workspace : convenient;
+        surprising; needs persisted state (contradicts [3.3]-A.4.1).
+    DECIDED: [4.1]-A.4.1 — the tab follows the profile's state;
+    landing is the list.
+    Rejected: A.4.2, A.4.3, A.4.4.
+
+  ── Part B — LAYOUT SHELL & VIEW SKELETONS ──────────────────────────────
+
+  B1 — [4.1]-B.1 — App shell structure
+    Every page renders inside one shell. The shell carries the
+    persistent chrome; the view fills the content area.
+      B.1.1 Header (persistent) + main content (the view) + no footer :
+        minimal; matches obj.6's minimalism.
+      B.1.2 Header + main + footer (version / model info) : a home for
+        version info; a second chrome block.
+      B.1.3 Sidebar + main : room for many nav items; overkill for
+        three pages.
+      B.1.4 Header + sidebar + footer : maximum chrome for the smallest
+        app.
+    DECIDED: [4.1]-B.1.1 — header + main; the header carries
+    everything persistent.
+    Rejected: B.1.2, B.1.3, B.1.4.
+
+  B2 — [4.1]-B.2 — Persistent header elements
+    The shell's header is always visible; what does it hold? The header
+    is the natural home for the app name, the way back to the list,
+    the health badge, and the running-job indicator (from the jobs map,
+    [3.3]-C.1.1).
+      B.2.1 App name (left) · "Profiles" link to / · health badge →
+        /status · job indicator when a job is running (reads the jobs
+        map) : every persistent signal one place; the job indicator is
+        visible from any view.
+      B.2.2 App name + Profiles only : no health signal; no job
+        indicator.
+      B.2.3 Everything in the header including nav to all tabs : the
+        tabs live in the workspace (B.3), not the header.
+    DECIDED: [4.1]-B.2.1 — name, back-to-list, health badge
+    (clickable), job indicator. The job indicator's animation is
+    [4.3]; its data is [3.3]'s jobs map.
+    Rejected: B.2.2, B.2.3.
+
+  B3 — [4.1]-B.3 — The profile workspace tabs
+    /profiles/:id is one page holding three concerns — samples &
+    calibration, synthesis, outputs. Tabs (A.3.1 — component-local
+    state) are the recommended split.
+      B.3.1 Three tabs — Samples (upload + sample list + state /
+        calibrate) · Synthesize (text + format + synthesize + player)
+        · Outputs (past outputs list) : mirrors the pipeline; each tab
+        filled by its owner.
+      B.3.2 Two tabs — Setup (samples + calibration) · Synthesize (with
+        an inline outputs list) : fewer tabs; the outputs get crowded.
+      B.3.3 One long page, three sections : no tab state; a scroll.
+      B.3.4 Four tabs (+ Profile settings) : empty settings tab at
+        self-consumption.
+    DECIDED: [4.1]-B.3.1 — three tabs; the workspace header above the
+    tab bar shows profile name + state + sample count ("3 of 5") — the
+    derived count the store reads ([3.3]-B.3.1).
+    THE HANDOFF: tab Samples content → [4.4]; tab Synthesize content
+    → [4.5]; tab Outputs content → [4.5]. The tab bar, the profile
+    header and the tab-state switch are [4.1]'s.
+    Rejected: B.3.2, B.3.3, B.3.4.
+
+  B4 — [4.1]-B.4 — Loading / error / empty shell states
+    [3.3]-A.5.1 gave each slice {status, error?, data}. The shell must
+    show a loading state, an error banner (with the code from
+    [3.2]-A.3.1), and an empty state.
+      B.4.1 Per-view: loading = a skeleton/spinner in the content area;
+        error = a banner with message (and the code, small); empty = a
+        one-line prompt ("No profiles yet — create one") : the UI never
+        flashes blank; the error's code is visible for debugging.
+      B.4.2 One global loading overlay : blocks everything; one slow
+        fetch hides the rest.
+      B.4.3 Errors only in a toast : loses context; disappears too
+        fast.
+    DECIDED: [4.1]-B.4.1 — per-slice pattern; a shared ViewState
+    wrapper component (loading / error / empty / ready) that every
+    view uses. The empty-state copy specifics are [4.4]/[4.5]/[4.2]'s;
+    the pattern is [4.1]'s.
+    Rejected: B.4.2, B.4.3.
+
+  B5 — [4.1]-B.5 — Reload behaviour
+    [3.3]-A.4.1 — no persistence; [3.3]-C.4.1 — a reload orphans the
+    job; A.3.1 — the URL carries the profile.
+      B.5.1 On reload: the router restores the profile from the URL
+        (fresh detail fetch via [3.3]-B.1.1); the tab resets to the
+        default (A.4.1); a running job is orphaned (the [3.4] record
+        remains — the UI lost the id; known limitation) : the profile
+        survives a reload; the job does not (accepted).
+      B.5.2 Persist the tab + the job id across reloads : contradicts
+        [3.3]-A.4.1 (no persistence).
+      B.5.3 Reload lands on / always : loses the profile context.
+    DECIDED: [4.1]-B.5.1 — the URL restores the profile; the tab
+    resets; the job-orphan limitation is unchanged from [3.3]-C.4.1.
+    Rejected: B.5.2, B.5.3.
+
+  ── Part C — BOUNDARIES & RESERVED SHAPES ───────────────────────────────
+
+  C1 — [4.1]-C.1 — What [4.1] is NOT
+    The siblings [4.2] aesthetics, [4.3] animation, [4.4] the
+    calibration flow UI, [4.5] the synthesis flow UI, [4.6] language
+    scope; the already-settled [3.1] routes, [3.2] bridge, [3.3] store.
+      C.1.1 [4.1] is structure only — pages, URLs, the shell, the tab
+        bar, the view-state pattern. Not colours/typography/spacing
+        ([4.2]); not motion ([4.3]); not the calibration flow's
+        internals ([4.4]); not the synthesis flow's internals ([4.5]);
+        not the language scope ([4.6]); not the store's shape ([3.3]);
+        not the bridge ([3.2]); not the routes' contract ([3.1]) : one
+        home per concern.
+      C.1.2 [4.1] also settles the visual design : crosses into [4.2].
+      C.1.3 [4.1] also owns the calibrate/synthesize forms : crosses
+        into [4.4]/[4.5].
+    DECIDED: [4.1]-C.1.1 — [4.1] fixes the skeleton; [4.2]–[4.6] fill
+    the internals.
+    Rejected: C.1.2, C.1.3.
+
+  C2 — [4.1]-C.2 — Reserved shapes
+    Aspect 7 — name the shape, build at the trigger.
+      C.2.1 Reserved, not built: a settings view (the language/extras
+        at commercial); breadcrumbs (only three pages — no need now);
+        keyboard shortcuts; a mobile-specific layout (the native-app
+        path, [0.1] obj.7); a jobs-list view (the [3.4] reserved
+        endpoint) : shapes named; nothing dormant.
+      C.2.2 Build a settings view now : empty at self-consumption.
+      C.2.3 Name nothing : a later feature = a redesign.
+    DECIDED: [4.1]-C.2.1 — the four pages (three + a future settings)
+    are a path-segment addition, not a redesign; a jobs-list view
+    slots into the workspace as a fourth tab if [3.4]-D.2.1's endpoint
+    is ever built.
+    Rejected: C.2.2, C.2.3.
+
+
+WHERE
+  STAGE
+    Phase 4 — Frontend. The skeleton — the pages, the URLs, the shell,
+    the tab structure, the view-state pattern.
+  POSITION
+    Phase 4, first subsection. After [3.4] (the queue closes Phase 3);
+    before [4.2] (aesthetics), [4.3] (animation), [4.4] (the
+    calibration flow UI), [4.5] (the synthesis flow UI), [4.6] (the
+    language scope).
+  PREDECESSOR
+    [0.1] obj.5 (simplest GUI), obj.7 (commercial posture; native app
+    deferred); [0.2] (React + Vite + TS; the layering rule); [0.4]
+    (web/, core/); [3.1]-A.4.1 (the SPA fallback already built);
+    [3.2]-A.6.1 (outputUrl; the audio element in web/); [3.3]-A.2.1
+    (form state component-local); [3.3]-A.3.1 (the active profile as a
+    store field — to be moved); [3.3]-A.5.1 (the per-slice status);
+    [3.3]-B.3.1 (the "3 of 5" count); [3.3]-C.1.1 (the jobs map);
+    [3.3]-C.4.1 (in-app navigation safe; reload orphans the job);
+    [2.2]-B.1.1 (the state machine — the default tab); [2.2]-B.4.1
+    (multiple profiles, UUID).
+  SUCCESSOR
+    [4.2] aesthetics — colours, typography, spacing, iconography of the
+    shell and the views; [4.3] animation — the motion rules; [4.4] the
+    calibration flow UI — the Samples tab's internals (script display,
+    upload form, progress, calibrate button, the state display);
+    [4.5] the synthesis flow UI — the Synthesize and Outputs tabs'
+    internals (text input, format selector, player, download); [4.6]
+    the language scope representation; devTracker — the router
+    configuration, the page components, the shell, the tab bar, the
+    ViewState wrapper; deployTracker — nothing (the SPA fallback is
+    [3.1]'s); commercial phase — the settings view, breadcrumbs,
+    keyboard shortcuts, a mobile layout, the jobs-list view.
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : the routes (React Router) — /, /profiles/:id,
+                         /status; the store's slices (profiles,
+                         capabilities, health, jobs, profile detail);
+                         the profile's state (the default tab rule).
+  Processing           : the router matches the URL to a page component;
+                         the shell wraps the page; the page's ViewState
+                         wrapper reads the store's slice status and
+                         renders loading / error / empty / ready; the
+                         workspace tab bar switches between three tabs;
+                         the reload restores the profile from the URL.
+  Output               : the rendered pages inside the shell; the URL
+                         the user sees; the tab state (component-local);
+                         the header's indicators.
+  Software / libraries : React Router (the router); React (the shell,
+                         the page components, the ViewState wrapper);
+                         the store ([3.3]) as the data source; the
+                         bridge ([3.2]) called by the store.
+  Pipeline position    : Phase 4 — frontend — the navigation skeleton
+                         (between the store [3.3] and the visual
+                         internals [4.2]–[4.6]).
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  [3.3]-A.3.1 kept activeProfileId in the store with no router — and
+  flagged the flip path. [3.1]-A.4.1 already built the prod SPA
+  catch-all. obj.5 requires the simplest, most user-friendly GUI — the
+  browser back button is a usability feature. [3.3]-A.5.1 gave the
+  per-slice status; [3.3]-B.3.1 the "3 of 5" count; [3.3]-C.1.1 the
+  jobs map; [3.3]-C.4.1 accepted in-app navigation as safe and a
+  reload as orphaning the job. [2.2]-B.1.1's state machine determines
+  the default tab. What remained open: router vs store-driven; the
+  page count; the URL design; the landing/default tab; the shell; the
+  header's elements; the workspace tabs and the handoff; the
+  loading/error/empty pattern; the reload behaviour; the boundary with
+  [4.2]–[4.6]; the reserved shapes.
+
+Suggestions (if any)
+  A.1 navigation    : React Router (chosen) / store-driven / hash
+                      routing
+  A.2 pages         : three — /, /profiles/:id, /status (chosen) /
+                      per-tab routes / two pages / per-operation
+  A.3 URLs          : the profile in the path; tabs component-local
+                      (chosen) / tabs as query / tabs as path segments
+                      / no profile in the URL
+  A.4 landing & tab : landing / ; synthesize if calibrated else samples
+                      (chosen) / always samples / always synthesize /
+                      last profile
+  B.1 shell         : header + main (chosen) / header + main + footer /
+                      sidebar + main / everything
+  B.2 header        : name · Profiles · health badge · job indicator
+                      (chosen) / name + Profiles only / all tabs
+  B.3 workspace tabs: three — Samples · Synthesize · Outputs (chosen) /
+                      two / one page / four
+  B.4 shell states  : a shared ViewState wrapper (loading / error /
+                      empty / ready) (chosen) / a global overlay /
+                      toasts only
+  B.5 reload        : the URL restores the profile; the tab resets; a
+                      running job stays orphaned (chosen) / persist the
+                      tab + job id / reload lands on /
+  C.1 boundaries    : structure only; not [4.2]–[4.6] (chosen) /
+                      also the visuals / also the forms
+  C.2 reserved      : settings view, breadcrumbs, keyboard shortcuts,
+                      mobile layout, jobs-list view (chosen) / build
+                      now / name nothing
+
+Recommendation
+  Adopt the chosen items. React Router (the URL is the view's source of
+  truth); the [3.3] appendium A1 (activeProfileId moves to the route
+  param); three pages (/ list, /profiles/:id workspace, /status); the
+  URL carries the profile; the default tab follows the profile's state
+  (synthesize if calibrated, else samples). The shell is header + main;
+  the header carries the name, the back-to-list link, the health badge
+  and the job indicator. The workspace has three tabs (Samples →
+  [4.4]; Synthesize / Outputs → [4.5]) with a workspace header above
+  the tab bar (name + state + "3 of 5"). A shared ViewState wrapper
+  (loading / error / empty / ready). A reload restores the profile
+  from the URL, resets the tab, and orphans a running job. [4.1] is
+  structure only; the reserved shapes are named.
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations across the three
+  parts ([4.1]-A.1.1, A.2.1, A.3.1, A.4.1, B.1.1, B.2.1, B.3.1,
+  B.4.1, B.5.1, C.1.1, C.2.1).
+  Reason : filters — obj.5's user-friendly navigation (the back
+  button, the refresh-safe profile URL); one home per concern; use what
+  was already built (the SPA fallback); no new dependency beyond the
+  router; the active profile's move to the URL — a public, shareable,
+  refresh-safe fact — is the right home for it; learner-legibility.
+  The [3.3] appendium A1 (produced alongside this writeup) retires
+  the active-profile-as-store-field decision.
+
+Contribution to pipeline
+  Phase 4 (frontend) — the navigation skeleton: the pages, the URLs,
+  the shell, the tab structure, the view-state pattern.
+
+Expected output
+  A complete layout & navigation design — router, pages, URLs, landing
+  / default tab, the shell, the header, the workspace tabs, the
+  ViewState wrapper, the reload behaviour, the boundaries, the
+  reserved shapes. Handles [4.1]-A.1 … [4.1]-C.2 for citation. Plus
+  [3.3] appendium A1.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — Navigation model & page inventory
+
+  [4.1]-A.1.1   React Router — the URL is the view's source of truth;
+                activeProfileId moves to the route param ([3.3]
+                appendium A1 — retires [3.3]-A.3.1); the SPA fallback
+                ([3.1]-A.4.1) is used.
+  [4.1]-A.2.1   Three pages: / profile list · /profiles/:id profile
+                workspace (tabs) · /status capabilities + health.
+  [4.1]-A.3.1   URLs: / · /profiles/:id · /status. Tabs are
+                component-local state (not in the URL).
+  [4.1]-A.4.1   Landing = / (profile list); default tab = synthesize
+                if the profile is calibrated, else samples (the
+                prerequisite).
+
+Part B — Layout shell & view skeletons
+
+  [4.1]-B.1.1   App shell: header (persistent) + main content (the
+                view). No footer, no sidebar.
+  [4.1]-B.2.1   Persistent header: app name · "Profiles" link to / ·
+                health badge → /status · job indicator when a job is
+                running (reads the [3.3] jobs map).
+  [4.1]-B.3.1   The profile workspace has three tabs:
+                  Samples     → content owned by [4.4]
+                  Synthesize  → content owned by [4.5]
+                  Outputs     → content owned by [4.5]
+                Above the tab bar: the workspace header — profile
+                name + state + sample count ("3 of 5" — the derived
+                [3.3]-B.3.1 count).
+                [4.1] owns the tab bar, the profile header and the
+                tab-state switch.
+  [4.1]-B.4.1   Per-view loading / error / empty: a shared ViewState
+                wrapper component (loading / error / empty / ready);
+                the error banner shows `message` + the small code.
+  [4.1]-B.5.1   Reload behaviour: the router restores the profile from
+                the URL (fresh detail fetch); the tab resets to the
+                default (A.4.1); a running job stays orphaned (the
+                [3.4] record remains — the UI lost the id; known
+                limitation, [3.3]-C.4.1).
+
+Part C — Boundaries & reserved shapes
+
+  [4.1]-C.1.1   [4.1] is structure only — pages, URLs, the shell, the
+                tab bar, the view-state pattern. Not colours/typography/
+                spacing ([4.2]); not motion ([4.3]); not the
+                calibration flow's internals ([4.4]); not the synthesis
+                flow's internals ([4.5]); not the language scope
+                ([4.6]); not the store's shape ([3.3]); not the bridge
+                ([3.2]); not the routes' contract ([3.1]).
+  [4.1]-C.2.1   Reserved, not built: a settings view; breadcrumbs;
+                keyboard shortcuts; a mobile-specific layout (the
+                native-app path, obj.7); a jobs-list view (the [3.4]
+                reserved endpoint).
+
+Teaching captured (not decisions)
+
+  Why the router — and why the store field retires (A.1)
+    [3.3]-A.3.1 kept the active profile in the store because "no
+    router at self-consumption". [3.1]-A.4.1 had already built the
+    SPA catch-all fallback — a fallback for a router, sitting unused.
+    obj.5 asks for the simplest, most user-friendly GUI — and a
+    browser back button that works is a usability feature a store-
+    driven view switch cannot give. A React Router makes the URL the
+    source of truth: /profiles/<uuid> is refresh-safe, shareable in a
+    bug report, and the profile id — a public, stable fact — is not
+    the store's business. The appendium flips the active-profile
+    decision; the store keeps the things that ARE UI-internal (the
+    jobs map, the per-slice statuses).
+
+  Three pages, and the workspace tabs (A.2, B.3)
+    The pipeline has four user-facing operations, but one of them
+    (create a profile) is an inline form on the list. The operations
+    cluster into one page — the workspace: samples, calibration,
+    synthesis, outputs, all about ONE profile. Making each a route
+    (A.2.2) multiplies the URLs for one workspace's views; one long
+    scroll (B.3.3) loses the separation. Three tabs are the middle:
+    each tab owns one pipeline stage's UI; the tab bar is [4.1]'s;
+    the content is [4.4]'s or [4.5]'s. The handoff is the point — a
+    future change to the synthesis form does not touch the shell.
+
+  The default tab follows the state (A.4)
+    A calibrated profile's recurring action is synthesis; an
+    uncalibrated (or stale) one needs the samples tab first. Landing
+    a calibrated profile on the samples tab (A.4.2) means one extra
+    click to the main action. Landing an uncalibrated profile on
+    synthesize (A.4.3) means a disabled button and a detour. The
+    state machine ([2.2]-B.1.1) knows — the tab reads it.
+
+  The ViewState wrapper (B.4)
+    [3.3]-A.5.1 gave each slice a {status, error?, data} shape. A
+    shared wrapper — <ViewState slice={profiles}>{children}</ViewState>
+    — renders a spinner for loading, a banner for error (with the
+    message and the small code from [3.2]-A.3.1), a one-line prompt
+    for empty, or the children for ready. Every view uses it; a view
+    never flashes blank; the error's machine code is visible without
+    digging. The wrapper is [4.1]'s; the copy and the visuals are
+    [4.2]/[4.4]/[4.5]'s.
+
+  Reload — the URL is the memory (B.5)
+    [3.3]-A.4.1 settled no persistence. With a router, the profile
+    comes back from the URL on a reload (the detail is refetched via
+    [3.3]-B.1.1). The tab — component-local state — resets to the
+    default. A running job: the [3.4] record survives (the jobs table),
+    but the store is empty and the job id is gone — the UI has no
+    handle on it. That is [3.3]-C.4.1's accepted limitation; the
+    reserved jobs-list endpoint ([3.4]-D.2.1) is the fix if it ever
+    matters.
+
+  Structure, not visuals (C.1)
+    [4.1]'s scope is the skeleton — the pages, the URLs, the shell,
+    the tab bar, the wrapper. The colours and spacing are [4.2]'s,
+    the motion is [4.3]'s, the calibration form is [4.4]'s, the
+    synthesis form is [4.5]'s. A decision here that looks like a
+    visual choice (a header's height, a tab's styling) belongs to
+    [4.2]/[4.3]. The boundary is clean because the pipeline phase
+    boundary and the file layout already split them.
+
+  The four-page shape is future-proof (C.2)
+    A settings view is a fourth path segment; a jobs-list view is a
+    fourth tab in the workspace; breadcrumbs and keyboard shortcuts
+    are additive. The skeleton is not re-architected for any of them
+    — a path segment or a tab is added.
+
+  Cross-references (as applied)
+    - [0.1] obj.5 — the back button, the simplest GUI — A.1.1
+    - [0.1] obj.7 — a router is a portfolio signal; the native path —
+      A.1.1, C.2.1
+    - [0.2] — the layering rule — B.3.1 (the tabs in web/)
+    - [2.2]-B.1.1 — the state machine — A.4.1
+    - [2.2]-B.4.1 — multiple profiles, UUID — A.3.1
+    - [3.1]-A.4.1 — the SPA fallback — A.1.1, A.3.1
+    - [3.2]-A.6.1 — outputUrl; the audio element in web/ — B.3.1
+      (the Synthesize / Outputs tabs' content is [4.5]'s)
+    - [3.3]-A.2.1 — the form state — B.4.1 (the wrapper)
+    - [3.3]-A.3.1 — the active profile field — A.1.1 (retired via the
+      appendium)
+    - [3.3]-A.5.1 — the per-slice status — B.4.1
+    - [3.3]-B.3.1 — the "3 of 5" count — B.3.1
+    - [3.3]-C.1.1 — the jobs map — B.2.1
+    - [3.3]-C.4.1 — the reload orphan — B.5.1
+    - [3.4]-C.3.1 — GET /jobs/{job_id} — B.2.1 (the header reads the
+      map)
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - [4.2] aesthetics — the visual layer of the shell and the views
+  - [4.3] animation — the motion rules for the tabs, the indicators
+  - [4.4] the calibration flow UI — the Samples tab's internals
+  - [4.5] the synthesis flow UI — the Synthesize and Outputs tabs'
+    internals
+  - [4.6] the language scope representation
+  - devTracker — the React Router configuration; the page components;
+    the shell; the tab bar; the ViewState wrapper
+  - [3.3] appendium A1 — activeProfileId retired in favour of the
+    route param (produced alongside this writeup)
+  - Commercial phase — the settings view; breadcrumbs; keyboard
+    shortcuts; a mobile-specific layout; a jobs-list view
+  - Tick [4.1] (writeup accepted) — pending user confirm
+  - Tick 0.1–0.8 + 1.1 + 1.2 + 1.3 + 2.1 + 2.2 + 2.3 + 2.4 + 2.5 +
+    2.6 + 3.1 + 3.2 + 3.3 + 3.4 — still pending user confirm
+
+================================================================================
+END OF [4.1] LAYOUT & NAVIGATION
+================================================================================
