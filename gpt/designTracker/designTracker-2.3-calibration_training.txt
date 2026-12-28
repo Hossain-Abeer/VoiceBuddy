@@ -1,0 +1,744 @@
+================================================================================
+[2.3] — CALIBRATION TRAINING
+companion writeup to designTracker [2.3]
+================================================================================
+
+WHAT
+  IDENTITY
+    The calibration job — the pipeline step that turns a profile's
+    preprocessed samples into the opaque VoiceReference the synthesis step
+    consumes. What the job is, how samples aggregate into one artifact,
+    where the job runs, how it reports progress without knowing the queue,
+    what it writes, what it guarantees, and the reserved shape of its
+    fine-tune GPU branch.
+  SCOPE
+    Includes: aggregation across samples; sample selection and the count
+    gate; preconditions and the validation point; determinism; the module
+    boundary; offload to the [3.4] job queue; the progress-callback
+    contract and progress signals; per-job temp isolation; the concurrency
+    guard; the artifact write; state and metadata on success; failure
+    handling; re-calibration semantics; the fine-tune GPU branch as a
+    reserved shape (contract, activation, sample needs, guardrails).
+    Excludes: capture and preprocessing ([2.1]); profile storage,
+    lifecycle, and the dir layout ([2.2]); the artifact's own definition
+    ([2.4]); synthesis ([2.5]); audio encoding ([2.6]); queue internals,
+    the job record schema, and the enqueue API ([3.4]); API endpoint
+    paths and field names ([3.1]); the calibration UI visual design
+    ([4.4]); the fine-tune build itself (commercial phase).
+  QUESTION
+    Given a profile whose preprocessed samples sit in samples/ and whose
+    lifecycle state machine already exists ([2.2]-B.1.1), and given an
+    inference interface whose `calibrate` operation composes
+    `extract_embedding` for embedding models ([1.3]-B.1.1 / C.4.1) — what
+    exactly does the calibration job do, where does it run, how does it
+    report progress without knowing the queue, what does it write, and
+    what does it guarantee?
+  SETTLED FORM
+    Part A — mean of per-sample embeddings (L2-normalised) → one vector;
+    count gate ≥ N_SAMPLES_FOR_CALIBRATION, all samples consumed;
+    validation fail-fast at the API boundary + job re-check; deterministic
+    by default, no seed parameter; CalibrationService under
+    app/services/calibration/.
+    Part B — offload to the [3.4] job queue (the API returns a job id);
+    an optional progress_cb the queue wires (the module never imports the
+    queue); phase names + per-sample counter (i/N) as a percentage;
+    adapter temp files under data/tmp/job_<id>/ cleaned on completion or
+    failure; serial queue + reject a second calibration for the same
+    profile while one is queued/running.
+    Part C — one VoiceReference via save_voice_reference into the voice
+    dir; state → calibrated, voice_ref_model = model_name + model_version,
+    calibrated_at; failure leaves the state unchanged, records the error
+    in the job record, cleans temp, keeps the previous reference; atomic
+    overwrite (temp → rename); idempotent.
+    Part D — the fine-tune branch uses the same `calibrate` operation; a
+    fine-tune-capable adapter trains and returns its own opaque
+    VoiceReference; reserved shape only, activating when DEVICE=gpu and
+    the adapter declares fine-tune; per-model sample needs declared in
+    CapabilitySet; timeouts/limits deferred to the commercial phase.
+
+
+WHY
+  DEMAND
+    Objective 2 says the calibration takes samples which "trains the AI" —
+    per user profile. [2.1] settled what the samples ARE (canonical PCM
+    16-bit mono, edge-trimmed, EBU R128, model-native rate, raw retained)
+    and where they land ([2.2]-A.3.1: data/profiles/<id>/{raw,samples,
+    voice}/). [2.2] settled the profile's state machine — uncalibrated →
+    calibrated → stale ([2.2]-B.1.1) — and made staleness a comparison of
+    voice_ref_model against the active model ([2.2]-B.3.1). But the
+    TRANSITION itself is undefined: what runs, where, how long, what it
+    writes, what it guarantees on failure. [1.3]-C.4.1 settled that
+    calibration composes through the facade (extract_embedding →
+    VoiceReference → synthesize). [0.1] A9 carries four forward
+    obligations this subsection must honour — progress reporting (A9.2),
+    the callback pattern (A9.3), per-job temp isolation (A9.4), and the
+    general obligation that a slow module stays modular. [1.3]-A.2.1
+    settled sync interface functions with CALLER-SIDE offload — the
+    queue is the caller for this one. [1.2]-C.3.1 / B.3.2 settled one
+    project at a time and a 16 GB RAM ceiling — concurrency must be
+    disciplined.
+  OBJECTIVE TIE
+    0.1 obj.2 (calibration trains per profile — the job is that
+    training); obj.3 (cloning — the artifact it produces); obj.7
+    (commercial posture — the job's shape must survive the commercial
+    queue and the GPU host); obj.8 (dual-capable foundation — the
+    fine-tune branch is designed in parallel, not left to be written
+    later).
+  IF UNDECIDED
+    The state machine has no transition — "calibrated" can be reached by
+    nothing; the facade's `calibrate` is called ad hoc from a route
+    handler (no offload, request blocks, no progress); the callback
+    pattern is improvised per call site (the module learns the queue —
+    a concealed coupling); temp files scatter; two calibrations race on
+    the same CPU and the same profile; a failed job half-writes a
+    reference (a corrupt artifact indistinguishable from a good one); the
+    fine-tune branch is rediscovered at commercial as a rewrite.
+  FILTERS
+    (a) determinism and reproducibility (C8, [1.3]-B.4.1), (b) the
+    callback/module-boundary obligation ([0.1] A9.3), (c) the
+    one-project-at-a-time discipline ([1.2]-C.3.1), (d) swap-safety — a
+    model swap must be detectable ([2.2]-B.3.1), (e) opacity of
+    VoiceReference preserved ([1.3]-B.2.1), (f) no new error classes
+    ([1.3]-B.3.1 is sufficient), (g) learner-legibility.
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [0.1] A9.2 — progress reporting is first-class (phase names,
+      percentage where measurable)
+    - [0.1] A9.3 — the callback pattern: modules report progress via
+      callback; the infrastructure hooks it; the module does NOT know the
+      queue exists — no import, no awareness
+    - [0.1] A9.4 — per-job temp isolation: data/tmp/job_<id>/ cleaned on
+      completion or failure
+    - [1.1]-A.2.3 — hybrid calibration reading: embedding = CPU-default
+      path; fine-tune = GPU-branch path
+    - [1.1]-C.1.4 — GPU branch: same weights on CUDA provider +
+      fine-tune capability + larger-variant option kept open
+    - [1.1]-C.2.1 — GPU-phase efficiency targets deferred (revisit
+      trigger = a GPU host exists)
+    - [1.2]-C.3.1 — one container at a time; mount-list boundary
+    - [1.2]-B.3.2 — RAM 16 GB / no CPU limit
+    - [1.3]-A.2.1 — sync interface functions; the caller offloads
+      (FastAPI threadpool for routes; the [3.4] job queue for long jobs)
+    - [1.3]-B.1.1 — four operations (calibrate, extract_embedding) +
+      save/load_voice_reference ([1.3] appendium A1 → six)
+    - [1.3]-B.2.1 — VoiceReference opaque — the adapter owns its content
+    - [1.3]-B.3.1 — InferenceError hierarchy: InvalidInputError,
+      UnsupportedOperationError, VoiceReferenceError, InferenceRuntimeError
+    - [1.3]-B.4.1 — determinism: default seed + optional seed + the
+      CapabilitySet.deterministic flag
+    - [1.3]-C.2.1 — CapabilitySet: model_name, model_version,
+      supported_operations, cloning_approaches, native_sample_rate,
+      deterministic, supported_devices
+    - [1.3]-C.4.1 — InferenceService facade; calibration composes via
+      the facade
+    - [2.1]-A.3.1 — N_SAMPLES_FOR_CALIBRATION constant; acceptance bounds
+    - [2.1]-B.5.1 — raw + preprocessed retained; manifest entry per
+      sample
+    - [2.2]-A.3.1 — data/profiles/<id>/{raw,samples,voice}/
+    - [2.2]-B.1.1 — 3-state machine; sample count is a DERIVED QUERY
+    - [2.2]-B.3.1 — manual trigger + auto-stale on model swap
+    - [2.2]-C.1.1 — save_voice_reference / load_voice_reference; adapter
+      owns the on-disk format; voice_ref_model records the producing
+      model
+
+
+HOW
+
+  ── Part A — THE JOB DEFINED ───────────────────────────────────────────
+
+  A0 — What calibration is, per path
+    For an EMBEDDING model (the CPU-default path, [1.1]-A.2.3) there is
+    no training: calibration = per-sample forward pass through the
+    speaker encoder → vectors → combine → one VoiceReference. The
+    combination is the whole design question (A1) because the interface
+    hands back one opaque object per calibration ([1.3]-B.2.1).
+    For a FINE-TUNE model (the GPU branch) calibration = actual training
+    → a per-user artifact. Same operation, different adapter internals
+    (Part D). The interface does not change; the facade routes on
+    CapabilitySet.
+
+  A1 — [2.3]-A.1 — Aggregation across samples
+    [1.3]-B.1.1: `calibrate` composes `extract_embedding` for embedding
+    models. A profile may hold several samples; one VoiceReference must
+    come out. How do samples combine?
+      A.1.1 Mean of per-sample embeddings, L2-normalised → one vector :
+        uses every sample; order-independent (mean is commutative);
+        deterministic; one vector per profile — the artifact the adapter
+        owns.
+      A.1.2 Keep all per-sample embeddings; combine at synthesis :
+        more data; but the combine logic moves to synthesis — the
+        artifact becomes a set, and every synthesis call re-combines.
+      A.1.3 Pick one best clip (longest / highest RMS) : one clip's
+        quirks dominate; the rest is discarded.
+      A.1.4 Concatenate samples → one long audio → one embedding : one
+        call; but internal pauses and level joins across clips skew the
+        embedding.
+    DECIDED: [2.3]-A.1.1 — mean of per-sample embeddings (L2-normalised)
+    → one vector. Deterministic, order-independent, uses every sample,
+    produces one opaque artifact.
+    Rejected: A.1.2 (combine at synthesis), A.1.3 (one best clip),
+    A.1.4 (concatenation).
+
+  A2 — [2.3]-A.2 — Sample selection & the count gate
+    [2.1]-A.3.1 settled N_SAMPLES_FOR_CALIBRATION as a constant;
+    [2.2]-B.1.1 made sample progress a DERIVED COUNT. Which samples does
+    the job consume?
+      A.2.1 All samples, no minimum : calibrates on too little data —
+        a poor reference.
+      A.2.2 Require count ≥ N_SAMPLES_FOR_CALIBRATION, then use ALL
+        samples : the gate is explicit; more samples always help —
+        nothing is discarded.
+      A.2.3 User selects a subset per calibration : control; extra UI +
+        extra contract; more state.
+      A.2.4 Most recent N only : bounded; discards earlier good data.
+    DECIDED: [2.3]-A.2.2 — count gate, all samples. No subset UI at
+    self-consumption.
+    Rejected: A.2.1 (no gate), A.2.3 (subset), A.2.4 (recent-N).
+
+  A3 — [2.3]-A.3 — Preconditions & the validation point
+    Calibration must not start on a profile with too few samples, missing
+    files, or a job already running. Where is that checked?
+      A.3.1 Fail-fast at the API boundary (state, count, files exist) →
+        InvalidInputError; the job re-checks on start : cheap rejection;
+        the second check guards the race between enqueue and execution.
+      A.3.2 Validate only inside the job : a wasted enqueue; the error
+        surfaces late.
+      A.3.3 No validation — the adapter raises : an opaque failure.
+    DECIDED: [2.3]-A.3.1 — fail-fast at the API boundary +
+    InvalidInputError ([1.3]-B.3.1, mapped to HTTP 4xx by [3.1]) + the
+    job's own re-check on start.
+    Rejected: A.3.2 (job-only), A.3.3 (none).
+
+  A4 — [2.3]-A.4 — Determinism
+    [1.3]-B.4.1 settled determinism for SYNTHESIS (default seed, optional
+    seed, the deterministic flag). Embedding extraction is a pure forward
+    pass — no sampling. What does calibration promise?
+      A.4.1 Deterministic by default; same samples + same model → same
+        VoiceReference; the guarantee level recorded in the manifest and
+        the profile's voice_ref_model : reproducibility (C8); no seed
+        plumbing.
+      A.4.2 Non-deterministic allowed : cheaper; breaks C8.
+      A.4.3 Deterministic + optional seed parameter : a seed is
+        meaningless for a deterministic forward pass.
+    DECIDED: [2.3]-A.4.1 — deterministic by default; no seed field on
+    `calibrate`. CapabilitySet.deterministic ([1.3]-C.2.1) already
+    declares the model's guarantee level.
+    Rejected: A.4.2, A.4.3.
+
+  A5 — [2.3]-A.5 — Module boundary
+    Aspect 1 — the unit is separately testable and replaceable.
+      A.5.1 CalibrationService under app/services/calibration/; one
+        run(profile_id, progress_cb); depends only on the inference
+        facade + the profile repository : testable, replaceable, no
+        model internals, no queue awareness.
+      A.5.2 Logic inside the API route handler : fast to write;
+        untestable; couples HTTP to the pipeline.
+      A.5.3 Inside the adapter : the adapter becomes calibration +
+        synthesis; breaks the swap.
+    DECIDED: [2.3]-A.5.1 — `CalibrationService` under
+    `app/services/calibration/`; `run(profile_id, progress_cb)`; depends
+    on the facade + the profile repository only.
+    Rejected: A.5.2, A.5.3.
+
+  ── Part B — EXECUTION ──────────────────────────────────────────────────
+
+  B0 — The async note (recall [1.3]-A.2)
+    Calibration is CPU-bound — a forward pass per sample, several
+    samples, maybe a minute. Async would not make it faster ([1.3]-A.2
+    taught that). What makes it non-blocking is that it does not run in
+    the request at all — the request ENQUEUES and returns a job id;
+    [1.3]-A.2.1 named the job queue as the caller that offloads.
+
+  B1 — [2.3]-B.1 — Where the job runs
+      B.1.1 Offload to the [3.4] job queue; the API returns a job id;
+        progress lives in the job record : async by design; the UI
+        stays responsive; the queue is the home of every slow operation.
+      B.1.2 Synchronous in the request handler (threadpool) : simple;
+        the request blocks for the whole calibration; timeout risk.
+      B.1.3 A fire-and-forget thread in-process : no tracking, no
+        progress, lost on restart.
+    DECIDED: [2.3]-B.1.1 — offload to the [3.4] job queue; the API
+    returns a job id. [3.4] owns execution; this subsection settles only
+    the CONTRACT (B.2–B.5), not the queue internals.
+    Rejected: B.1.2, B.1.3.
+
+  B2 — [2.3]-B.2 — The progress contract
+    [0.1] A9.3 — the callback pattern is a modularity instance: the
+    module reports progress via callback; the infrastructure hooks it;
+    the module must NOT know the queue exists.
+      B.2.1 An optional `progress_cb` parameter; the queue wires it; the
+        module never imports the queue : decoupled; testable with a stub
+        callback.
+      B.2.2 The module imports the queue and posts directly : simple;
+        concealed coupling; breaks isolation.
+      B.2.3 No progress reporting : violates [0.1] A9.2.
+      B.2.4 The module writes a progress file the queue polls : indirect;
+        I/O churn.
+    DECIDED: [2.3]-B.2.1 — optional `progress_cb`; the callback IS the
+    interface; the module carries no queue awareness.
+    Rejected: B.2.2, B.2.3, B.2.4.
+
+  B3 — [2.3]-B.3 — Progress signals
+    [0.1] A9.2 — phase names, percentage where measurable. Embedding
+    extraction is per-sample — countable.
+      B.3.1 Phase names + per-sample counter (i of N) surfaced as a
+        percentage : honest, measurable.
+      B.3.2 Percentage only : no phase context.
+      B.3.3 Phase names only : coarse; no movement.
+    DECIDED: [2.3]-B.3.1 — phases: validating → loading model →
+    extracting (i/N) → saving.
+    Rejected: B.3.2, B.3.3.
+
+  B4 — [2.3]-B.4 — Per-job temp isolation
+    [0.1] A9.4 — temp files under data/tmp/job_<id>/, cleaned on
+    completion or failure. Does calibration need temp files? Today's
+    adapter may not — the RULE applies regardless.
+      B.4.1 Where an adapter needs temp files they go under
+        data/tmp/job_<id>/; the job cleans on completion or failure :
+        A9.4 honoured; no residue.
+      B.4.2 In-memory only, no temp files : cleanest; adapters that need
+        files break.
+      B.4.3 A shared temp dir : collisions between jobs.
+    DECIDED: [2.3]-B.4.1 — the rule applies whether or not today's
+    adapter needs it.
+    Rejected: B.4.2, B.4.3.
+
+  B5 — [2.3]-B.5 — The concurrency guard
+    [1.2]-C.3.1 — one project at a time; [1.2]-B.3.2 — RAM 16 GB. Two
+    calibrations at once contend for the same CPU.
+      B.5.1 A serial queue (one job at a time) + reject a second
+        calibration for the SAME profile while one is queued/running :
+        matches one-at-a-time; no wasted CPU; no duplicate work on one
+        profile.
+      B.5.2 Per-profile lock only; different profiles run in parallel :
+        parallel CPU contention; RAM pressure.
+      B.5.3 Unlimited : starvation; OOM risk.
+    DECIDED: [2.3]-B.5.1 — the serial queue is the discipline; the
+    per-profile rejection prevents duplicate work.
+    Rejected: B.5.2, B.5.3.
+
+  ── Part C — OUTPUT & LIFECYCLE ─────────────────────────────────────────
+
+  C1 — [2.3]-C.1 — The artifact written
+    [2.2]-C.1.1 settled persistence via `save_voice_reference` into
+    data/profiles/<id>/voice/; the adapter owns the on-disk FORMAT
+    ([1.3]-B.2.1 opacity preserved).
+      C.1.1 One VoiceReference via `save_voice_reference(ref,
+        <voice dir>/reference.bin)` : opacity preserved; one artifact.
+      C.1.2 Also keep per-sample embeddings on disk : provenance; but
+        an extra format the adapter must own and version.
+      C.1.3 Store the reference as a DB blob : one store; contradicts
+        [2.2] (audio stays files).
+    DECIDED: [2.3]-C.1.1 — one VoiceReference via save_voice_reference
+    into the voice dir. The exact filename (`reference.bin`) is a
+    devTracker detail; the dir is [2.2]-A.3.1's.
+    Rejected: C.1.2, C.1.3.
+
+  C2 — [2.3]-C.2 — State & metadata on success
+    [2.2]-B.1.1 — the 3-state machine; [2.2]-B.3.1 — staleness compares
+    voice_ref_model against the active model.
+      C.2.1 On success: state → `calibrated`; `voice_ref_model` =
+        model_name + model_version (from CapabilitySet [1.3]-C.2.1);
+        `calibrated_at` timestamp : makes auto-stale work; auditable.
+      C.2.2 State only, no model record : staleness undetectable.
+      C.2.3 No state change; the user marks it : manual bookkeeping;
+        drift.
+    DECIDED: [2.3]-C.2.1 — state → calibrated; voice_ref_model set from
+    CapabilitySet; calibrated_at recorded.
+    Rejected: C.2.2, C.2.3.
+
+  C3 — [2.3]-C.3 — Failure handling
+    Failures are real — a missing sample, an adapter raise, a corrupt
+    model. [2.2]-B.1.1 has no `failed` state and does not need one.
+      C.3.1 The job fails → state UNCHANGED (stays uncalibrated/stale);
+        the error is recorded in the job record; temp cleaned; the
+        previous reference left intact : no new state; honest.
+      C.3.2 Add a `failed` state : a 4th state for a transient event.
+      C.3.3 Silent retry inside the job : hides a deterministic failure.
+    DECIDED: [2.3]-C.3.1 — state unchanged; error in the job record;
+    temp cleaned; previous reference intact. Errors surface through the
+    queue; the 3-state machine holds. No new error classes — the
+    [1.3]-B.3.1 hierarchy (InvalidInputError, InferenceRuntimeError,
+    VoiceReferenceError) suffices.
+    Rejected: C.3.2, C.3.3.
+
+  C4 — [2.3]-C.4 — Re-calibration semantics
+    [2.2]-B.3.1 — manual trigger + auto-stale on model swap; new samples
+    do not invalidate.
+      C.4.1 Overwrite atomically (write to a temp file in the voice dir
+        → rename); same samples + same model → same output : no
+        half-written reference; idempotent.
+      C.4.2 Keep a versioned history of references : rollback; disk
+        growth; nothing requires it.
+      C.4.3 Refuse re-calibration if already calibrated : blocks
+        incorporation of new samples.
+    DECIDED: [2.3]-C.4.1 — atomic rename; idempotent. The atomic rename
+    is the only correctness requirement.
+    Rejected: C.4.2, C.4.3.
+
+  ── Part D — FINE-TUNE GPU BRANCH (SHAPE ONLY) ──────────────────────────
+
+  D0 — Why shape-only
+    [1.1]-A.2.3 — fine-tune is the GPU-branch path; [1.1]-C.1.4 — the
+    branch exists, untapped; [1.1]-C.2.1 — GPU-phase targets deferred
+    (revisit trigger = a GPU host exists). Aspect 7 — design the shape
+    now, build at the phase that triggers it. No GPU host exists; the
+    shape is what is settled.
+
+  D1 — [2.3]-D.1 — How the branch sits in the contract
+      D.1.1 The SAME `calibrate` operation; a fine-tune-capable adapter
+        trains (e.g. LoRA / adapter) and returns its own opaque
+        VoiceReference : zero interface change; CapabilitySet declares
+        the capability.
+      D.1.2 A separate `calibrate_finetune` operation : signature bloat;
+        two paths to maintain.
+      D.1.3 A separate service outside the facade : breaks
+        [1.3]-C.4.1.
+    DECIDED: [2.3]-D.1.1 — same operation; the adapter returns its own
+    opaque VoiceReference. `cloning_approaches` in CapabilitySet already
+    announces the capability. A reference produced by a fine-tune adapter
+    is not usable by an embedding adapter — opacity holds
+    ([1.3]-B.2.1); a mismatch surfaces as VoiceReferenceError.
+    Rejected: D.1.2, D.1.3.
+
+  D2 — [2.3]-D.2 — Activation
+      D.2.1 Reserved shape only; activates when `DEVICE=gpu` ([0.7] A1)
+        and the adapter declares fine-tune; built at commercial : no
+        dormant code; the shape stays clean.
+      D.2.2 Build the fine-tune adapter now : training code with no GPU
+        host to run it.
+      D.2.3 A separate compose service for training : a new service and
+        new orchestration; premature.
+    DECIDED: [2.3]-D.2.1 — the shape is the contract; the build waits.
+    Rejected: D.2.2, D.2.3.
+
+  D3 — [2.3]-D.3 — Sample requirements
+      D.3.1 Per-model sample needs declared in CapabilitySet (a higher N
+        for fine-tune); the progressive script ([2.1]-A.4.1) supplies
+        the phonetic coverage; nothing built now : model-aware; no
+        hard-coded numbers.
+      D.3.2 The same N as embedding : simpler; under-serves fine-tune.
+    DECIDED: [2.3]-D.3.1 — the tightening mechanism already exists
+    ([2.1]-A.3.1); the numbers arrive with the model.
+    Rejected: D.3.2.
+
+  D4 — [2.3]-D.4 — Compute guardrails
+      D.4.1 Defer timeouts/limits to the commercial phase; the serial
+        queue and the progress callback apply unchanged : no invented
+        numbers.
+      D.4.2 Provisional timeouts now : arbitrary figures with no host to
+        test them.
+    DECIDED: [2.3]-D.4.1 — revisit trigger: a GPU host exists
+    ([1.1]-C.2.1).
+    Rejected: D.4.2.
+
+
+WHERE
+  STAGE
+    Phase 2 — Backend — Voice Cloning & TTS Pipeline. The job that turns
+    a profile's samples into the VoiceReference the synthesis step
+    consumes.
+  POSITION
+    Phase 2, after [2.1] (audio capture & preprocessing — the samples it
+    consumes) and [2.2] (user profile management — the state machine it
+    transitions and the dirs it writes into); before [2.4] (voice clone
+    artifact — the artifact this job produces is defined there), [2.5]
+    (TTS synthesis — consumes the reference), [2.6] (audio encoding).
+  PREDECESSOR
+    [2.1]-A.3.1 (N_SAMPLES_FOR_CALIBRATION); [2.1]-B.5.1 (samples +
+    manifest); [2.1]-A.4.1 (the progressive script — fine-tune coverage);
+    [2.2]-A.3.1 (the dirs); [2.2]-B.1.1 (the 3-state machine);
+    [2.2]-B.3.1 (manual trigger + auto-stale); [2.2]-C.1.1 (persistence
+    + voice_ref_model); [1.3]-B.1.1 / C.4.1 (the facade + operations);
+    [1.3]-B.2.1 (opacity); [1.3]-B.3.1 (errors); [1.3]-B.4.1
+    (determinism); [1.3]-C.2.1 (CapabilitySet); [1.3]-A.2.1 (the caller
+    offloads); [1.2]-C.3.1 / B.3.2 (one-at-a-time, 16 GB); [0.1] A9.2 /
+    A9.3 / A9.4 (progress, callback, temp isolation).
+  SUCCESSOR
+    [2.4] voice clone artifact (defines what the job actually produced —
+    the artifact's structure, format obligations, and lifecycle);
+    [2.5] TTS synthesis (loads the reference via load_voice_reference);
+    [3.1] API (the calibration endpoint — path / field names);
+    [3.4] job queue (the enqueue API, the job record schema, the serial
+    dispatcher, the callback wiring); [4.4] calibration UI (progress
+    display, the manual trigger button); devTracker (the service
+    implementation, the migration for calibrated_at, the atomic-write
+    helper); deployTracker (the data/tmp/ volume); commercial phase (the
+    fine-tune adapter, GPU timeouts, the user entity).
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : a profile id; the profile's preprocessed samples
+                         in samples/; the sample count; the active model's
+                         CapabilitySet; the profile's current state; a
+                         progress_cb (wired by [3.4]).
+  Processing           : validate (count gate, files exist, no job
+                         running); for each sample → extract_embedding
+                         (via the facade); mean + L2-normalise; → one
+                         VoiceReference; save via save_voice_reference
+                         into voice/; atomically; update the profile row
+                         (state, voice_ref_model, calibrated_at); report
+                         progress per phase and per sample.
+  Output               : one VoiceReference on disk under
+                         data/profiles/<id>/voice/; the profile row
+                         transitioned to `calibrated` with voice_ref_model
+                         + calibrated_at; a completed job record; temp
+                         cleaned.
+  Software / libraries : numpy (mean + L2-normalise); the inference facade
+                         ([1.3]-C.4.1) — extract_embedding +
+                         save_voice_reference; the profile repository
+                         ([2.2]); the job queue ([3.4], contract only).
+  Pipeline position    : Phase 2 — voice pipeline — the calibration step
+                         (between the samples [2.1]/[2.2] and the artifact
+                         [2.4] / synthesis [2.5]).
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  [2.1] delivers canonical samples and the N_SAMPLES_FOR_CALIBRATION
+  gate; [2.2] delivers the profile, its state machine, and the dirs —
+  but no transition into `calibrated`. [1.3] delivers the facade whose
+  `calibrate` composes `extract_embedding` for embedding models and the
+  save/load operations for persistence. [1.3]-A.2.1 requires the caller
+  to offload slow work. [0.1] A9 carries three forward obligations —
+  progress reporting, the callback pattern, per-job temp isolation. The
+  container runs one project at a time under a 16 GB cap. Objective 8
+  requires the fine-tune branch be DESIGNED now, not left to be written
+  later. What remained open: what the job aggregates, what it gates on,
+  where it runs, how it reports, what it writes, what it guarantees, and
+  how the fine-tune branch fits the same contract.
+
+Suggestions (if any)
+  A.1 aggregation   : mean of per-sample embeddings, L2-normalised
+                      (chosen) / keep the set / one best clip /
+                      concatenate
+  A.2 selection     : count gate ≥ N + ALL samples (chosen) / no gate /
+                      user subset / recent-N
+  A.3 preconditions : API fail-fast + job re-check (chosen) / job-only /
+                      none
+  A.4 determinism   : deterministic, no seed (chosen) / non-det /
+                      seed param
+  A.5 module        : CalibrationService under app/services/calibration/
+                      (chosen) / in the route handler / in the adapter
+  B.1 execution     : offload to [3.4] queue (chosen) / sync in the
+                      request / fire-and-forget thread
+  B.2 progress      : optional progress_cb, no queue import (chosen) /
+                      module imports the queue / no progress / file-poll
+  B.3 signals       : phase names + (i/N) percentage (chosen) /
+                      percentage only / phase only
+  B.4 temp          : data/tmp/job_<id>/ cleaned (chosen) / in-memory /
+                      shared dir
+  B.5 concurrency   : serial queue + per-profile rejection (chosen) /
+                      per-profile lock only / unlimited
+  C.1 artifact      : one VoiceReference via save_voice_reference
+                      (chosen) / per-sample embeddings kept / DB blob
+  C.2 metadata      : state → calibrated + voice_ref_model +
+                      calibrated_at (chosen) / state only / manual
+  C.3 failure       : state unchanged + job record + temp cleaned +
+                      previous ref intact (chosen) / a failed state /
+                      silent retry
+  C.4 re-calibration: atomic overwrite, idempotent (chosen) / version
+                      history / refuse
+  D.1 contract      : same `calibrate` op; the adapter returns its own
+                      opaque VoiceReference (chosen) / separate op /
+                      separate service
+  D.2 activation    : reserved shape; DEVICE=gpu + declared fine-tune
+                      (chosen) / build now / separate training service
+  D.3 samples       : per-model needs in CapabilitySet (chosen) / same N
+  D.4 guardrails    : deferred to the commercial phase (chosen) /
+                      provisional timeouts
+
+Recommendation
+  Adopt the chosen items. Mean aggregation gives a deterministic,
+  order-independent single artifact; the count gate reuses
+  N_SAMPLES_FOR_CALIBRATION; validation fail-fasts at the boundary and
+  re-checks in the job. The job is offloaded to the [3.4] queue; the
+  module carries a progress_cb and no queue awareness; progress reports
+  phases and an (i/N) percentage; adapter temp lives under
+  data/tmp/job_<id>/; the queue is serial and rejects a duplicate
+  calibration for the same profile. The artifact is one VoiceReference
+  written atomically into voice/; success transitions the profile to
+  `calibrated` with voice_ref_model and calibrated_at; failure leaves
+  the state unchanged with the error in the job record and the previous
+  reference intact. The fine-tune branch keeps the same operation and
+  the reserved shape — activation is DEVICE=gpu plus a declared
+  capability.
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations across the four
+  parts ([2.3]-A.1.1, A.2.2, A.3.1, A.4.1, A.5.1, B.1.1, B.2.1, B.3.1,
+  B.4.1, B.5.1, C.1.1, C.2.1, C.3.1, C.4.1, D.1.1, D.2.1, D.3.1,
+  D.4.1).
+  Reason : filters — determinism (C8); the callback/module-boundary
+  obligation ([0.1] A9.3); the one-project-at-a-time discipline
+  ([1.2]-C.3.1); swap-safety (voice_ref_model); opacity preserved
+  ([1.3]-B.2.1); no new error classes; learner-legibility. The
+  fine-tune branch is designed in parallel (aspect 2) and its build is
+  gated (aspect 7) — nothing dormant, nothing foreclosed.
+
+Contribution to pipeline
+  Phase 2 (voice pipeline) — the calibration step: samples → one
+  VoiceReference.
+
+Expected output
+  A complete calibration-job design — aggregation, gate, validation,
+  determinism, module boundary, offload, progress contract, temp
+  isolation, concurrency guard, artifact write, state transition,
+  failure semantics, re-calibration, and the fine-tune branch shape.
+  Handles [2.3]-A.1 … [2.3]-D.4 for citation.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — The job defined
+
+  [2.3]-A.1.1   Aggregation: mean of per-sample embeddings,
+                L2-normalised → one vector. Order-independent;
+                deterministic.
+  [2.3]-A.2.2   Sample selection: require count ≥
+                N_SAMPLES_FOR_CALIBRATION; then consume ALL samples. No
+                subset UI.
+  [2.3]-A.3.1   Preconditions: fail-fast at the API boundary (state,
+                count, files exist) → InvalidInputError; the job
+                re-checks on start.
+  [2.3]-A.4.1   Determinism: deterministic by default; same samples +
+                same model → same VoiceReference; no seed parameter on
+                `calibrate`; CapabilitySet.deterministic declares the
+                model's guarantee level.
+  [2.3]-A.5.1   Module boundary: CalibrationService under
+                app/services/calibration/; one run(profile_id,
+                progress_cb); depends only on the inference facade +
+                the profile repository.
+
+Part B — Execution
+
+  [2.3]-B.1.1   Offload to the [3.4] job queue; the API returns a job
+                id; progress lives in the job record.
+  [2.3]-B.2.1   Progress contract: optional `progress_cb`; the queue
+                wires it; the module never imports the queue.
+  [2.3]-B.3.1   Progress signals: phase names + per-sample counter
+                (i of N) as a percentage. Phases: validating → loading
+                model → extracting (i/N) → saving.
+  [2.3]-B.4.1   Temp isolation: adapter temp files under
+                data/tmp/job_<id>/; cleaned on completion or failure.
+  [2.3]-B.5.1   Concurrency guard: serial queue (one job at a time) +
+                reject a second calibration for the same profile while
+                one is queued/running.
+
+Part C — Output & lifecycle
+
+  [2.3]-C.1.1   Artifact: one VoiceReference via
+                save_voice_reference(ref, <voice dir>/reference.bin);
+                the adapter owns the on-disk format; the dir is
+                [2.2]-A.3.1's.
+  [2.3]-C.2.1   On success: state → `calibrated`; voice_ref_model =
+                model_name + model_version (from CapabilitySet); calibrated_at recorded.
+  [2.3]-C.3.1   On failure: state UNCHANGED; the error recorded in the
+                job record; temp cleaned; the previous reference left
+                intact. No new error classes — InvalidInputError,
+                InferenceRuntimeError, VoiceReferenceError suffice.
+  [2.3]-C.4.1   Re-calibration: atomic overwrite (write to a temp file
+                in the voice dir → rename); idempotent.
+
+Part D — Fine-tune GPU branch (shape only)
+
+  [2.3]-D.1.1   Same `calibrate` operation; a fine-tune-capable adapter
+                trains and returns its own opaque VoiceReference; a
+                mismatch surfaces as VoiceReferenceError.
+  [2.3]-D.2.1   Reserved shape only; activates when DEVICE=gpu and the
+                adapter declares fine-tune; built at the commercial
+                phase.
+  [2.3]-D.3.1   Sample needs: per-model, declared in CapabilitySet (a
+                higher N for fine-tune); the progressive script
+                ([2.1]-A.4.1) supplies the phonetic coverage.
+  [2.3]-D.4.1   Guardrails: timeouts/limits deferred to the commercial
+                phase; the serial queue and the progress callback apply
+                unchanged. Revisit trigger: a GPU host exists.
+
+Teaching captured (not decisions)
+
+  The callback pattern ([0.1] A9.3) — a modularity instance
+    The module reports progress through a callback parameter; the
+    infrastructure (the queue) supplies the callback. The module does
+    NOT import the queue, does not know it exists, and has no awareness
+    of the job record. The callback is the interface. Consequence: the
+    service is testable with a stub callback and replaceable without the
+    queue.
+
+  Opacity preserved across the fine-tune branch
+    [1.3]-B.2.1 made VoiceReference opaque — the adapter that produced
+    it owns its content. A fine-tune adapter returns ITS OWN opaque
+    reference; the interface is unchanged. A reference produced by one
+    adapter is not usable by another — that is what makes the swap
+    requirement ([1.3]-A.1) meaningful and what makes the model-swap
+    staleness check ([2.2]-B.3.1) a correctness requirement rather than
+    a nicety.
+
+  Atomic rename is the only correctness requirement for re-calibration
+    A half-written reference is indistinguishable from a good one. Write
+    to a temp file in the voice dir, then rename — the rename is atomic
+    on the same filesystem; a reader sees either the old reference or
+    the new one. Idempotence follows: same samples + same model →
+    identical output.
+
+  The async note (recall [1.3]-A.2)
+    Async does not make CPU-bound work faster. What keeps the UI
+    responsive is that the request ENQUEUES and returns — the queue is
+    the caller that offloads ([1.3]-A.2.1).
+
+  Cross-references (as applied)
+    - [0.1] A9.2 — progress reporting — B.3.1
+    - [0.1] A9.3 — the callback pattern — B.2.1
+    - [0.1] A9.4 — per-job temp isolation — B.4.1
+    - [1.1]-A.2.3 — hybrid calibration — Part D
+    - [1.1]-C.1.4 — GPU branch fine-tune capability — D.1.1 / D.2.1
+    - [1.1]-C.2.1 — GPU targets deferred — D.4.1
+    - [1.2]-C.3.1 / B.3.2 — one at a time; 16 GB — B.5.1
+    - [1.3]-A.2.1 — the caller offloads — B.1.1
+    - [1.3]-B.1.1 — operations — A.1 / C.1
+    - [1.3]-B.2.1 — opacity — C.1.1 / D.1.1
+    - [1.3]-B.3.1 — error hierarchy — A.3.1 / C.3.1 / D.1.1
+    - [1.3]-B.4.1 — determinism — A.4.1
+    - [1.3]-C.2.1 — CapabilitySet — A.4.1 / C.2.1 / D.3.1
+    - [1.3]-C.4.1 — the facade composes calibration — A.5.1
+    - [2.1]-A.3.1 — N_SAMPLES_FOR_CALIBRATION — A.2.2
+    - [2.1]-A.4.1 — the script supplies coverage — D.3.1
+    - [2.1]-B.5.1 — samples + manifest — C.1.1
+    - [2.2]-A.3.1 — the dirs — C.1.1
+    - [2.2]-B.1.1 — the state machine — C.2.1 / C.3.1
+    - [2.2]-B.3.1 — manual trigger + auto-stale — C.2.1 / C.4.1
+    - [2.2]-C.1.1 — save/load_voice_reference + voice_ref_model — C.1.1
+      / C.2.1
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - [2.4] voice clone artifact — defines the artifact this job produces
+    (its structure, format obligations, lifecycle)
+  - [2.5] TTS synthesis — loads the reference via load_voice_reference
+  - [3.1] API — the calibration endpoint (path / field names); the
+    InvalidInputError → HTTP 4xx mapping
+  - [3.4] job queue — the enqueue API, the job record schema, the serial
+    dispatcher, the callback wiring; the progress surface (polling / SSE
+    / WebSocket) per [0.1] A9.2
+  - [4.4] calibration UI — the progress display, the manual trigger
+  - devTracker — the service implementation, the calibrated_at
+    migration, the atomic-write helper, the reference.bin filename
+  - deployTracker — the data/tmp/ volume and its cleanup
+  - Commercial phase — the fine-tune adapter, GPU timeouts/limits, the
+    user entity
+  - Tick [2.3] (writeup accepted) — pending user confirm
+  - Tick 0.1–0.8 + 1.1 + 1.2 + 1.3 + 2.1 + 2.2 — still pending user
+    confirm
+
+================================================================================
+END OF [2.3] CALIBRATION TRAINING
+================================================================================
