@@ -1,0 +1,676 @@
+================================================================================
+[2.4] — VOICE CLONE ARTIFACT
+companion writeup to designTracker [2.4]
+================================================================================
+
+WHAT
+  IDENTITY
+    The voice clone artifact — the durable VoiceReference that [2.3]'s
+    calibration job produces and [2.5]'s synthesis consumes. What it is
+    (and is not), how it lives under the profile's voice/ directory, the
+    metadata that surrounds it, its lifecycle (ground truth, staleness,
+    deletion, recovery, consumption), and its boundaries — including the
+    shape reserved for the fine-tune GPU branch.
+  SCOPE
+    Includes: the artifact's identity as the durable opaque
+    VoiceReference (one per profile); the adapter-owned voice/ subtree;
+    the surrounding metadata columns (voice_ref_model, calibrated_at,
+    cloning_approach); provenance — model name+version as the staleness
+    key, the manifest as the checksum source; state truth and the
+    startup sanity check; one active artifact, atomic replacement, no
+    history; deletion with the profile (and the [2.2] appendium retiring
+    the calibrated→uncalibrated transition); recovery by re-derivation;
+    consumption — the double check at synthesis load; the NOT-list
+    (boundaries); locality and the cross-machine path; the fine-tune
+    branch shape (covered by the subtree decision); non-portability
+    across adapters.
+    Excludes: the calibration job itself ([2.3]); the profile storage
+    substrate, state-machine transitions and dir layout ([2.2]);
+    synthesis loading and use of the reference ([2.5]); audio encoding
+    for export ([2.6]); the model manifest format ([1.1]-C.3.4/C.4.1);
+    the concrete file format the adapter writes (adapter-owned;
+    devTracker); the API profile endpoints ([3.1]); the calibration UI
+    ([4.4]); the fine-tune adapter build (commercial).
+  QUESTION
+    Given that [1.3]-B.2.1 made VoiceReference opaque (the adapter owns
+    its content), that [2.3]-C.1.1 persists it via save_voice_reference
+    into voice/, and that [2.2] settled the profile storage and the
+    3-state machine — what exactly is this artifact, where and how does
+    it live, what metadata surrounds it, how does its lifecycle work
+    (staleness, deletion, recovery, consumption), and what are its
+    boundaries?
+  SETTLED FORM
+    Part A — the durable opaque VoiceReference, one per profile; the
+    adapter owns the whole voice/ subtree (the pipeline passes a
+    directory, not a filename); metadata columns: voice_ref_model,
+    calibrated_at, cloning_approach; provenance: model_name +
+    model_version is the staleness key, the manifest carries the
+    checksum.
+    Part B — DB state is authoritative (startup sanity check warns on
+    mismatch, no auto-correct); one active artifact, atomic replacement,
+    no history; deletion dies with the profile (hard delete) — the
+    [2.2] calibrated→uncalibrated transition retired by appendium;
+    recovery by re-derivation (re-calibrate; no backup); consumption
+    double check (pipeline staleness check + adapter format check).
+    Part C — the NOT-list (not audio, not weights, not exported, not
+    via API, not in git); local only, never synced, re-calibrate on a
+    second machine; the fine-tune shape covered by the subtree
+    decision; never portable across adapters (a swap = stale =
+    re-calibrate).
+
+
+WHY
+  DEMAND
+    Objective 3 says "clone user voice; TTS audio; export audio in open
+    formats" — the export is [2.6]'s audio, NOT this artifact. The
+    artifact is the intermediate representation the pipeline carries
+    between calibration and synthesis. [1.3]-B.2.1 made VoiceReference
+    opaque — the adapter owns its content — so the artifact's identity
+    cannot be a pipeline-visible schema; it is a handle. [2.2]-C.1.1
+    settled the persistence convention (save/load_voice_reference;
+    voice_ref_model records the producing model) but left "the exact
+    filename a devTracker detail" — a shape question that matters for
+    the fine-tune branch, where an adapter may need a subtree rather
+    than a file. [2.3] settled the WRITE path (production, atomic
+    overwrite, state transition) but the artifact's own definition —
+    what it IS, what it is NOT, how it is consumed, how it dies — was
+    still spread across [1.3], [2.2] and [2.3]. And [2.2]-B.1.1 listed
+    a transition (calibrated → uncalibrated : "voice reference
+    deleted") that no operation in the pipeline triggers — surfaced and
+    retired here.
+  OBJECTIVE TIE
+    0.1 obj.3 (cloning — the artifact IS the clone; the audio export is
+    [2.6]); obj.7 (commercial posture — the artifact's boundaries keep
+    it out of any export/API surface); obj.8 (dual-capable foundation —
+    the fine-tune branch's artifact shape is covered, not deferred).
+  IF UNDECIDED
+    The artifact has no settled identity — every consumer interprets
+    the opaque handle differently; the voice/ directory's contents are
+    a guess (a filename hard-coded by the pipeline would break a
+    fine-tune adapter that needs a subtree); staleness metadata is
+    incomplete (which approach produced it?); the artifact's boundaries
+    blur (is it exportable? synced? backed up?); the vestigial
+    calibrated→uncalibrated transition invites a dead endpoint.
+  FILTERS
+    (a) opacity of VoiceReference preserved ([1.3]-B.2.1),
+    (b) swap-safety — a model swap must be detectable ([2.2]-B.3.1),
+    (c) the fine-tune branch's shape must be covered without new
+    machinery (aspect 7), (d) local-first — never synced ([0.5] sync
+    map), (e) minimal metadata — no duplication of the model manifest,
+    (f) no dead transitions in the state machine, (g) learner-
+    legibility.
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [0.1] obj.3 — clone user voice; export audio in open formats
+      (the export is [2.6]; the artifact is not the export)
+    - [0.5] — data/ git-ignored; sync map: data local only
+    - [1.1]-A.1.1 — four-family taxonomy (embedding / fine-tune / ...)
+    - [1.1]-A.2.3 — hybrid calibration reading: embedding = CPU-default,
+      fine-tune = GPU branch
+    - [1.1]-C.3.4 / C.4.1 — model manifest: source, version, license,
+      checksum — the manifest is the checksum source
+    - [1.3]-B.1.1 + appendium A1 — six operations: save_voice_reference,
+      load_voice_reference
+    - [1.3]-B.2.1 — VoiceReference opaque — the adapter owns its content
+    - [1.3]-B.3.1 — VoiceReferenceError, InferenceRuntimeError
+    - [1.3]-C.2.1 — CapabilitySet: model_name, model_version,
+      cloning_approaches, deterministic, supported_devices
+    - [2.2]-A.3.1 — data/profiles/<id>/{raw,samples,voice}/
+    - [2.2]-A.4.1 — profiles table: profile_id, name, created_at,
+      voice_ref_model
+    - [2.2]-B.1.1 — 3-state machine (uncalibrated → calibrated → stale)
+    - [2.2]-B.2.1 — hard delete (rows + dir recursively)
+    - [2.2]-B.3.1 — manual trigger + auto-stale on model swap
+    - [2.2]-C.1.1 — persistence convention; adapter owns the on-disk
+      format; voice_ref_model records the producing model
+    - [2.3]-A.1.1 — aggregation: mean of per-sample embeddings → one
+      vector
+    - [2.3]-C.1.1 — one VoiceReference via save_voice_reference into
+      voice/
+    - [2.3]-C.2.1 — state → calibrated; voice_ref_model;
+      calibrated_at
+    - [2.3]-C.4.1 — atomic overwrite; idempotent
+    - [2.3]-D.1.1 — fine-tune adapter returns its own opaque
+      VoiceReference
+
+
+HOW
+
+  ── Part A — IDENTITY, STRUCTURE & METADATA ────────────────────────────
+
+  A1 — [2.4]-A.1 — What the artifact IS
+    [1.3]-B.2.1 made VoiceReference OPAQUE — the adapter owns its
+    content. [2.3]-C.1.1 persists it via save_voice_reference into
+    voice/. [2.3]-C.2.1 recorded voice_ref_model + calibrated_at. The
+    artifact is a durable, opaque VoiceReference — one per profile —
+    that only its producing adapter can interpret. Nothing else is
+    true of it; the pipeline handles it as a black box.
+      A.1.1 The durable VoiceReference — opaque, adapter-owned, one per
+        profile; the pipeline handles it as a black box : opacity
+        preserved; the pipeline never inspects content.
+      A.1.2 A versioned artifact with a pipeline-visible schema : the
+        pipeline can inspect; but the adapter's format leaks; breaks
+        opacity.
+      A.1.3 A set of per-sample artifacts : contradicted by
+        [2.3]-A.1.1's one-vector aggregation.
+    DECIDED: [2.4]-A.1.1 — it is the VoiceReference made durable;
+    nothing more.
+    Rejected: A.1.2, A.1.3.
+
+  A2 — [2.4]-A.2 — What lives under voice/
+    [2.2]-A.3.1 gave voice/ to the artifact; [2.2]-C.1.1 said "adapter
+    owns the on-disk FORMAT; the pipeline decides the PATH"; [2.2]-C.1.1
+    proposed reference.bin as a devTracker detail. But the SHAPE matters
+    if an adapter needs more than one file — fine-tune adapters often
+    write a directory (weights + config).
+      A.2.1 The adapter owns the whole voice/ subtree; the pipeline
+        treats it as opaque; save_voice_reference(ref, voice_dir) — the
+        adapter may write one file or a subtree : swap-tolerant
+        (fine-tune adapter writes its own shape); no filename hard-coded
+        by the pipeline.
+      A.2.2 A fixed file voice/reference.bin — single file; the
+        adapter's format is the file's contents : simple; breaks for a
+        fine-tune adapter needing a directory (LoRA weights + config).
+      A.2.3 The pipeline names the file; the adapter writes bytes : puts
+        naming in the wrong layer; breaks opacity's spirit.
+    DECIDED: [2.4]-A.2.1 — voice/ is the adapter's subtree; the
+    pipeline passes the DIRECTORY, not a filename.
+    REFINES [2.2]-C.1.1: "exact filename a devTracker detail" becomes
+    "no filename — a directory". The reference.bin proposal is
+    superseded.
+    Rejected: A.2.2, A.2.3.
+
+  A3 — [2.4]-A.3 — The metadata around it
+    [2.2]-A.4.1 profiles table carries voice_ref_model, created_at;
+    [2.3]-C.2.1 adds calibrated_at. What else should accompany the
+    artifact so staleness, provenance, and debugging work?
+      A.3.1 voice_ref_model (model_name + model_version), calibrated_at,
+        cloning_approach (embedding / fine-tune — from CapabilitySet) —
+        three columns : staleness comparable; provenance clear; which
+        branch made it.
+      A.3.2 Only voice_ref_model + calibrated_at : minimal; loses which
+        approach produced it.
+      A.3.3 Full provenance: + model_revision + model_checksum +
+        sample_count + sample_ids_hash : full audit; more columns;
+        partially duplicated from the model manifest.
+    DECIDED: [2.4]-A.3.1 — three columns cover staleness and provenance;
+    sample_count is derivable; the model's revision/checksum live in
+    the model manifest ([1.1]-C.4.1), not repeated here.
+    Rejected: A.3.2, A.3.3.
+
+  A4 — [2.4]-A.4 — Provenance of the producing model
+    [1.1]-C.4.1 settled pinning in the model manifest (source, version,
+    license, checksum) — outside the profile. Does the profile need a
+    pointer to the exact model revision, or is model_version enough?
+      A.4.1 voice_ref_model (name + version) is enough — the manifest
+        holds the checksum; staleness compares name+version; a rebuild
+        with the same name+version reproduces the model : no
+        duplication; the manifest is the source of truth.
+      A.4.2 Also store model_checksum on the profile : detects a
+        checksum change without consulting the manifest; a duplicated
+        field.
+      A.4.3 Store the manifest path : indirection; the manifest is
+        per-machine, the profile is local.
+    DECIDED: [2.4]-A.4.1 — model_name + model_version is the staleness
+    key; the manifest carries the checksum.
+    Rejected: A.4.2, A.4.3.
+
+  ── Part B — LIFECYCLE ──────────────────────────────────────────────────
+
+  B1 — [2.4]-B.1 — Ground truth — artifact presence ↔ calibrated state
+    [2.2]-B.1.1's state machine has `calibrated`; [2.3]-C.2.1 sets it on
+    success; [2.3]-C.3.1 leaves it unchanged on failure. Is the
+    artifact's existence the authoritative truth of `calibrated`, or
+    does the DB column lead?
+      B.1.1 The DB state is authoritative; the artifact's presence is
+        implied; a startup sanity check warns on mismatch : the state
+        machine is one source of truth; mismatch is a bug, logged.
+      B.1.2 The artifact's existence is authoritative (filesystem is
+        truth) : no drift risk; but every state read hits the
+        filesystem.
+      B.1.3 No reconciliation : drift goes unnoticed.
+    DECIDED: [2.4]-B.1.1 — the state machine is the source of truth; a
+    startup sanity check surfaces drift but does NOT auto-correct
+    (auto-correct would hide the bug).
+    Rejected: B.1.2, B.1.3.
+
+  B2 — [2.4]-B.2 — Staleness & re-calibration — one active artifact
+    [2.2]-B.3.1 — manual trigger + auto-stale on model swap;
+    [2.3]-C.4.1 — atomic overwrite on re-calibration. What happens to
+    the OLD artifact when a new one is written?
+      B.2.1 One active artifact per profile; re-calibration atomically
+        replaces it; no history kept : the profile has one truth; matches
+        the state machine; no disk growth.
+      B.2.2 Keep the previous artifact as .bak : rollback; disk growth;
+        nothing requires rollback.
+      B.2.3 Versioned artifacts (voice/v1/, voice/v2/) : audit; the
+        state machine has no notion of versions.
+    DECIDED: [2.4]-B.2.1 — one active artifact; atomic replacement
+    ([2.3]-C.4.1); no history — the samples are the true source.
+    Rejected: B.2.2, B.2.3.
+
+  B3 — [2.4]-B.3 — Deletion
+    [2.2]-B.2.1 — hard delete of the profile deletes the rows +
+    data/profiles/<id>/ recursively. Confirm the artifact goes with it.
+      B.3.1 The artifact dies with the profile — no separate
+        artifact-delete operation; a re-calibrate is the only
+        replacement path : one delete path; no orphan states.
+      B.3.2 A separate "delete artifact only" operation (→
+        uncalibrated) : matches the transition calibrated → uncalibrated
+        ([2.2]-B.1.1); extra API surface.
+      B.3.3 Soft-delete the artifact : contradicts hard delete.
+    DECIDED: [2.4]-B.3.1 — the profile delete is the delete.
+    THE VESTIGIAL TRANSITION: [2.2]-B.1.1 lists
+    "calibrated → uncalibrated : voice reference deleted" — no
+    operation triggers it under B.3.1 (there is no artifact-delete
+    endpoint; the only deletes are the whole profile, which removes the
+    row too). The transition is made VESTIGIAL and RETIRED by an
+    appendium to [2.2] (produced alongside this writeup — [2.2]
+    appendium A3). The state machine keeps its three states; the
+    transition list loses the unreachable edge.
+    Rejected: B.3.2 (a dead endpoint for a transition nothing needs),
+    B.3.3.
+
+  B4 — [2.4]-B.4 — Recovery — the artifact is derived
+    The artifact is deterministic from (samples, model) ([2.3]-A.4.1);
+    the samples + raw are retained ([2.1]-B.5.1). If the artifact is
+    lost (disk corruption, accidental deletion outside the app), what
+    is the recovery?
+      B.4.1 Re-derivable — the user re-calibrates; no backup, no
+        replication; the samples are the source : cheap; deterministic
+        re-derivation; the profile recovers in one click.
+      B.4.2 A periodic backup of voice/ : disk; complexity; nothing
+        requires it.
+      B.4.3 Replicate to another machine : contradicts [0.5] (data
+        local only).
+    DECIDED: [2.4]-B.4.1 — derived object; re-derivation is the
+    recovery; the samples (also local) are the true source.
+    Rejected: B.4.2, B.4.3.
+
+  B5 — [2.4]-B.5 — Consumption — load_voice_reference at synthesis
+    [2.5]'s synthesis loads the reference (load_voice_reference); 
+    [2.3]-C.2.1 recorded voice_ref_model. What does [2.5] check when
+    loading?
+      B.5.1 load_voice_reference(voice_dir); the adapter validates
+        against its own model; a mismatch → VoiceReferenceError
+        ([1.3]-B.3.1); [2.5] ADDITIONALLY compares voice_ref_model vs
+        the active model — a mismatch → stale → refuse synthesis with a
+        clear error : defence in depth (adapter-level + pipeline-level);
+        the stale state is never consumed silently.
+      B.5.2 Only the adapter validates (mismatch → VoiceReferenceError)
+        : single check; the pipeline passes the state machine's stale
+        through without an error path.
+      B.5.3 Only the pipeline validates voice_ref_model : single check;
+        the adapter's own mismatch check is skipped.
+    DECIDED: [2.4]-B.5.1 — two checks, two layers: the pipeline checks
+    staleness (cheap, at the boundary); the adapter checks its own
+    format (at load).
+    Rejected: B.5.2, B.5.3.
+
+  ── Part C — BOUNDARIES & FUTURE ────────────────────────────────────────
+
+  C1 — [2.4]-C.1 — What the artifact is NOT
+    Objective 3's "export audio in open-source/non-proprietary formats"
+    is the audio output ([2.6]), not the artifact. The artifact is never
+    a file the user receives.
+      C.1.1 Not audio, not weights, not exported, not via API, not in
+        git — a local, opaque, per-profile blob the pipeline treats as
+        a handle : boundaries explicit; no accidental export surface.
+      C.1.2 Exportable (the user can download the artifact) :
+        contradicts opacity (a file the user cannot use without the
+        adapter); an export path with no consumer.
+      C.1.3 Included in a profile export : nothing requires profile
+        export at self-consumption.
+    DECIDED: [2.4]-C.1.1 — boundaries fixed; the artifact is not a
+    user-facing deliverable.
+    Rejected: C.1.2, C.1.3.
+
+  C2 — [2.4]-C.2 — Sync & locality
+    [0.5] sync map — data local only (except data/samples/); models
+    unsynced, per-machine downloads. Two machines share code +
+    toolchain, not data.
+      C.2.1 Local only — never synced; on a second machine, re-calibrate
+        from samples (which are also local; a portable profile is out of
+        scope); the artifact never leaves the machine : consistent with
+        [0.5]; privacy; no sync surface.
+      C.2.2 Sync the artifact (via USB) alongside the profile :
+        contradicts [0.5]; adapter-format-specific; a huge fine-tune
+        artifact doesn't fit USB sync.
+      C.2.3 A portable profile archive (samples + artifact + metadata)
+        : out of scope; commercial-phase candidate.
+    DECIDED: [2.4]-C.2.1 — local; re-calibration is the cross-machine
+    path; a portable archive is a commercial-phase concern if ever
+    needed.
+    Rejected: C.2.2, C.2.3.
+
+  C3 — [2.4]-C.3 — Fine-tune branch shape — reserved
+    [2.3]-D.1.1 — a fine-tune adapter returns its own opaque
+    VoiceReference; [2.3]-D.2.1 — reserved shape, activates at
+    DEVICE=gpu. A fine-tune artifact may be a directory (LoRA weights +
+    config) rather than a single file. Does [2.4]-A.2.1's "voice/
+    subtree" already cover this?
+      C.3.1 Covered by A.2.1 — the adapter owns the voice/ subtree; an
+        embedding adapter writes one file, a fine-tune adapter writes a
+        directory; the pipeline sees only the subtree : no new decision;
+        the shape is already right.
+      C.3.2 A separate voice-finetune/ subtree : redundant; the adapter
+        chooses what to write.
+      C.3.3 A separate format per approach : over-design; the adapter
+        owns the format anyway.
+    DECIDED: [2.4]-C.3.1 — A.2.1 IS the reservation; the shape already
+    covers both approaches. Nothing to add.
+    Rejected: C.3.2, C.3.3.
+
+  C4 — [2.4]-C.4 — Portability across model swaps
+    [1.3]-B.2.1 — opacity; [2.2]-B.3.1 — swap → stale; [2.4]-B.2.1 —
+    re-calibration replaces. Is a VoiceReference from one adapter ever
+    valid for another?
+      C.4.1 Never — the reference is adapter-owned; a swap always means
+        re-calibration (the stale state exists for exactly this) :
+        correctness; no compatibility shim to maintain.
+      C.4.2 Define a portable common subset (e.g. speaker embedding as
+        a common format) : possible for embedding-family adapters; a
+        format spec to maintain; the fine-tune family has no common
+        subset.
+    DECIDED: [2.4]-C.4.1 — never portable; a swap = stale =
+    re-calibrate. The opacity decision makes this correct by
+    construction.
+    Rejected: C.4.2.
+
+
+WHERE
+  STAGE
+    Phase 2 — Backend — Voice Cloning & TTS Pipeline. The artifact is
+    what the pipeline carries between calibration and synthesis.
+  POSITION
+    Phase 2, after [2.3] (calibration training — produces the artifact)
+    and [2.2] (profile management — the dirs, the state machine, the
+    columns); before [2.5] (TTS synthesis — loads and consumes the
+    artifact), [2.6] (audio encoding — the audio output, NOT the
+    artifact).
+  PREDECESSOR
+    [1.3]-B.2.1 (opacity); [1.3]-B.1.1 + A1 (save/load_voice_reference);
+    [1.3]-B.3.1 (VoiceReferenceError); [1.3]-C.2.1 (CapabilitySet —
+    cloning_approaches, model_name, model_version); [1.1]-C.4.1 (model
+    manifest — the checksum source); [2.2]-A.3.1 (voice/ dir); 
+    [2.2]-A.4.1 (profiles columns); [2.2]-B.1.1 (state machine);
+    [2.2]-B.2.1 (hard delete); [2.2]-B.3.1 (auto-stale); [2.2]-C.1.1
+    (persistence convention); [2.3]-C.1.1 (the write); [2.3]-C.2.1
+    (state + columns); [2.3]-C.4.1 (atomic overwrite); [2.3]-D.1.1
+    (fine-tune adapter's own reference); [0.5] (sync map — data local
+    only).
+  SUCCESSOR
+    [2.5] TTS synthesis (loads the artifact via load_voice_reference;
+    the double check B.5.1 happens there); [2.6] audio encoding (the
+    audio output — distinct from the artifact); [3.1] API (profile
+    endpoints; the artifact has no endpoint of its own); devTracker
+    (the voice/ dir creation, the startup sanity check, the columns'
+    migration, the adapter's own write format); deployTracker (nothing
+    — the artifact is data, not deployment); commercial phase (the
+    fine-tune adapter's subtree shape; a portable profile archive if
+    ever needed).
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : the VoiceReference produced by [2.3]'s
+                         calibration; the profile row (profile_id,
+                         voice_ref_model, calibrated_at,
+                         cloning_approach); the voice/ directory; the
+                         active model's CapabilitySet.
+  Processing           : persist (save_voice_reference — the adapter
+                         owns the subtree); record the three metadata
+                         columns; on load — check staleness (pipeline)
+                         and format (adapter); on swap — mark stale;
+                         on profile delete — delete with the profile.
+  Output               : a durable, opaque, per-profile artifact under
+                         data/profiles/<id>/voice/; a profile row whose
+                         metadata says what produced it and when; a
+                         state machine that knows whether it is current.
+  Software / libraries : none new — the adapter's save/load operations
+                         ([1.3]-B.1.1 + A1) do the I/O; the DB
+                         columns are [2.2]'s tables.
+  Pipeline position    : Phase 2 — voice pipeline — the artifact between
+                         calibration ([2.3]) and synthesis ([2.5]).
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  [1.3]-B.2.1 made VoiceReference opaque; [2.2]-C.1.1 settled the
+  persistence convention and left the filename a devTracker detail;
+  [2.3] settled the write path (atomic overwrite, state transition,
+  metadata on success). What remained: the artifact's identity (what it
+  IS, in one sentence); the shape under voice/ (a file? a subtree? —
+  matters for the fine-tune branch); the complete metadata (which
+  columns beyond voice_ref_model + calibrated_at); the ground-truth
+  question (DB state vs filesystem); the lifecycle edges (one active vs
+  history; deletion; recovery; the double check at consumption); the
+  boundaries (not exported, not synced, not in git); the fine-tune
+  shape; non-portability across adapters. During consultation the
+  [2.2]-B.1.1 transition "calibrated → uncalibrated : voice reference
+  deleted" surfaced as vestigial under the deletion decision — retired
+  by a [2.2] appendium.
+
+Suggestions (if any)
+  A.1 identity      : durable opaque VoiceReference (chosen) / versioned
+                      schema / set of per-sample artifacts
+  A.2 shape         : adapter owns the voice/ subtree; pipeline passes a
+                      directory (chosen) / fixed reference.bin / pipeline
+                      names the file
+  A.3 metadata      : voice_ref_model + calibrated_at + cloning_approach
+                      (chosen) / two columns / full provenance
+  A.4 provenance    : name+version enough; manifest carries the checksum
+                      (chosen) / store checksum / manifest path
+  B.1 ground truth  : DB authoritative + startup sanity check (chosen) /
+                      filesystem authoritative / no reconciliation
+  B.2 active vs     : one active, atomic replace, no history (chosen) /
+    history           .bak / versioned dirs
+  B.3 deletion      : dies with the profile (chosen) + retire the
+                      calibrated→uncalibrated transition ([2.2]
+                      appendium) / separate delete-artifact op / soft
+                      delete
+  B.4 recovery      : re-derive (chosen) / backup / replicate
+  B.5 consumption   : double check — pipeline staleness + adapter format
+                      (chosen) / adapter only / pipeline only
+  C.1 boundaries    : NOT audio/weights/export/API/git (chosen) /
+                      exportable / profile export
+  C.2 sync          : local only; re-calibrate on a second machine
+                      (chosen) / USB sync / portable archive
+  C.3 fine-tune     : covered by the subtree decision (chosen) /
+                      separate subtree / separate format
+  C.4 portability   : never across adapters (chosen) / a common subset
+
+Recommendation
+  Adopt the chosen items. The artifact is the durable opaque
+  VoiceReference, one per profile; the adapter owns the whole voice/
+  subtree (the pipeline passes a directory, not a filename — refining
+  [2.2]-C.1.1's reference.bin into "no filename"); three metadata
+  columns (voice_ref_model, calibrated_at, cloning_approach); the
+  manifest remains the checksum source; DB state is authoritative with
+  a startup sanity check; one active artifact, atomic replacement, no
+  history; deletion dies with the profile (the calibrated→uncalibrated
+  transition retired by appendium); recovery by re-derivation; the
+  double check at consumption (staleness + format); the NOT-list;
+  local only; the fine-tune shape already covered by the subtree
+  decision; never portable across adapters.
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations across the three
+  parts ([2.4]-A.1.1, A.2.1, A.3.1, A.4.1, B.1.1, B.2.1, B.3.1, B.4.1,
+  B.5.1, C.1.1, C.2.1, C.3.1, C.4.1), including the [2.2] appendium
+  retiring the calibrated→uncalibrated transition.
+  Reason : filters — opacity preserved; swap-safety; the fine-tune
+  shape covered without new machinery; local-first; minimal metadata
+  (no manifest duplication); no dead transitions; learner-legibility.
+
+Contribution to pipeline
+  Phase 2 (voice pipeline) — the artifact between calibration and
+  synthesis.
+
+Expected output
+  A complete voice-clone-artifact design — identity, shape, metadata,
+  lifecycle, boundaries, fine-tune shape — plus the [2.2] appendium A3
+  retiring the calibrated→uncalibrated transition. Handles [2.4]-A.1 …
+  [2.4]-C.4 for citation.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — Identity, structure & metadata
+
+  [2.4]-A.1.1   The durable VoiceReference — opaque, adapter-owned, one
+                per profile; the pipeline handles it as a black box;
+                nothing more is true of it.
+  [2.4]-A.2.1   The adapter owns the whole voice/ subtree; the pipeline
+                treats it as opaque; save_voice_reference(ref,
+                voice_dir) — the adapter may write one file or a
+                subtree. No filename hard-coded by the pipeline.
+                (Refines [2.2]-C.1.1: "exact filename a devTracker
+                detail" → "no filename — a directory"; the
+                reference.bin proposal is superseded.)
+  [2.4]-A.3.1   Metadata columns: voice_ref_model (model_name +
+                model_version), calibrated_at, cloning_approach
+                (embedding / fine-tune — from CapabilitySet
+                cloning_approaches). sample_count is derived; the
+                manifest holds the checksum.
+  [2.4]-A.4.1   model_name + model_version is the staleness key; the
+                model manifest ([1.1]-C.4.1) carries the checksum — no
+                duplication on the profile.
+
+Part B — Lifecycle
+
+  [2.4]-B.1.1   The DB state is authoritative; the artifact's presence
+                is implied; a startup sanity check warns on mismatch —
+                does NOT auto-correct (auto-correct would hide the bug).
+  [2.4]-B.2.1   One active artifact per profile; re-calibration
+                atomically replaces it ([2.3]-C.4.1); no history kept
+                — the samples are the true source.
+  [2.4]-B.3.1   The artifact dies with the profile (hard delete —
+                [2.2]-B.2.1); no separate artifact-delete operation.
+                THE VESTIGIAL TRANSITION: [2.2]-B.1.1's
+                "calibrated → uncalibrated : voice reference deleted"
+                is retired via [2.2] appendium A3 (produced alongside
+                this writeup). The three states stand; the transition
+                list loses the unreachable edge.
+  [2.4]-B.4.1   Recovery by re-derivation — the user re-calibrates;
+                no backup, no replication; the samples are the true
+                source.
+  [2.4]-B.5.1   Consumption double check: the pipeline compares
+                voice_ref_model vs the active model — a mismatch →
+                stale → refuse synthesis with a clear error; the
+                adapter validates its own format at
+                load_voice_reference — a mismatch → VoiceReferenceError
+                ([1.3]-B.3.1). Defence in depth; the stale state is
+                never consumed silently.
+
+Part C — Boundaries & future
+
+  [2.4]-C.1.1   NOT audio, not weights, not exported, not via API, not
+                in git — a local, opaque, per-profile blob the pipeline
+                treats as a handle. (The audio export is [2.6].)
+  [2.4]-C.2.1   Local only — never synced; on a second machine,
+                re-calibrate from samples; the artifact never leaves
+                the machine. A portable profile archive is a
+                commercial-phase candidate if ever needed.
+  [2.4]-C.3.1   The fine-tune branch shape is covered by A.2.1 — the
+                adapter owns the voice/ subtree; an embedding adapter
+                writes one file, a fine-tune adapter writes a
+                directory. Nothing to add.
+  [2.4]-C.4.1   Never portable across adapters — a swap = stale =
+                re-calibrate. Opacity makes this correct by
+                construction.
+
+Teaching captured (not decisions)
+
+  Opacity is the design
+    VoiceReference is opaque ([1.3]-B.2.1) — the adapter owns its
+    content. Every decision here follows from that: the artifact cannot
+    have a pipeline-visible schema (A.1.1); the pipeline cannot name a
+    file inside it (A.2.1); it cannot be ported across adapters
+    (C.4.1); a swap is necessarily a re-calibration (B.2.1 + the stale
+    state). What looks like a set of small decisions is one principle
+    applied consistently.
+
+  Why a directory, not a filename (A.2.1)
+    [2.2]-C.1.1 left "the exact filename" to devTracker. But a filename
+    is a format decision in the wrong layer: the adapter owns the
+    format ([1.3]-B.2.1). If the pipeline said
+    "voice/reference.bin", a fine-tune adapter that needs a directory
+    (LoRA weights + config) would be blocked by the pipeline's naming.
+    Passing the DIRECTORY lets the adapter write whatever its format
+    is — one file today, a subtree at commercial. That is why the
+    "devTracker detail" turned out to be a design decision.
+
+  Why the DB leads the filesystem (B.1.1)
+    The state machine ([2.2]-B.1.1) is the single source of truth for
+    "is this profile calibrated?" — every reader (UI, API, synthesis
+    gate) consults the row. The artifact's presence on disk is implied.
+    A mismatch is a bug, not a state: the startup sanity check logs
+    it; auto-correcting would hide the bug and invent a truth.
+
+  Why the transition was retired (B.3.1)
+    [2.2]-B.1.1 listed "calibrated → uncalibrated : voice reference
+    deleted". No operation produces a deleted-reference-with-a-profile-
+    still-existing state: the only delete is the whole profile (which
+    removes the row too), and the only replacement is re-calibration
+    (which goes to calibrated, not uncalibrated). The edge was
+    unreachable. It is retired by [2.2] appendium A3 — not silently
+    dropped (ruleset §2 retirement rule).
+
+  Why re-derivation is the recovery (B.4.1)
+    The artifact is deterministic from (samples, model)
+    ([2.3]-A.4.1) and the samples + raw are retained
+    ([2.1]-B.5.1). A derived object does not need a backup — its source
+    is the backup. The cost of recovery is one calibration run.
+
+  Cross-references (as applied)
+    - [0.1] obj.3 — the export is [2.6]; the artifact is not the export
+    - [0.5] sync map — data local only — C.2.1
+    - [1.1]-C.4.1 — the manifest carries the checksum — A.4.1
+    - [1.3]-B.1.1 + A1 — save/load_voice_reference — A.2.1 / B.5.1
+    - [1.3]-B.2.1 — opacity — the principle behind all decisions
+    - [1.3]-B.3.1 — VoiceReferenceError — B.5.1
+    - [1.3]-C.2.1 — CapabilitySet cloning_approaches, model_name,
+      model_version — A.3.1
+    - [2.2]-A.3.1 — voice/ dir — A.2.1
+    - [2.2]-A.4.1 — the profiles columns — A.3.1
+    - [2.2]-B.1.1 — the state machine — B.1.1 / B.3.1 (the retired
+      transition)
+    - [2.2]-B.2.1 — hard delete — B.3.1
+    - [2.2]-B.3.1 — auto-stale — B.5.1
+    - [2.2]-C.1.1 — persistence convention — A.2.1 (refined)
+    - [2.3]-C.1.1 — the write — A.1.1
+    - [2.3]-C.2.1 — the three columns' origin — A.3.1
+    - [2.3]-C.4.1 — atomic overwrite — B.2.1
+    - [2.3]-D.1.1 — fine-tune adapter's own reference — C.3.1
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - [2.5] TTS synthesis — loads the artifact via load_voice_reference;
+    the double check ([2.4]-B.5.1) is implemented there
+  - [2.6] audio encoding — the audio output (distinct from the
+    artifact)
+  - [3.1] API — the profile endpoints; the artifact has no endpoint of
+    its own
+  - devTracker — the voice/ dir creation; the startup sanity check;
+    the cloning_approach column migration; the adapter's own write
+    format (one file or a subtree)
+  - [2.2] appendium A3 — retire the calibrated→uncalibrated transition
+    (produced alongside this writeup)
+  - Commercial phase — the fine-tune adapter's subtree shape; a portable
+    profile archive if ever needed
+  - Tick [2.4] (writeup accepted) — pending user confirm
+  - Tick 0.1–0.8 + 1.1 + 1.2 + 1.3 + 2.1 + 2.2 + 2.3 — still pending
+    user confirm
+
+================================================================================
+END OF [2.4] VOICE CLONE ARTIFACT
+================================================================================
