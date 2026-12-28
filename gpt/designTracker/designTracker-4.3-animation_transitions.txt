@@ -1,0 +1,742 @@
+================================================================================
+[4.3] — ANIMATION & TRANSITIONS
+companion writeup to designTracker [4.3]
+================================================================================
+
+WHAT
+  IDENTITY
+    The motion half of obj.6 — the motion language (what animates and
+    what does not), the timing and easing tokens, the mechanisms
+    (transitions vs @keyframes), the reduced-motion floor, the absence
+    of a motion library, the specific motions on the surfaces [4.1] and
+    [4.2] already built, the motionless-by-decision list, the
+    boundaries and the reserved shapes.
+  SCOPE
+    Includes: the principle (state changes animate; structural changes
+    appear); the three duration tokens; the two easing tokens; the
+    transition-vs-keyframes split; the global prefers-reduced-motion
+    override; the no-motion-library posture; the job-indicator pulse;
+    the health-badge dot; the tab underline; the ViewState transitions
+    (spinner, error/empty fade); the interactive micro-transitions; the
+    view-level appear decision; what is deliberately motionless; what
+    [4.3] is NOT; the reserved shapes.
+    Excludes: the colour / size / spacing token VALUES ([4.2]); the
+    structure — the shell, the tabs, the ViewState wrapper ([4.1]); the
+    calibration flow's internals ([4.4]); the synthesis flow's internals
+    ([4.5]); the language scope ([4.6]); the store ([3.3]); the bridge
+    ([3.2]); the polling interval itself ([3.2]-B.2.1 — 1s fixed; the
+    pulse is decoupled from the tick); the spinner's graphic ([4.2]).
+  QUESTION
+    Given that obj.6 requires "smooth animations", that [4.2] settled
+    the visual language (the tokens file, the palette, the four
+    primitives, the four interactive states, the dark-only posture),
+    that [4.1] settled the structure (the shell, the header elements,
+    the three tabs, the ViewState wrapper), and that [4.2]-B.1.1
+    explicitly deferred the job indicator's pulse to this subsection —
+    what animates, with what timing and easing, by what mechanism, and
+    what is deliberately left motionless?
+  SETTLED FORM
+    Part A — state changes animate, structural changes appear (a short
+    fade — not a slide); three duration tokens (--dur-fast 120ms,
+    --dur-base 200ms, --dur-slow 320ms); two easing tokens (--ease-out,
+    --ease-inout); transitions for state changes, @keyframes for the
+    two loops; one global prefers-reduced-motion override; no motion
+    library.
+    Part B — the job-indicator dot breathes via a CSS keyframe loop
+    (decoupled from the 1s poll) while running; the health-badge dot
+    transitions colour only; the tab underline fades in, content swaps
+    instantly; the ViewState spinner rotates and error/empty fade in
+    while ready content is instant; the primitives transition
+    colour/border/shadow at --dur-fast, the focus ring is instant; no
+    page-level animation; a motionless-by-decision list.
+    Part C — [4.3] is motion only; the token values belong to [4.2],
+    the structure to [4.1], the flows to [4.4]/[4.5]; reserved: page
+    transitions, a sliding tab indicator, skeleton shimmer, spring
+    physics / a motion library, a progress-bar animation.
+
+
+WHY
+  DEMAND
+    Objective 6 names "smooth animations" beside the visual
+    requirements — the visual half was settled at [4.2]; the motion
+    half is here. [4.2]-B.1.1's header tokens explicitly defer "the
+    job indicator's pulse — [4.3]'s". [4.2]-B.4.1's four interactive
+    states (hover / focus / active / disabled) are a state vocabulary
+    — how a state change is smoothed is [4.3]'s question. [4.2]-A.2.1
+    put the tokens in tokens.css; durations and easings are visual-layer
+    constants ([0.7] — no magic numbers) and live in the same block.
+    [4.2]-A.1.1 chose plain CSS — motion is CSS transitions and
+    @keyframes. [4.1]-A.3.1's tab switch is a state change (not a
+    route change); [4.1]-B.4.1's ViewState swaps between loading /
+    error / empty / ready. [3.4]-A.2.1's job status (queued → running →
+    terminal) and [3.3]-C.1.1's jobs map feed the indicator; [3.2]-
+    B.2.1's polling is 1s — so the pulse cannot be tied to the tick.
+    Without this writeup: every component invents a duration; the
+    indicator's pulse is either missing or a JS-driven hack; the
+    reduced-motion floor is not written down; hover-lift creeping in
+    (a "modern" reflex); the boundary with [4.2] is a negotiation.
+  OBJECTIVE TIE
+    0.1 obj.6 (smooth animations — the motion half); obj.5 (a simple
+    GUI — calm motion supports it); accessibility (prefers-reduced-
+    motion is a hard floor, like the contrast floor [4.2]-B.5.1);
+    obj.14 (reproducibility — durations/easing are named constants).
+  IF UNDECIDED
+    Durations are ad-hoc ms literals per component ([0.7] violated);
+    the indicator's pulse either does not exist or fights the 1s poll
+    (steppy); reduced-motion is a per-component afterthought; hover
+    lift / scale-on-press enters the minimal dark UI; the boundary with
+    [4.2] (token values) and [3.2] (the poll interval) is a
+    negotiation.
+  FILTERS
+    (a) obj.6 — "smooth" read as restrained (state changes, not
+    spectacle); (b) no magic numbers — durations/easing are tokens
+    ([0.7]); (c) the reduced-motion floor is global, not per-component;
+    (d) no new dependency — CSS covers every motion here; (e) the pulse
+    is decoupled from the 1s poll; (f) one home per concern — [4.2]
+    values, [4.1] structure, [4.4]/[4.5] flows; (g) learner-legibility.
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [0.1] obj.6 — smooth animations (the motion half of the
+      aesthetic requirement)
+    - [0.1] obj.5 — simple GUI
+    - [0.7] — no magic numbers; constants — durations and easings are
+      tokens
+    - [4.1] — the shell (header + main); the header elements (name ·
+      Profiles link · health badge · job indicator); the three
+      workspace tabs; the ViewState wrapper; the error banner
+    - [4.1]-A.3.1 — tabs are component-local state (a switch, not a
+      route change)
+    - [4.1]-B.4.1 — the ViewState wrapper (loading / error / empty /
+      ready)
+    - [4.1]-B.2.1 — the header's health badge (dot + text) and the
+      job indicator (text + dot)
+    - [4.2]-A.1.1 — plain CSS + CSS custom properties + CSS Modules
+    - [4.2]-A.2.1 — tokens.css — the :root block (where the motion
+      tokens live)
+    - [4.2]-A.6.1 — two shadow tokens — a transition on elevation is
+      [4.3]'s
+    - [4.2]-B.1.1 — the job indicator = text + a dot; "its pulse is
+      [4.3]'s" (explicitly deferred)
+    - [4.2]-B.2.1 — the tab underline (active = 2px accent underline);
+      the ViewState (loading = spinner; error = tinted surface; empty =
+      muted line)
+    - [4.2]-B.3.1 — the four primitives (Button, Input, Card, Badge)
+    - [4.2]-B.4.1 — the four interactive states (hover / focus / active
+      / disabled) — token-mapped
+    - [4.2]-B.5.1 — contrast floors; [4.2]-B.6.1 — dark only
+    - [3.3]-C.1.1 — the jobs map (the indicator's data source)
+    - [3.4]-A.2.1 — the job status (queued → running → terminal)
+    - [3.2]-B.2.1 — polling 1s (the indicator updates on the tick; the
+      animation is decoupled from it)
+    - [4.4] / [4.5] — the flows — will consume the motion tokens
+
+
+HOW
+
+  ── Part A — THE MOTION LANGUAGE & TOKENS ──────────────────────────────
+
+  A0 — What the motion layer is for
+    [4.1] built the skeleton — pages, shell, tabs, the ViewState
+    wrapper. [4.2] gave it the vocabulary — tokens, palette, four
+    primitives, four interactive states. [4.3] gives the vocabulary
+    its behaviour: how a state change looks while it happens, how a
+    loop signals "still working", and what is deliberately still.
+    Every motion is a CSS transition or a CSS @keyframes; the durations
+    and easings are named tokens in the same tokens.css.
+
+  A1 — [4.3]-A.1 — What animates, what does not (THE PRINCIPLE)
+    obj.6 says "smooth animations" — the word smooth implies restraint,
+    not spectacle. [4.1]/[4.2] gave the surfaces. The principle decides
+    which of them get motion.
+      A.1.1 State changes animate; structural changes do not. A value
+        changing in place (hover, focus, a dot's colour, a tab's
+        active underline, a spinner's rotation, an indicator's pulse)
+        gets a short transition. A structure appearing or disappearing
+        (a view mount, a tab's content swap, a banner) gets an appear
+        — a short fade — not a slide. Nothing animates on hover except
+        the state transition itself : "smooth" read as restraint; the
+        UI never feels animated-for-its-own-sake.
+      A.1.2 Everything animates — slides, scales, page transitions : a
+        modern feel; reads as decoration on a minimal dark UI — fights
+        obj.6's "minimalistic".
+      A.1.3 Only a few micro-transitions — hover states, nothing else :
+        the driest reading; the job indicator (the one persistent
+        motion) would not pulse.
+    DECIDED: [4.3]-A.1.1 — state transitions animate; structure
+    appears; the job indicator is the one persistent loop (B.1) — the
+    rest is micro-motion.
+    Rejected: A.1.2, A.1.3.
+
+  A2 — [4.3]-A.2 — Duration tokens
+    [0.7] — no magic numbers; [4.2]-A.2.1 put the tokens in
+    tokens.css. Motion durations must be named like any other visual
+    constant. Three tiers cover everything.
+      A.2.1 Three duration tokens: --dur-fast: 120ms (hover / focus /
+        active), --dur-base: 200ms (tab underline, appear), --dur-slow:
+        320ms (the job-indicator breath) : three tiers; every
+        transition uses one; a reader sees the tier.
+      A.2.2 One duration everywhere (150ms) : uniform; the indicator's
+        pulse reads nervous at 150ms; a full appear reads sluggish.
+      A.2.3 Inline ms literals per component : magic numbers —
+        violates [0.7].
+    DECIDED: [4.3]-A.2.1 — the three tiers; the ms values are
+    adjustable at devTracker (the tier decision is [4.3]'s).
+    Rejected: A.2.2, A.2.3.
+
+  A3 — [4.3]-A.3 — Easing tokens
+    The same — easing is a constant. Linear reads mechanical; a strong
+    curve reads cartoonish. Two curves cover the vocabulary.
+      A.3.1 Two easing tokens: --ease-out: cubic-bezier(0, 0, 0.2, 1)
+        (entrances and state changes — fast start, soft land) and
+        --ease-inout: cubic-bezier(0.4, 0, 0.2, 1) (the pulse —
+        symmetric) : two curves; the default for state changes is
+        ease-out; the pulse is symmetric.
+      A.3.2 ease (the CSS keyword) everywhere : one curve; the keyword
+        is a mild S — acceptable, less deliberate.
+      A.3.3 A curve per component : drift.
+    DECIDED: [4.3]-A.3.1 — two named curves: ease-out for state
+    changes; ease-in-out for the pulse.
+    Rejected: A.3.2, A.3.3.
+
+  A4 — [4.3]-A.4 — Where motion is authored
+    [4.2]-A.1.1 — plain CSS + CSS Modules. A transition is a
+    declarative property change; a keyframe animation is a loop or a
+    multi-step. Both are CSS; the question is which mechanism per
+    motion kind.
+      A.4.1 TRANSITIONS for state changes (hover, focus, active, the
+        tab underline, the badge colour — a property changes, the
+        transition smooths it). @keyframes for the two loops: the
+        job-indicator pulse and the spinner rotation : each mechanism
+        where it fits; a transition cannot loop, a keyframe cannot
+        react to hover.
+      A.4.2 @keyframes for everything : every hover is a keyframe —
+        the declarative transition is bypassed.
+      A.4.3 JS-driven (a requestAnimationFrame loop / a motion
+        library) : imperative motion; a dep; no gain over CSS.
+    DECIDED: [4.3]-A.4.1 — transitions for state changes; keyframes for
+    the pulse and the spinner.
+    Rejected: A.4.2, A.4.3.
+
+  A5 — [4.3]-A.5 — prefers-reduced-motion — the hard floor
+    A user who has set reduced motion in the OS must not see
+    animation. This is an accessibility floor, not an option — like
+    the contrast floor ([4.2]-B.5.1).
+      A.5.1 One global @media (prefers-reduced-motion: reduce) block
+        in the stylesheet: transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important; animation-iteration-
+        count: 1 !important — every transition and loop collapses;
+        states still change, they just snap : one rule; the floor
+        holds globally; no per-component work.
+      A.5.2 Per-component reduced-motion overrides : every component
+        repeats the rule; one missed.
+      A.5.3 Ignore reduced-motion : fails the a11y floor.
+      A.5.4 Reduced motion removes the transitions but leaves a reduced
+        pulse : subtler; more code for a floor.
+    DECIDED: [4.3]-A.5.1 — the global override; the standard pattern
+    (the 0.01ms keeps transitionend/animationend listeners firing);
+    the floor holds everywhere.
+    Rejected: A.5.2, A.5.3, A.5.4.
+
+  A6 — [4.3]-A.6 — No motion library
+    framer-motion, react-spring, etc. exist. [4.2]-A.1.1 chose plain
+    CSS + no framework; obj.6 is minimalistic.
+      A.6.1 CSS only — no motion library : no dep; every motion here
+        is a transition or a keyframe — CSS covers it.
+      A.6.2 framer-motion : declarative springs, exit animations; a dep
+        + a runtime + ~30 KB; overkill for a tab underline and a dot.
+      A.6.3 react-spring : the same.
+    DECIDED: [4.3]-A.6.1 — CSS only; a motion library is the reserved
+    shape (C.2) if [4.4]/[4.5] ever need orchestration CSS cannot
+    express.
+    Rejected: A.6.2, A.6.3.
+
+  ── Part B — THE SPECIFIC MOTIONS ───────────────────────────────────────
+
+  B1 — [4.3]-B.1 — The job-indicator pulse (the deferred motion)
+    [4.2]-B.1.1 — the job indicator = text + a dot, "its pulse is
+    [4.3]'s". [3.4]-A.2.1 — the job status is queued → running →
+    terminal; [3.3]-C.1.1 — the jobs map is the data source; [3.2]-
+    B.2.1 — polling is 1s — the indicator updates on a 1s tick, not
+    per frame. So the pulse must be INDEPENDENT of the tick: a CSS
+    loop, not a JS animation.
+      B.1.1 A CSS @keyframes opacity breath on the dot — 1 → 0.4 → 1
+        over --dur-slow (320ms), --ease-inout, infinite while a job is
+        running; the class is on only while running; at queued a static
+        dot; at terminal the class drops : one class; decoupled from
+        the 1s poll; the breath is smooth.
+      B.1.2 A pulse tied to the poll tick (a class toggled per 1s
+        response) : visibly steppy at 1s; two sources of rhythm.
+      B.1.3 No pulse — a static dot + the word "running" : calm; loses
+        the "alive" signal.
+      B.1.4 A spinner beside the text : the spinner is a different
+        glyph; the dot is the indicator ([4.2]-B.1.1).
+    DECIDED: [4.3]-B.1.1 — a CSS breath, independent of the poll;
+    queued = static dot; running = breathing; terminal = class off.
+    Reduced-motion collapses it (A.5.1).
+    Rejected: B.1.2, B.1.3, B.1.4.
+
+  B2 — [4.3]-B.2 — The health-badge dot
+    [4.2]-B.1.1 — the health badge = a dot (success/danger) + text;
+    [3.3]-B.5.1 — health is fetched once on mount; the dot's colour
+    can change when health refetches.
+      B.2.1 The colour change transitions (--dur-fast), the dot itself
+        never pulses — health is a snapshot, not a live signal : colour
+        settles smoothly; no false "live" impression.
+      B.2.2 The dot pulses like the job indicator : confuses the two
+        signals — health is passive, a job is active.
+      B.2.3 No transition at all : a hard colour jump on refetch.
+    DECIDED: [4.3]-B.2.1 — a colour transition only; the pulse belongs
+    to the job indicator alone.
+    Rejected: B.2.2, B.2.3.
+
+  B3 — [4.3]-B.3 — The tab switch transition
+    [4.1]-A.3.1 — tabs are component-local state (a switch, not a route
+    change); [4.2]-B.2.1 — the active tab = text + 2px accent underline.
+    Two things can animate: the underline moving between tabs, or a
+    content swap.
+      B.3.1 The underline transitions (a ::after bar — --dur-base,
+        --ease-out) — or, more simply, the active tab's underline
+        appears with a fade (--dur-fast); the CONTENT SWAPS INSTANTLY
+        (no cross-fade) : the state change is smooth; the content swap
+        is instant (three tabs, one workspace — a cross-fade reads
+        slow).
+      B.3.2 A sliding underline that travels between tabs : elegant;
+        needs the bar positioned in a shared container — a layout
+        dependency on [4.1]'s tab bar.
+      B.3.3 Content cross-fades : a 200ms delay before the new tab's
+        content is usable.
+      B.3.4 Nothing animates : the underline appears on/off — a small
+        harshness.
+    DECIDED: [4.3]-B.3.1 — the underline fades in (--dur-fast); content
+    swaps instantly; a sliding indicator is the reserved shape (C.2)
+    if the tab bar's layout is reworked.
+    Rejected: B.3.2 (reserved), B.3.3, B.3.4.
+
+  B4 — [4.3]-B.4 — The ViewState transitions
+    [4.1]-B.4.1 — the ViewState wrapper renders loading / error / empty
+    / ready; [4.2]-B.2.1 — loading = spinner, error = tinted surface,
+    empty = muted line. The states swap.
+      B.4.1 The spinner rotates (a @keyframes linear loop); an error or
+        empty surface fades in (--dur-base, --ease-out); the swap from
+        loading to ready is INSTANT : the waiting state is alive (the
+        spinner); a banner appears without a jump; ready content shows
+        at once.
+      B.4.2 Everything fades in including the ready content : a 200ms
+        delay before the data is usable.
+      B.4.3 Nothing animates except the spinner : a banner appears
+        abruptly.
+      B.4.4 The spinner also fades the whole area : double motion; a
+        blur of movement.
+    DECIDED: [4.3]-B.4.1 — the spinner loops; error/empty fade in; the
+    ready content is instant.
+    Rejected: B.4.2, B.4.3, B.4.4.
+
+  B5 — [4.3]-B.5 — Interactive micro-transitions
+    [4.2]-B.4.1 — the four states are tokens (hover, focus, active,
+    disabled); [4.2]-B.3.1 — the four primitives (Button, Input, Card,
+    Badge). A state change between two token values is a property
+    change — the transition smooths it.
+      B.5.1 transition: background-color, border-color, color,
+        box-shadow var(--dur-fast) var(--ease-out) on Button, Input,
+        Card, Badge; the focus ring appears INSTANTLY (a ring must be
+        immediate — a delayed ring reads as lag) : the state changes
+        glide; focus is crisp.
+      B.5.2 Transition everything including outline : a slow focus ring
+        — feels laggy.
+      B.5.3 No transitions on primitives : every hover is a hard jump.
+      B.5.4 A per-primitive transition list : drift.
+    DECIDED: [4.3]-B.5.1 — colour/border/shadow transition at
+    --dur-fast; the focus ring is instant (never transition outline).
+    Rejected: B.5.2, B.5.3, B.5.4.
+
+  B6 — [4.3]-B.6 — The view-level appear
+    [4.1]-A.2.1 — three pages; a page swap is a route change — a full
+    mount. Does a page appear animate?
+      B.6.1 NO page-level animation — the new view mounts; the
+        ViewState's loading state takes over immediately (B.4.1) : a
+        route change is instant; the load state is the transition.
+      B.6.2 A 150ms fade on the view container : a modern touch; a
+        150ms delay before the new page is usable; page transitions
+        are the reserved shape (C.2).
+      B.6.3 A slide between pages : a heavier choreography; fights
+        "minimalistic".
+    DECIDED: [4.3]-B.6.1 — no page animation; the loading state is the
+    only transition a route change needs.
+    Rejected: B.6.2 (reserved), B.6.3.
+
+  B7 — [4.3]-B.7 — What is deliberately motionless
+    Naming what does NOT animate is as important as naming what does —
+    it closes the "should this animate?" question for every future
+    component.
+      B.7.1 MOTIONLESS BY DECISION: page mounts (B.6.1); content swaps
+        on tab change (B.3.1); the ready content after loading (B.4.1);
+        the focus ring (B.5.1); any hover movement — no translate/scale
+        on hover, the state change is colour only : a flat, calm UI;
+        the animation budget stays with the three loops and the
+        micro-transitions.
+      B.7.2 Hover lift (translateY) on buttons/cards : a "modern" touch;
+        every element jumps under the cursor.
+      B.7.3 Scale-on-press : tactility; busy on a dark muted UI.
+      B.7.4 Leave it undecided : every component invents its own.
+    DECIDED: [4.3]-B.7.1 — the motion budget: the job-dot breath, the
+    spinner, the badge-dot colour, the underline fade, the banner fade,
+    the state transitions. Nothing moves on hover; nothing scales.
+    Rejected: B.7.2, B.7.3, B.7.4.
+
+  ── Part C — BOUNDARIES & RESERVED SHAPES ───────────────────────────────
+
+  C1 — [4.3]-C.1 — What [4.3] is NOT
+    The siblings [4.1] structure, [4.2] the visual tokens, [4.4] the
+    calibration flow, [4.5] the synthesis flow, [4.6] the language
+    scope.
+      C.1.1 [4.3] is the MOTION — durations, easing, the reduced-motion
+        floor, the specific motions on the [4.1]/[4.2] surfaces. Not
+        the colour/size/spacing token VALUES ([4.2]); not the structure
+        — the shell, the tabs, the wrapper ([4.1]); not the calibration
+        flow's internals ([4.4]); not the synthesis flow's internals
+        ([4.5]); not the language scope ([4.6]); not the polling
+        interval itself ([3.2]-B.2.1 — 1s fixed; the pulse is decoupled
+        from the tick) : one home per concern.
+      C.1.2 [4.3] also sets the polling interval : crosses into [3.2].
+      C.1.3 [4.3] also owns the spinner's graphic : crosses into [4.2].
+      C.1.4 [4.3] also sets the duration values of [4.2]'s colour
+        tokens : two token owners.
+    DECIDED: [4.3]-C.1.1 — the motion vocabulary; the token values are
+    [4.2]'s; the surfaces are [4.1]'s.
+    Rejected: C.1.2, C.1.3, C.1.4.
+
+  C2 — [4.3]-C.2 — Reserved shapes
+    Aspect 7 — name the shape, build at the trigger.
+      C.2.1 Reserved, not built: page/route transitions (a fade on
+        mount if the app ever feels abrupt); a sliding tab indicator
+        (B.3.2 — if the tab bar's layout is reworked); skeleton
+        shimmer (a loading placeholder animation at [4.4]/[4.5] if
+        they ask); spring physics / a motion library (A.6.2 — if CSS
+        orchestration is ever needed); a progress-bar animation (the
+        phase/percent a bar could animate) : shapes named; nothing
+        dormant.
+      C.2.2 Build a route fade now : not asked for; a 150ms delay.
+      C.2.3 Name nothing : a later feature = a redesign.
+    DECIDED: [4.3]-C.2.1 — the CSS motion vocabulary is the shape; each
+    reserved item is a component-local addition or a library swap
+    behind a component.
+    Rejected: C.2.2, C.2.3.
+
+
+WHERE
+  STAGE
+    Phase 4 — Frontend. The motion layer — the timing/easing tokens,
+    the reduced-motion floor, the specific motions on the [4.1]/[4.2]
+    surfaces.
+  POSITION
+    Phase 4, after [4.1] (the structure) and [4.2] (the visual
+    language — its tokens, primitives and states); before [4.4] (the
+    calibration flow — consumes the motion tokens), [4.5] (the
+    synthesis flow — consumes the motion tokens), [4.6] (the language
+    scope).
+  PREDECESSOR
+    [0.1] obj.6 (smooth animations); [0.7] (no magic numbers —
+    durations/easing as tokens); [4.1] (the shell, the header
+    elements, the tabs, the ViewState wrapper); [4.1]-A.3.1 (tabs are
+    component-local state); [4.1]-B.4.1 (the ViewState wrapper);
+    [4.2] (the tokens file; the primitives; the four interactive
+    states; the palette; the underline tabs; the ViewState styling);
+    [4.2]-B.1.1 (the job indicator — the pulse deferred here); [3.3]-
+    C.1.1 (the jobs map); [3.4]-A.2.1 (the job status); [3.2]-B.2.1
+    (the 1s poll — the pulse must be decoupled from it).
+  SUCCESSOR
+    [4.4] the calibration flow — the progress display may use the
+    motion tokens; the calibrate button uses the micro-transitions;
+    [4.5] the synthesis flow — the player / format selector / download
+    use the micro-transitions; [4.6] the language scope; devTracker —
+    the tokens.css motion block, the keyframes, the global reduced-
+    motion override, the transition rules on the primitives; the
+    commercial phase — page transitions, a sliding tab indicator,
+    skeleton shimmer, a motion library, a progress-bar animation.
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : the [4.1] structure (the shell, the header
+                         elements, the tabs, the ViewState wrapper) and
+                         the [4.2] visual layer (tokens, primitives,
+                         states); the job status (the jobs map —
+                         queued/running/terminal); the health state.
+  Processing           : settle the principle (state changes animate;
+                         structure appears); define the duration and
+                         easing tokens; the mechanism split (transitions
+                         vs @keyframes); the global reduced-motion
+                         override; the specific motions (the pulse, the
+                         badge dot, the underline, the ViewState
+                         transitions, the micro-transitions); the
+                         motionless-by-decision list.
+  Output               : the motion vocabulary — the tokens, the rules,
+                         the specific motions — that every component
+                         consumes; the reduced-motion floor.
+  Software / libraries : CSS transitions and @keyframes only; no motion
+                         library.
+  Pipeline position    : Phase 4 — frontend — the motion layer (between
+                         the visual layer [4.2] and the flows
+                         [4.4]/[4.5]).
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  Objective 6 requires "smooth animations" — the visual half was
+  settled at [4.2]; the motion half is here. [4.2]-B.1.1 explicitly
+  deferred the job indicator's pulse. [4.2]-B.4.1's four interactive
+  states are a vocabulary — how a state change is smoothed is [4.3]'s
+  question. [4.2]-A.1.1 chose plain CSS, so motion is CSS transitions
+  and @keyframes. [4.1]-A.3.1's tab switch is a state change; [4.1]-
+  B.4.1's ViewState swaps between four states. [3.2]-B.2.1's poll is
+  1s — the pulse must be decoupled from the tick. [0.7] forbids magic
+  numbers — durations and easings are tokens. The reduced-motion floor
+  is an accessibility obligation. What remained open: the principle;
+  the duration and easing tokens; the mechanism split; the reduced-
+  motion rule; the no-library posture; the specific motions; the
+  motionless list; the boundary with [4.2]/[4.1]/[4.4]/[4.5]; the
+  reserved shapes.
+
+Suggestions (if any)
+  A.1 principle    : state changes animate; structure appears
+                     (chosen) / everything animates / few
+                     micro-transitions only
+  A.2 durations    : three tokens — fast/base/slow (chosen) / one
+                     duration everywhere / inline literals
+  A.3 easing       : two curves — ease-out/ease-inout (chosen) / ease
+                     everywhere / per-component
+  A.4 mechanism    : transitions for state, keyframes for the loops
+                     (chosen) / keyframes for everything / JS-driven
+  A.5 reduced-     : one global override (chosen) / per-component /
+    motion           ignore / a reduced pulse
+  A.6 library      : CSS only (chosen) / framer-motion / react-spring
+  B.1 pulse        : a CSS breath decoupled from the poll (chosen) /
+                     tied to the tick / no pulse / a spinner
+  B.2 badge dot    : colour transition only (chosen) / pulses / no
+                     transition
+  B.3 tab switch   : underline fade; content instant (chosen) / a
+                     sliding underline / a content cross-fade / nothing
+  B.4 ViewState    : spinner loops; banner fades; ready instant
+                     (chosen) / everything fades / banner abrupt /
+                     spinner also fades the area
+  B.5 micro        : transitions on colour/border/shadow; focus ring
+                     instant (chosen) / transition everything / no
+                     transitions / per-primitive
+  B.6 page appear  : no page animation (chosen) / a 150ms fade / a
+                     slide
+  B.7 motionless   : a written list (chosen) / hover lift / scale-on-
+                     press / undecided
+  C.1 boundaries   : motion only (chosen) / also the poll interval /
+                     also the spinner graphic / also [4.2] values
+  C.2 reserved     : page transitions, a sliding indicator, skeleton
+                     shimmer, spring physics, a progress-bar animation
+                     (chosen) / build now / name nothing
+
+Recommendation
+  Adopt the chosen items. The principle: state changes animate,
+  structure appears. Three duration tokens (fast 120 / base 200 / slow
+  320) and two easing tokens (ease-out, ease-inout) in tokens.css;
+  transitions for state changes, @keyframes for the two loops; a
+  global prefers-reduced-motion override; no motion library. The job
+  indicator's dot breathes via a CSS keyframe loop, decoupled from the
+  1s poll; the health-badge dot transitions colour only; the tab
+  underline fades in while content swaps instantly; the ViewState
+  spinner loops while error/empty fade in and ready content is
+  instant; the primitives transition colour/border/shadow at
+  --dur-fast while the focus ring is instant; no page-level
+  animation; a motionless-by-decision list. The boundaries are clean;
+  the reserved shapes are named.
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations across the three
+  parts ([4.3]-A.1.1, A.2.1, A.3.1, A.4.1, A.5.1, A.6.1, B.1.1,
+  B.2.1, B.3.1, B.4.1, B.5.1, B.6.1, B.7.1, C.1.1, C.2.1).
+  Reason : filters — obj.6's "smooth" read as restrained; no magic
+  numbers (durations/easing as tokens); the reduced-motion floor is
+  global; no new dependency; the pulse decoupled from the 1s poll; one
+  home per concern; learner-legibility.
+
+Contribution to pipeline
+  Phase 4 (frontend) — the motion layer: the tokens, the reduced-motion
+  floor, the specific motions.
+
+Expected output
+  A complete motion design — the principle, the duration and easing
+  tokens, the mechanism split, the reduced-motion floor, the no-library
+  posture, the specific motions (the pulse, the badge dot, the
+  underline, the ViewState transitions, the micro-transitions, no page
+  animation), the motionless list, the boundaries, the reserved
+  shapes. Handles [4.3]-A.1 … [4.3]-C.2 for citation.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — The motion language & tokens
+
+  [4.3]-A.1.1   Principle: state changes animate; structural changes
+                appear (a short fade — not a slide); nothing animates
+                on hover except the state transition itself.
+  [4.3]-A.2.1   Duration tokens: --dur-fast: 120ms · --dur-base: 200ms
+                · --dur-slow: 320ms.
+  [4.3]-A.3.1   Easing tokens: --ease-out: cubic-bezier(0, 0, 0.2, 1)
+                (state changes) · --ease-inout: cubic-bezier(0.4, 0,
+                0.2, 1) (the pulse).
+  [4.3]-A.4.1   Mechanism: transitions for state changes; @keyframes
+                for the two loops (the job-indicator pulse, the
+                spinner).
+  [4.3]-A.5.1   prefers-reduced-motion — one global override:
+                transition-duration: 0.01ms !important;
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important.
+  [4.3]-A.6.1   CSS only — no motion library.
+
+Part B — The specific motions
+
+  [4.3]-B.1.1   The job-indicator pulse: a CSS @keyframes opacity
+                breath on the dot (1 → 0.4 → 1, --dur-slow,
+                --ease-inout, infinite) while running; a static dot at
+                queued; the class drops at terminal. Decoupled from
+                the 1s poll ([3.2]-B.2.1).
+  [4.3]-B.2.1   The health-badge dot: a colour transition (--dur-fast)
+                only; never pulses.
+  [4.3]-B.3.1   The tab underline fades in (--dur-fast); the content
+                swaps instantly; a sliding indicator is reserved.
+  [4.3]-B.4.1   The ViewState transitions: the spinner rotates
+                (@keyframes linear loop); error/empty surfaces fade in
+                (--dur-base, --ease-out); the ready content is instant.
+  [4.3]-B.5.1   Interactive micro-transitions: transition: background-
+                color, border-color, color, box-shadow
+                var(--dur-fast) var(--ease-out) on Button, Input,
+                Card, Badge; the focus ring is INSTANT (never
+                transition outline).
+  [4.3]-B.6.1   No page-level animation; the ViewState loading state
+                is the route change's transition.
+  [4.3]-B.7.1   Motionless by decision: page mounts; tab content
+                swaps; the ready content after loading; the focus ring;
+                any hover movement (no translate/scale). The motion
+                budget: the job-dot breath, the spinner, the badge-dot
+                colour, the underline fade, the banner fade, the state
+                transitions.
+
+Part C — Boundaries & reserved shapes
+
+  [4.3]-C.1.1   [4.3] is the motion only — durations, easing, the
+                reduced-motion floor, the specific motions on the
+                [4.1]/[4.2] surfaces. Not the token VALUES ([4.2]);
+                not the structure ([4.1]); not the flows ([4.4]/[4.5]);
+                not the language scope ([4.6]); not the polling
+                interval ([3.2]-B.2.1).
+  [4.3]-C.2.1   Reserved, not built: page/route transitions; a sliding
+                tab indicator; skeleton shimmer; spring physics / a
+                motion library; a progress-bar animation.
+
+Teaching captured (not decisions)
+
+  "Smooth" read as restraint (A.1)
+    obj.6 says "smooth animations" — not "lots of animations". Smooth
+    is a quality of the transition, not a quantity of motion. The
+    principle: a VALUE changing in place (hover colour, a dot's
+    opacity, a tab's underline, a spinner's rotation) gets a short
+    transition. A STRUCTURE appearing or disappearing (a view, a
+    banner, a tab's content) appears — a short fade, not a slide.
+    Nothing animates on hover except the state transition itself — no
+    translate, no scale. The UI reads as calm; the one persistent
+    motion is the job indicator's breath — and it has a reason (a job
+    is running).
+
+  The pulse must be decoupled from the 1s poll (B.1)
+    [3.2]-B.2.1's polling is 1s — the job status refreshes on a tick.
+    A pulse tied to the tick (B.1.2) would be a once-per-second step —
+    visibly steppy — and would bind two rhythms. A CSS @keyframes
+    loop runs at 60 fps independent of the poll: the class is on while
+    the job is running, off otherwise; the CSS does the rest. The
+    data (running or not) changes on the tick; the animation does not
+    care.
+
+  The focus ring is never transitioned (B.5)
+    A transition on outline would delay the focus ring's appearance by
+    --dur-fast — a lag the eye reads as a slow input. Keyboard focus
+    must be immediate: the ring appears at once. Colour, border and
+    shadow may transition; outline must not. This is a small but real
+    usability rule — one of those places where "animate everything"
+    (A.1.2) would actually hurt.
+
+  Ready content is instant (B.4, B.6)
+    A fade on ready content delays usability — data that is already
+    there sits invisible for 200 ms. The ViewState's loading state is
+    the waiting; the ready state shows immediately. The same logic for
+    page mounts (B.6.1): a route change is instant; the loading state
+    takes over; no 150 ms page fade. A short fade is reserved for
+    banners (error/empty) — things that appear over content already
+    shown.
+
+  The motionless list is part of the design (B.7)
+    Naming what does NOT animate — page mounts, tab content swaps,
+    ready content, the focus ring, any hover movement — closes the
+    "should this animate?" question for every future component. A
+    hover lift (B.7.2) or a scale-on-press (B.7.3) is the modern
+    reflex; on a dark muted minimal UI both read busy. Deciding them
+    out loud is what keeps the aesthetic honest.
+
+  prefers-reduced-motion is a floor, not a preference (A.5)
+    Users who set reduced motion in their OS must not see animation.
+    Like the contrast floors of [4.2]-B.5.1, this is an accessibility
+    obligation — not an option. One global override (the standard
+    0.01ms !important pattern) collapses every transition and loop;
+    states still change, they just snap. The 0.01ms (not 0) keeps
+    transitionend/animationend listeners firing — a code detail that
+    matters if any JS ever waits on those events.
+
+  CSS only — why no motion library (A.6)
+    Everything here is a transition or a keyframe — a CSS transition
+    for state changes, a CSS loop for the indicator and the spinner.
+    framer-motion adds ~30 KB and a runtime for springs, exit
+    animations, orchestration — none of which this design uses. A
+    motion library is the reserved shape (C.2.1) if [4.4]/[4.5] ever
+    need orchestration CSS cannot express; today they do not.
+
+  Cross-references (as applied)
+    - [0.1] obj.6 — smooth animations — A.1.1
+    - [0.7] — no magic numbers — A.2.1, A.3.1
+    - [4.1]-A.3.1 — tabs component-local — B.3.1
+    - [4.1]-B.4.1 — the ViewState wrapper — B.4.1
+    - [4.2]-A.1.1 — plain CSS — A.4.1, A.6.1
+    - [4.2]-A.2.1 — tokens.css — A.2.1, A.3.1
+    - [4.2]-B.1.1 — the job indicator, the pulse deferred — B.1.1
+    - [4.2]-B.2.1 — the underline tabs, the ViewState styling — B.3.1,
+      B.4.1
+    - [4.2]-B.3.1 — the primitives — B.5.1
+    - [4.2]-B.4.1 — the interactive states — B.5.1
+    - [3.2]-B.2.1 — the 1s poll — B.1.1 (decoupled)
+    - [3.3]-C.1.1 — the jobs map — B.1.1 (the data)
+    - [3.4]-A.2.1 — the job status — B.1.1
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - [4.4] the calibration flow UI — the progress display, the
+    calibrate button (consumes the motion tokens)
+  - [4.5] the synthesis flow UI — the player, the format selector, the
+    download button (consumes the motion tokens)
+  - [4.6] the language scope representation
+  - devTracker — the tokens.css motion block; the two @keyframes (the
+    pulse, the spinner); the global prefers-reduced-motion override;
+    the primitive transition rules
+  - Commercial phase — page/route transitions; a sliding tab
+    indicator; skeleton shimmer; spring physics / a motion library; a
+    progress-bar animation
+  - Tick [4.3] (writeup accepted) — pending user confirm
+  - Tick 0.1–0.8 + 1.1 + 1.2 + 1.3 + 2.1 + 2.2 + 2.3 + 2.4 + 2.5 +
+    2.6 + 3.1 + 3.2 + 3.3 + 3.4 + 4.1 + 4.2 — still pending user
+    confirm
+
+================================================================================
+END OF [4.3] ANIMATION & TRANSITIONS
+================================================================================
