@@ -1,0 +1,810 @@
+================================================================================
+[3.1] — BACKEND API
+companion writeup to designTracker [3.1]
+================================================================================
+
+WHAT
+  IDENTITY
+    The HTTP surface of VoiceBuddy — the endpoint catalogue, the wire
+    models and the error contract, the cross-cutting concerns (CORS,
+    the upload size cap, health, OpenAPI, the auth posture), and the
+    boundaries with the sibling subsections ([3.2] bridge, [3.3] state,
+    [3.4] queue) plus the reserved commercial shapes.
+  SCOPE
+    Includes: the endpoint catalogue; URL structure and versioning;
+    router module organisation; static frontend serving in prod (mount
+    order); the wire-vs-domain model split; the uniform error body and
+    the closed code set; the InferenceError → HTTP mapping; CORS; the
+    upload size cap enforcement; the health endpoint; OpenAPI & docs;
+    the auth posture; what [3.1] is NOT; reserved shapes.
+    Excludes: the progress transport — polling vs SSE vs WebSocket
+    ([3.2]); frontend state management ([3.3]); the job record schema,
+    the dispatcher and the queue internals ([3.4]); the pipeline logic
+    itself — the API invokes it, does not own it ([2.1]–[2.6]); the
+    acceptance-rule logic ([2.1]-A.3.1) and the validation-gate logic
+    ([2.5]-C); the models and adapters ([1.3]); the UI ([4.x]);
+    deployment ([deployTracker]).
+  QUESTION
+    Given that [2.1]–[2.6] settled every pipeline operation and
+    [1.3]-B.3.1's error hierarchy was built so "the API layer ([3.1])
+    maps to HTTP codes", and given [2.2]-B.2.1 named "POST /profiles",
+    [2.3]-B.1.1 / [2.5]-B.1.1 say the API returns a job id, [2.6]-C.3.1
+    says [3.1] serves the file, and [2.5]-A.2.1 says [3.1] resolves
+    the profile to its reference — what routes exist, what crosses the
+    wire, how failures are reported, and what is deliberately not this
+    subsection's concern?
+  SETTLED FORM
+    Part A — a catalogue of thirteen routes across eight router
+    modules under backend/app/api/; nested paths for profile-owned
+    resources, flat for id-addressed ones; no version prefix now
+    (reserved); prod serves the built frontend via StaticFiles mounted
+    at / AFTER all routers, with an SPA fallback to index.html.
+    Part B — Pydantic wire models colocated per router (the internal
+    dataclasses never exposed; a mapping function per route); a uniform
+    error body {code, message, detail?} with a closed code set; an
+    explicit InferenceError → HTTP map (400 content wrong · 409 state
+    forbids · 501/503 model capability · 404 unknown id · 413 too
+    large · 500 runtime) via a FastAPI exception handler.
+    Part C — CORS allow_origins from config (dev lists
+    http://localhost:5173; prod empty — same-origin); the upload size
+    cap enforced twice (Content-Length fast reject + streamed-read cap
+    → 413); GET /health reads state and runs nothing; /docs +
+    /openapi.json enabled with a DOCS_ENABLED config flag; no auth —
+    the LAN is the perimeter.
+    Part D — [3.1] is not the progress transport, not frontend state,
+    not the queue internals, owns no pipeline logic; GET /jobs/{job_id}
+    exists as the baseline status read; reserved: auth, a /api/v1
+    prefix, pagination, streaming/SSE progress, rate limiting, the
+    DOCS_ENABLED flag.
+
+
+WHY
+  DEMAND
+    Every pipeline operation was settled across [2.1]–[2.6] with a
+    pointer to [3.1]: [2.1]-A.3.1 "the API layer ([3.1]) maps to HTTP
+    4xx"; [2.2]-B.2.1 named "POST /profiles, name" and deferred the
+    route details; [2.3]-B.1.1 and [2.5]-B.1.1 say the API returns a
+    job id; [2.5]-A.2.1 says [3.1] resolves profile_id →
+    load_voice_reference; [2.6]-C.3.1 says [3.1] serves the file
+    (inline vs attachment its choice); [1.3]-B.3.1's hierarchy was
+    built for the API to map. [1.3]-B.2.1 rejected Pydantic for the
+    in-process interface — "validation + serialisation is an API-layer
+    concern [3.1]" — so the wire models belong here. [1.2]-D.3.1
+    settled that prod serves the built frontend from FastAPI on 8000
+    (one origin, no CORS in prod) and dev is Vite 5173 → API 8000
+    (cross-origin). [0.2] put the routers in backend/app/api/ with
+    FastAPI's OpenAPI auto-generation. [0.7] already named
+    CORS_ORIGINS as a config parameter. [0.1] obj.7 (commercial
+    posture) and obj.5 (simple GUI — a clean contract feeds [4.5]).
+  OBJECTIVE TIE
+    0.1 obj.5 (simple GUI — the contract the frontend codes against);
+    obj.7 (commercial posture — auth and versioning reserved, OpenAPI
+    as portfolio artefact).
+  IF UNDECIDED
+    Routes are invented inside the frontend as it needs them — no
+    catalogue, no naming discipline; the wire shapes are whatever the
+    internal dataclasses happen to be — the adapter's contract becomes
+    the public one; failures return whatever FastAPI's default emits —
+    prose the UI cannot branch on, and semantic errors as 500s; CORS
+    is a wildcard in a portfolio repo; the size cap is unenforced (a
+    lying Content-Length passes); prod's static mount shadows the API
+    routes; the health probe exercises the model on every call; the
+    boundary with [3.2]/[3.3]/[3.4] is a negotiation mid-implementation.
+  FILTERS
+    (a) one home per concern — the API invokes, the services decide,
+    the queue executes; (b) the wire contract is explicit and
+    documented (OpenAPI); (c) the frontend can branch on failures
+    (machine codes); (d) no pipeline logic in routes; (e) no
+    hard-coded hosts — config-driven origins and paths; (f) no
+    wildcard CORS; (g) the reserved commercial shapes are named, not
+    built (aspect 7); (h) learner-legibility.
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [0.1] obj.5, obj.7
+    - [0.2] — FastAPI + Uvicorn; backend/app/api/ routers; OpenAPI
+      auto-generated; main.py the app entry
+    - [0.4] — backend/app/{api,services,database,core}/
+    - [0.5] — port 8000; dev 0.0.0.0:8000; prod 8000:8000 all
+      interfaces; LAN plaintext HTTP
+    - [0.6] B6 — no hard-coded absolute paths — config-driven
+    - [0.7] — pydantic-settings; CORS_ORIGINS, API_BASE_URL named as
+      config examples
+    - [1.2]-D.3.1 — dev: Vite 5173 → API 8000; prod: built frontend
+      served by FastAPI on 8000; one origin in prod
+    - [1.2]-B.1.2 — 8000 published on all interfaces
+    - [1.3]-B.2.1 — the internal dataclasses; Pydantic rejected there
+      as "an API-layer concern [3.1]"
+    - [1.3]-B.3.1 — the InferenceError hierarchy → HTTP mapping is
+      [3.1]'s job
+    - [1.3]-C.2.1 — CapabilitySet (GET /capabilities)
+    - [2.1]-A.2.1 — multipart streamed upload; size-cap constant
+    - [2.1]-A.3.1 — acceptance constants → InvalidInputError → the
+      API maps to 4xx
+    - [2.1]-C.1.2 — the capture contract (file + optional stage +
+      optional consent)
+    - [2.2]-B.2.1 — "POST /profiles, name"; hard delete
+    - [2.2]-C.4.1 — single API user; no per-profile auth
+    - [2.3]-A.3.1 — calibration preconditions at the API boundary
+    - [2.3]-B.1.1 — the API returns a job id
+    - [2.4]-C.1.1 — the artifact has no endpoint of its own
+    - [2.5]-A.2.1 — the API resolves profile_id → voice dir →
+      load_voice_reference
+    - [2.5]-A.4.1 — the profile-state gate at the boundary
+    - [2.5]-B.1.1 — the API returns a job id
+    - [2.6]-C.1.1 — the ExportResult fields
+    - [2.6]-C.3.1 — [3.1] serves the file; inline vs attachment is
+      [3.1]'s choice
+    - [3.2] bridge, [3.3] state, [3.4] queue — not yet designed;
+      [3.1] defines the routes they will serve
+
+
+HOW
+
+  ── Part A — SURFACE & CATALOGUE ───────────────────────────────────────
+
+  A1 — [3.1]-A.1 — The endpoint catalogue
+    Every pipeline operation was settled across [2.1]–[2.6] with a
+    pointer to [3.1]. The catalogue below cites the owner of each
+    route. [2.2]-B.2.1 named "POST /profiles, name"; [2.3]-B.1.1 /
+    [2.5]-B.1.1 say the API returns a job id; [2.4]-C.1.1 says the
+    artifact has no endpoint of its own; [2.6]-C.3.1 says [3.1] serves
+    the file.
+      A.1.1 The catalogue below — thirteen routes across eight router
+        modules (profiles, samples, calibration, synthesis, outputs,
+        jobs, capabilities, health) : covers every pipeline operation;
+        one route per user action.
+      A.1.2 A narrower catalogue — profiles, samples, calibrate,
+        synthesize, outputs, jobs only : no capabilities, no health;
+        the UI cannot read CapabilitySet; deployTracker has no probe.
+      A.1.3 A wider catalogue — + per-sample delete, voice-ref delete,
+        artifact info : routes for operations that do not exist
+        ([2.4]-B.3.1 retired the artifact delete).
+
+    | Method · Path                        | Purpose                                            | Owner                    |
+    |--------------------------------------|----------------------------------------------------|--------------------------|
+    | POST   /profiles                     | create a profile (name)                            | [2.2]-B.2.1              |
+    | GET    /profiles                     | list profiles (id, name, state, sample count)      | [2.2]                    |
+    | GET    /profiles/{id}                | detail (state, voice_ref_model, calibrated_at,     | [2.2]                    |
+    |                                      | sample count)                                      |                          |
+    | DELETE /profiles/{id}                | hard delete (rows + dirs)                          | [2.2]-B.2.1              |
+    | POST   /profiles/{id}/samples        | upload a sample (multipart: file + optional stage  | [2.1]-A.2.1 / C.1.2      |
+    |                                      | + optional consent)                                |                          |
+    | GET    /profiles/{id}/samples        | list the sample manifest                           | [2.1]-B.5.1              |
+    | POST   /profiles/{id}/calibrate      | trigger calibration → job id                       | [2.3]-B.1.1              |
+    | POST   /synthesize                   | body: {profile_id, text, format?, seed?} → job id  | [2.5]-B.1.1 / [2.6]-C.4.1|
+    | GET    /jobs/{job_id}                | job status + progress + result ref                 | [3.4] (baseline)         |
+    | GET    /outputs/{output_id}          | download the encoded file                          | [2.6]-C.3.1              |
+    | GET    /profiles/{id}/outputs        | list a profile's outputs                           | [2.6]-B.1.1              |
+    | GET    /capabilities                 | the active model's CapabilitySet                   | [1.3]-C.2.1              |
+    | GET    /health                       | liveness + model/DB state                          | deployTracker            |
+
+    DECIDED: [3.1]-A.1.1 — one route per operation that already
+    exists; no route for a retired operation; capabilities and health
+    are cheap and feed [4.x] and deployTracker.
+    Rejected: A.1.2, A.1.3.
+
+  A2 — [3.1]-A.2 — URL structure & versioning
+    Profile-owned resources have an owner; jobs and outputs are
+    id-addressed. A version prefix is either added now or reserved.
+      A.2.1 Nested for profile-owned (/profiles/{id}/samples,
+        /profiles/{id}/calibrate, /profiles/{id}/outputs); flat for
+        id-addressed (/jobs/{job_id}, /outputs/{output_id});
+        /synthesize and /capabilities top-level; NO version prefix now
+        — reserved (/api/v1 at commercial) : natural ownership; no
+        breaking change because the frontend ships in the same repo.
+      A.2.2 Flat everywhere (/samples?profile_id=…) : query params for
+        ownership; less obvious.
+      A.2.3 /api/v1 prefix from day one : a version that never had a
+        v2; ceremony for a solo app.
+      A.2.4 Nested everywhere (/profiles/{id}/outputs/{oid}) : outputs
+        addressed by UUID need no profile in the path.
+    DECIDED: [3.1]-A.2.1 — nesting where ownership is real; flat where
+    the id is the address; versioning reserved (a prefix added later is
+    a coordinated change, not a break — one repo, one deploy).
+    Rejected: A.2.2, A.2.3, A.2.4.
+
+  A3 — [3.1]-A.3 — Router module organisation
+    [0.4] put routers in backend/app/api/; aspect 1 wants separable
+    units.
+      A.3.1 One router module per resource under backend/app/api/ —
+        profiles.py, samples.py, calibration.py, synthesis.py,
+        outputs.py, jobs.py, capabilities.py, health.py; main.py
+        includes them : one unit per resource; separately testable; a
+        new resource = a new file.
+      A.3.2 One routes.py with everything : one file; a monolith at
+        the API layer.
+      A.3.3 Routers grouped by layer (read vs write) : not the
+        resource boundary; harder to find.
+    DECIDED: [3.1]-A.3.1 — the resource is the module boundary;
+    api/__init__.py exposes the aggregate.
+    Rejected: A.3.2, A.3.3.
+
+  A4 — [3.1]-A.4 — Static frontend serving in prod
+    [1.2]-D.3.1 — prod: built frontend served by FastAPI on 8000; one
+    origin, no CORS. The mounting order matters: the SPA catch-all
+    must not shadow the API routes.
+      A.4.1 Mount StaticFiles(directory=frontend/dist, html=True) at /
+        AFTER all routers are included; a catch-all fallback to
+        index.html for client-side routes; the dist dir path from
+        config : one origin; SPA deep links work; the ordering rule is
+        the only trap.
+      A.4.2 Serve the dist from a separate nginx container : a second
+        container; contradicts [1.2]-D.3.1 / D.4.1.
+      A.4.3 No SPA fallback (static only) : a browser refresh on
+        /profiles 404s.
+      A.4.4 Catch-all mounted before routers : shadows every API
+        route.
+    DECIDED: [3.1]-A.4.1 — routers first, static mount last; the dist
+    path is config (no absolute paths — [0.6] B6); in dev the frontend
+    is Vite's ([1.2]-D.3.1).
+    Rejected: A.4.2, A.4.3, A.4.4.
+
+  ── Part B — MODELS & ERROR CONTRACT ────────────────────────────────────
+
+  B1 — [3.1]-B.1 — Request/response models
+    [1.3]-B.2.1 rejected Pydantic for the in-process interface
+    ("validation + serialisation is an API-layer concern [3.1]") — the
+    API is exactly where Pydantic belongs. [1.3]-B.2.1's dataclasses
+    stay internal; the wire has its own shapes.
+      B.1.1 Pydantic models per route, colocated in the router module
+        (or a schemas/ package beside it); the internal dataclasses
+        ([1.3]-B.2.1) are NOT exposed — the route maps wire model →
+        domain object : wire and domain stay decoupled; the wire can
+        change without touching the adapter.
+      B.1.2 Expose the dataclasses directly as the response models :
+        fewer classes; the internal contract becomes the public one —
+        a leak.
+      B.1.3 No models — raw dicts : no validation; OpenAPI degrades to
+        nothing.
+    DECIDED: [3.1]-B.1.1 — wire models colocated per router; a mapping
+    function per route; the internal dataclasses never cross the wire.
+    The ExportResult ([2.6]-C.1.1) and the job record ([3.4]) get wire
+    models of the same name.
+    Rejected: B.1.2, B.1.3.
+
+  B2 — [3.1]-B.2 — The error body shape
+    The frontend must branch on failure kinds — "too few samples" vs
+    "stale profile" vs "unsupported operation". FastAPI's default
+    {"detail": …} is a prose string; a machine code is what a UI can
+    act on.
+      B.2.1 A uniform body: { "code": "<machine_string>", "message":
+        "<human text>", "detail": <optional object> } — code stable,
+        documented, mapped from the InferenceError subclasses and the
+        state gate : the UI branches on code; the message is for
+        humans.
+      B.2.2 FastAPI default {"detail": ...} only : no machine code; the
+        UI string-matches prose.
+      B.2.3 RFC 7807 problem+json : a standard; heavier for a solo LAN
+        app; a mapping layer for every error.
+    DECIDED: [3.1]-B.2.1 — the code set is closed and documented:
+    invalid_input, profile_not_calibrated, profile_stale,
+    not_enough_samples, voice_reference_error, unsupported_operation,
+    model_not_loaded, not_found, payload_too_large,
+    inference_runtime_error, internal_error.
+    Rejected: B.2.2, B.2.3.
+
+  B3 — [3.1]-B.3 — InferenceError → HTTP mapping
+    [1.3]-B.3.1's hierarchy was built so "the API layer ([3.1]) maps
+    to HTTP codes". FastAPI's pydantic validation already answers 422;
+    the semantic errors are ours.
+      B.3.1 The explicit map below; a FastAPI exception handler
+        converts each subclass; anything unmapped → 500 with
+        internal_error : one table; predictable codes.
+      B.3.2 Everything → 400 : one code; the UI cannot tell classes
+        apart.
+      B.3.3 Let FastAPI's defaults handle everything : pydantic 422
+        leaks; semantic errors become 500.
+
+    | Condition                                   | HTTP | code                      |
+    |---------------------------------------------|------|---------------------------|
+    | pydantic body validation                    | 422  | invalid_input (FastAPI    |
+    |                                             |      | default shape, normalised)|
+    | InvalidInputError (semantic: text too long, | 400  | invalid_input             |
+    | bad sample, etc.)                           |      |                           |
+    | too few samples to calibrate                | 400  | not_enough_samples        |
+    | profile uncalibrated (synthesis)            | 409  | profile_not_calibrated    |
+    | profile stale (synthesis)                   | 409  | profile_stale             |
+    | VoiceReferenceError (mismatch at load)      | 409  | voice_reference_error     |
+    | UnsupportedOperationError                   | 501  | unsupported_operation     |
+    | ModelNotLoadedError                         | 503  | model_not_loaded          |
+    | unknown id (profile / job / output)         | 404  | not_found                 |
+    | upload over the size cap                    | 413  | payload_too_large         |
+    | InferenceRuntimeError (incl. [2.5]-C gate   | 500  | inference_runtime_error   |
+    | failure)                                    |      |                           |
+    | anything else                               | 500  | internal_error            |
+
+    DECIDED: [3.1]-B.3.1 — the split that matters: 400 = the request's
+    content is wrong; 409 = the request is fine but the state forbids
+    it (the UI says "calibrate first"); 5xx = the model/process failed.
+    Rejected: B.3.2, B.3.3.
+
+  ── Part C — CROSS-CUTTING ──────────────────────────────────────────────
+
+  C1 — [3.1]-C.1 — CORS
+    Dev — Vite on 5173, API on 8000 → cross-origin; prod — same origin
+    ([1.2]-D.3.1) → no CORS needed. [0.7] already named CORS_ORIGINS
+    as a config example.
+      C.1.1 CORSMiddleware with allow_origins from config
+        (CORS_ORIGINS); dev .env lists http://localhost:5173; prod
+        list empty (same-origin) : config-driven; dev works; prod
+        needs nothing.
+      C.1.2 allow_origins=["*"] always : works; a permissive wildcard
+        in a portfolio repo.
+      C.1.3 No CORS — Vite proxy /api → 8000 in dev : another dev
+        config layer; the Vite proxy must know the API host.
+    DECIDED: [3.1]-C.1.1 — origins from config; no wildcard; the same
+    mechanism covers any future LAN-origin frontend.
+    Rejected: C.1.2, C.1.3.
+
+  C2 — [3.1]-C.2 — The upload size cap, enforced
+    [2.1]-A.2.1 settled "upload size cap as a constant (e.g. 50 MB)"
+    and streamed the upload to temp. The cap needs an enforcement point
+    in the route.
+      C.2.1 In the upload route: reject on Content-Length > cap (fast
+        path) and cap the streamed read (the honest check) → 413
+        payload_too_large; the cap is the [2.1] constant : cheap reject
+        for the obvious case; the streamed read stops a lying header.
+      C.2.2 Content-Length only : a spoofed header bypasses it.
+      C.2.3 Streamed read only : the whole file arrives before
+        rejection.
+      C.2.4 Reverse-proxy body limit : no proxy exists at
+        self-consumption; a commercial-phase layer.
+    DECIDED: [3.1]-C.2.1 — both checks, one constant, one code.
+    Rejected: C.2.2, C.2.3, C.2.4.
+
+  C3 — [3.1]-C.3 — The health endpoint
+    deployTracker needs a probe; the model loads eagerly and fail-fasts
+    ([1.2]-C.1.1, [1.1]-C.5.1).
+      C.3.1 GET /health → 200 {status, model_loaded, db_ok, version} —
+        cheap, no model work : a probe can tell "process up but model
+        failed"; costs nothing.
+      C.3.2 200 empty : a probe cannot distinguish the states.
+      C.3.3 Health runs a real synthesis : exercises the model; costs
+        seconds per probe.
+    DECIDED: [3.1]-C.3.1 — reads the state, runs nothing.
+    Rejected: C.3.2, C.3.3.
+
+  C4 — [3.1]-C.4 — OpenAPI & docs
+    FastAPI auto-generates the schema; a public repo + portfolio
+    (obj.7).
+      C.4.1 /docs (Swagger) + /openapi.json enabled — always at
+        self-consumption; a config flag (DOCS_ENABLED) to disable at
+        commercial : portfolio signal; no secrets in the schema; one
+        flag.
+      C.4.2 Disabled always : no portfolio artefact; harder debugging.
+      C.4.3 Enabled on localhost only : a middleware for a flag's job.
+    DECIDED: [3.1]-C.4.1 — enabled; the flag is the reserved shape.
+    Rejected: C.4.2, C.4.3.
+
+  C5 — [3.1]-C.5 — Auth posture
+    [2.2]-C.4.1 — single API user, no per-profile auth; [2.1]–[2.6]
+    assume the LAN as the boundary ([1.2]-B.1.2 plaintext HTTP
+    accepted).
+      C.5.1 No auth — no middleware, no token, no auth routes; the LAN
+        is the perimeter at self-consumption; auth is a commercial-
+        phase appendium : honest for a solo LAN app; nothing to strip
+        later.
+      C.5.2 A shared API key in .env now : a lock on a LAN box;
+        ceremony; the key lives in a tracked file.
+      C.5.3 Basic auth now : the same ceremony.
+    DECIDED: [3.1]-C.5.1 — no auth; the reserved shape is a
+    commercial-phase appendium (and HTTPS arrives with the reverse
+    proxy then).
+    Rejected: C.5.2, C.5.3.
+
+  ── Part D — BOUNDARIES & RESERVED SHAPES ───────────────────────────────
+
+  D1 — [3.1]-D.1 — What [3.1] is NOT
+    The siblings [3.2] bridge, [3.3] state, [3.4] queue have their own
+    homes; the API layer is a translator.
+      D.1.1 [3.1] is not the transport for progress ([3.2] decides
+        polling/SSE/WebSocket); not frontend state ([3.3]); not the
+        job record schema, dispatcher or queue internals ([3.4]); owns
+        no pipeline logic — it validates the wire, invokes the
+        service, maps the result and the error : one home per concern.
+      D.1.2 [3.1] also defines the progress transport : collides with
+        [3.2].
+      D.1.3 [3.1] also runs the pipeline steps : the route handler
+        becomes the service.
+    DECIDED: [3.1]-D.1.1 — the API invokes; the services decide; the
+    queue executes. The only transport statement here: GET
+    /jobs/{job_id} exists as the baseline status read; [3.2] may add a
+    better channel without removing it.
+    Rejected: D.1.2, D.1.3.
+
+  D2 — [3.1]-D.2 — Reserved shapes
+    Aspect 7 — name the shape, build at the trigger.
+      D.2.1 Reserved, not built: auth (commercial — with HTTPS/reverse
+        proxy); /api/v1 prefix; pagination on the list routes;
+        streaming/SSE progress; rate limiting; a docs-disable flag
+        (DOCS_ENABLED) — the flag exists, default on : shapes named;
+        nothing dormant.
+      D.2.2 Build pagination/rate limiting now : speculative; a solo
+        LAN list is short.
+      D.2.3 Name nothing : a later feature = a redesign.
+    DECIDED: [3.1]-D.2.1 — the list routes return full arrays now (a
+    solo profile count is small); pagination is a query-param addition
+    later, not a route change.
+    Rejected: D.2.2, D.2.3.
+
+
+WHERE
+  STAGE
+    Phase 3 — WebApp logic. The HTTP surface — the contract the
+    frontend codes against and the entry point for every pipeline
+    operation.
+  POSITION
+    Phase 3, first subsection. After all of Phase 1 ([1.1]–[1.3]) and
+    Phase 2 ([2.1]–[2.6]); before [3.2] (the bridge — the progress
+    transport), [3.3] (session & state), [3.4] (job queue — the record
+    schema and the dispatcher) and [4.x] (the frontend that calls it).
+  PREDECESSOR
+    [1.3]-B.3.1 (the error hierarchy to map); [1.3]-B.2.1 (Pydantic
+    deferred to the API layer); [2.1]-A.2.1 / A.3.1 (the upload + the
+    acceptance constants); [2.2]-B.2.1 (POST /profiles named); [2.3]-
+    A.3.1 / B.1.1 (the calibration boundary check + the job id);
+    [2.5]-A.2.1 / A.4.1 / B.1.1 (the profile resolution, the state
+    gate, the job id); [2.6]-C.1.1 / C.3.1 (ExportResult, the file
+    serving); [0.2] (FastAPI, api/); [0.5] (port 8000); [0.7] (the
+    config parameters); [1.2]-D.3.1 (dev/prod origins).
+  SUCCESSOR
+    [3.2] the bridge (the progress transport — polling/SSE/WebSocket —
+    over the GET /jobs/{job_id} baseline); [3.3] session & state (what
+    the frontend stores); [3.4] the job queue (the job record schema
+    the /jobs/{job_id} route returns, the dispatcher, the callback
+    wiring); [4.x] the frontend (the API client in frontend/core/api/
+    — [0.4]); devTracker (the router modules, the wire models, the
+    exception handler, the mount order); deployTracker (the /health
+    probe; the static dist mount); commercial phase (auth, the /api/v1
+    prefix, HTTPS, pagination, rate limiting, DOCS_ENABLED off).
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : HTTP requests from the frontend (and from a LAN
+                         browser at prod); the service layer's results
+                         (profiles, samples, jobs, ExportResult, the
+                         CapabilitySet); the pipeline's errors
+                         (InferenceError subclasses, the state gate).
+  Processing           : validate the wire body (Pydantic); map the wire
+                         model → domain object; invoke the service
+                         ([2.x] services, the queue [3.4]); map the
+                         result → the wire model; map the error → the
+                         HTTP status + the code set; serve the static
+                         frontend in prod after the routers.
+  Output               : JSON responses in the uniform shapes; a job id
+                         from the trigger routes; the encoded audio file
+                         from GET /outputs/{output_id}; the OpenAPI
+                         schema; the /health state record.
+  Software / libraries : FastAPI (routers, the exception handler,
+                         StaticFiles, CORSMiddleware); Pydantic (the
+                         wire models); pydantic-settings (the config —
+                         CORS_ORIGINS, DOCS_ENABLED, the dist path).
+  Pipeline position    : Phase 3 — webApp logic — the HTTP surface
+                         (between the pipeline services and the
+                         frontend).
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  Every pipeline operation was settled across [2.1]–[2.6] with a
+  pointer to [3.1]: the upload (multipart, the size cap), the profile
+  endpoints (POST /profiles named), the calibration trigger (returns a
+  job id), the synthesis (the profile resolution, the state gate,
+  returns a job id), the output download ([3.1] serves the file), the
+  capabilities read, the health probe. [1.3]-B.3.1's hierarchy was
+  built for the API to map; [1.3]-B.2.1 deferred Pydantic to the API
+  layer. [1.2]-D.3.1 settled prod as same-origin (the frontend served
+  by FastAPI on 8000) and dev as cross-origin (Vite 5173 → API 8000).
+  [2.4]-C.1.1 settled that the artifact has no endpoint of its own.
+  What remained open: the catalogue, the URL structure, the router
+  organisation, the static mount order, the wire-vs-domain model split,
+  the error body and the mapping table, CORS, the size-cap
+  enforcement, the health shape, the docs flag, the auth posture, the
+  boundary with [3.2]/[3.3]/[3.4], and the reserved shapes.
+
+Suggestions (if any)
+  A.1 catalogue    : the full catalogue — thirteen routes across eight
+                     router modules (chosen) / narrower / wider
+  A.2 URL structure: nested for owned, flat for id-addressed, no
+                     version prefix (chosen) / flat everywhere /
+                     /api/v1 now / nested everywhere
+  A.3 routers      : one module per resource (chosen) / one routes.py
+                     / grouped by layer
+  A.4 static mount : StaticFiles after the routers + SPA fallback
+                     (chosen) / nginx / no fallback / mounted first
+  B.1 models       : Pydantic wire models colocated; the dataclasses
+                     never exposed (chosen) / expose the dataclasses /
+                     raw dicts
+  B.2 error body   : {code, message, detail?} (chosen) / FastAPI
+                     default / RFC 7807
+  B.3 mapping      : the explicit table + an exception handler (chosen)
+                     / everything 400 / FastAPI defaults
+  C.1 CORS         : allow_origins from config; no wildcard (chosen) /
+                     "*" / a Vite proxy
+  C.2 size cap     : Content-Length + the streamed-read cap (chosen) /
+                     header only / streamed only / a proxy limit
+  C.3 health       : {status, model_loaded, db_ok, version} (chosen) /
+                     200 empty / a real synthesis
+  C.4 docs         : enabled + the DOCS_ENABLED flag (chosen) /
+                     disabled / localhost only
+  C.5 auth         : no auth (chosen) / an API key / basic auth
+  D.1 boundaries   : not the transport, not the state, not the queue
+                     internals, no pipeline logic (chosen) / [3.1]
+                     defines the transport / runs the steps
+  D.2 reserved     : auth, /api/v1, pagination, streaming, rate
+                     limiting, the DOCS_ENABLED flag (chosen) / build
+                     now / name nothing
+
+Recommendation
+  Adopt the chosen items. The catalogue covers every pipeline operation
+  with one route per action; nested paths where ownership is real, flat
+  where the id is the address; one router module per resource; prod
+  mounts the static frontend AFTER the routers with an SPA fallback.
+  The wire models are Pydantic, colocated, never the internal
+  dataclasses; the error body is {code, message, detail?} with a
+  closed code set; the InferenceError → HTTP map is explicit, via an
+  exception handler. CORS from config, no wildcard; the size cap
+  enforced twice; /health reads state and runs nothing; docs enabled
+  with a flag; no auth — the LAN is the perimeter. The boundaries with
+  [3.2]/[3.3]/[3.4] are fixed — the GET /jobs/{job_id} baseline is
+  the only transport statement here.
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations across the four
+  parts ([3.1]-A.1.1, A.2.1, A.3.1, A.4.1, B.1.1, B.2.1, B.3.1,
+  C.1.1, C.2.1, C.3.1, C.4.1, C.5.1, D.1.1, D.2.1).
+  Reason : filters — one home per concern; the wire contract explicit
+  and documented; the frontend can branch on failures; no pipeline
+  logic in routes; config-driven hosts and paths; no wildcard CORS;
+  the reserved shapes named (aspect 7); learner-legibility.
+
+Contribution to pipeline
+  Phase 3 (webApp logic) — the HTTP surface: the contract the
+  frontend codes against and the entry point for every pipeline
+  operation.
+
+Expected output
+  A complete backend-API design — catalogue, URL structure, router
+  organisation, static mount, wire models, error contract and map,
+  CORS, size cap, health, docs, auth posture, boundaries, reserved
+  shapes. Handles [3.1]-A.1 … [3.1]-D.2 for citation.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — Surface & catalogue
+
+  [3.1]-A.1.1   The catalogue — thirteen routes across eight router
+                modules:
+                  POST   /profiles
+                  GET    /profiles
+                  GET    /profiles/{id}
+                  DELETE /profiles/{id}
+                  POST   /profiles/{id}/samples
+                  GET    /profiles/{id}/samples
+                  POST   /profiles/{id}/calibrate
+                  POST   /synthesize          {profile_id, text,
+                                               format?, seed?}
+                  GET    /jobs/{job_id}
+                  GET    /outputs/{output_id}
+                  GET    /profiles/{id}/outputs
+                  GET    /capabilities
+                  GET    /health
+                No endpoint of its own for the voice artifact
+                ([2.4]-C.1.1).
+  [3.1]-A.2.1   URL structure: nested for profile-owned
+                (/profiles/{id}/samples, /profiles/{id}/calibrate,
+                /profiles/{id}/outputs); flat for id-addressed
+                (/jobs/{job_id}, /outputs/{output_id}); /synthesize and
+                /capabilities top-level; no version prefix now —
+                reserved (/api/v1 at commercial).
+  [3.1]-A.3.1   One router module per resource under backend/app/api/:
+                profiles.py, samples.py, calibration.py, synthesis.py,
+                outputs.py, jobs.py, capabilities.py, health.py;
+                main.py includes them.
+  [3.1]-A.4.1   Static frontend serving in prod:
+                StaticFiles(directory=frontend/dist, html=True)
+                mounted at / AFTER all routers; an SPA catch-all
+                fallback to index.html; the dist dir path from config
+                (no absolute path in source — [0.6] B6). Dev: Vite
+                ([1.2]-D.3.1).
+
+Part B — Models & error contract
+
+  [3.1]-B.1.1   Pydantic wire models colocated per router (or a
+                schemas/ package beside it); the internal dataclasses
+                ([1.3]-B.2.1) are NEVER exposed — a mapping function
+                per route maps the wire model → the domain object.
+  [3.1]-B.2.1   Uniform error body: { "code": "<machine_string>",
+                "message": "<human text>", "detail": <optional object> }.
+                Closed, documented code set:
+                  invalid_input, profile_not_calibrated,
+                  profile_stale, not_enough_samples,
+                  voice_reference_error, unsupported_operation,
+                  model_not_loaded, not_found, payload_too_large,
+                  inference_runtime_error, internal_error
+  [3.1]-B.3.1   The InferenceError → HTTP map, via a FastAPI exception
+                handler; unmapped → 500 internal_error:
+                  422 invalid_input            pydantic body validation
+                  400 invalid_input            InvalidInputError
+                  400 not_enough_samples       too few samples
+                  409 profile_not_calibrated   uncalibrated (synthesis)
+                  409 profile_stale            stale (synthesis)
+                  409 voice_reference_error    mismatch at load
+                  501 unsupported_operation    UnsupportedOperationError
+                  503 model_not_loaded         ModelNotLoadedError
+                  404 not_found                unknown profile/job/output
+                  413 payload_too_large        upload over the size cap
+                  500 inference_runtime_error  InferenceRuntimeError
+                                               (incl. the [2.5]-C gate)
+                  500 internal_error           anything else
+
+Part C — Cross-cutting
+
+  [3.1]-C.1.1   CORS: CORSMiddleware with allow_origins from config
+                (CORS_ORIGINS); dev .env lists http://localhost:5173;
+                prod list empty (same-origin). No wildcard.
+  [3.1]-C.2.1   Upload size cap enforced twice: Content-Length fast
+                reject + a capped streamed read → 413
+                payload_too_large; the cap is the [2.1] constant.
+  [3.1]-C.3.1   GET /health → 200 {status, model_loaded, db_ok,
+                version} — reads the state, runs nothing.
+  [3.1]-C.4.1   /docs (Swagger) + /openapi.json enabled; a config flag
+                DOCS_ENABLED (default on) to disable at commercial.
+  [3.1]-C.5.1   No auth — no middleware, no token, no auth routes; the
+                LAN is the perimeter; auth is a commercial-phase
+                appendium (with HTTPS/reverse proxy).
+
+Part D — Boundaries & reserved shapes
+
+  [3.1]-D.1.1   [3.1] is not the progress transport ([3.2]); not
+                frontend state ([3.3]); not the job record schema,
+                dispatcher or queue internals ([3.4]); owns no
+                pipeline logic. GET /jobs/{job_id} exists as the
+                baseline status read; [3.2] may add a better channel
+                without removing it.
+  [3.1]-D.2.1   Reserved, not built: auth; a /api/v1 prefix;
+                pagination on the list routes; streaming/SSE progress;
+                rate limiting; the DOCS_ENABLED flag (exists, default
+                on). The list routes return full arrays now.
+
+Teaching captured (not decisions)
+
+  Why the resource is the router boundary
+    One module per resource (profiles, samples, calibration, synthesis,
+    outputs, jobs, capabilities, health) puts a resource's routes,
+    its wire models and its mapping in one file. A new resource is a
+    new file; a change to the profiles' routes touches profiles.py
+    only. Grouping by layer (read vs write) or in one routes.py
+    monolith would mix unrelated resources — the resource boundary is
+    the one a reader (and the OpenAPI tags) already thinks in.
+
+  Why the wire models are not the domain dataclasses
+    [1.3]-B.2.1 rejected Pydantic for the in-process interface — the
+    dataclasses are the pipeline's contract, not the browser's. If the
+    API exposed them directly, every adapter change (a new field, a
+    renamed one) would be a public API change, and the internal type
+    (an opaque VoiceReference, a float32 ndarray) would have to
+    serialise. The mapping function per route is the firewall: wire
+    model in → domain object → service → domain result → wire model
+    out.
+
+  The 400 / 409 / 5xx split
+    The three classes answer three different UI reactions:
+      400 — the request's content is wrong (bad text, too few samples
+            before the action could even start) → "fix your input".
+      409 — the request is fine but the state forbids it (uncalibrated,
+            stale, a foreign reference) → "calibrate first" / "the
+            model changed" — the state machine's answers.
+      5xx — the model or the process failed (runtime, not loaded,
+            the validation gate) → "the server had a problem".
+    Collapsing them to 400 (or letting everything become 500) would
+    make the frontend string-match prose to guess which of the three
+    happened. The code string beside the status makes the branch
+    explicit.
+
+  Why the error body carries a code
+    FastAPI's default {"detail": …} is written for humans. A UI needs
+    a stable token: "not_enough_samples" tells it to show the
+    "upload more samples" affordance; "profile_stale" tells it to show
+    the "re-calibrate" button. The code is the contract; the message
+    is the courtesy. RFC 7807 would be a standard but adds a mapping
+    layer for a solo LAN app whose only client is the sibling
+    frontend.
+
+  Why the size cap is checked twice
+    Content-Length is cheap and rejects the obvious case before a byte
+    is read — but it is a header the client writes, so it can lie. The
+    capped streamed read is the honest check: it stops reading at the
+    cap regardless of the header. Both checks, one constant ([2.1]), one
+    code (413).
+
+  Why the static mount is last
+    A StaticFiles mount at / with html=True is a catch-all — FastAPI
+    matches in the order routes were registered. Mounted first, it
+    would answer every /profiles or /jobs request with index.html (a
+    200 HTML page where JSON was expected). Mounted last, after every
+    router, only unmatched paths reach it — which is exactly the SPA's
+    own routes, plus the index.html fallback. One ordering rule, no
+    ambiguity.
+
+  Why health reads state and runs nothing
+    The model loads eagerly and fail-fasts at startup ([1.2]-C.1.1,
+    [1.1]-C.5.1) — a probe should answer "process up? model loaded?
+    DB reachable?" without touching the model. A real synthesis in
+    /health would cost seconds per probe and would contend with the
+    serial queue. Reading three flags costs nothing and still
+    distinguishes the states that matter: up-but-model-failed is a
+    different incident from down.
+
+  No auth — and why that is honest
+    The app runs on the engineer's LAN, plaintext ([1.2]-B.1.2), one
+    user. An API key in a tracked .env is a lock whose key is on the
+    repo; basic auth is the same ceremony for the same LAN. Nothing
+    here is protected by auth that the network does not already
+    protect — and the commercial phase adds both HTTPS (the reverse
+    proxy) and auth together, when the perimeter actually changes.
+    Stating "no auth at self-consumption" makes the posture a decision
+    rather than an oversight.
+
+  What the API layer does not do
+    It does not own the pipeline: the acceptance rules ([2.1]-A.3.1),
+    the validation gate ([2.5]-C), the state machine ([2.2]-B.1.1),
+    the queue ([3.4]) — each belongs to its subsection. The route
+    validates the wire, invokes the service, maps the result and the
+    error. When a route starts to look like a workflow, the workflow
+    is in the wrong place.
+
+  Cross-references (as applied)
+    - [1.3]-B.2.1 — Pydantic deferred to the API layer — B.1.1
+    - [1.3]-B.3.1 — the error hierarchy to map — B.3.1
+    - [1.3]-C.2.1 — CapabilitySet — GET /capabilities — A.1.1
+    - [2.1]-A.2.1 / A.3.1 — the upload + the size cap — C.2.1
+    - [2.1]-C.1.2 — the capture contract — A.1.1 (the samples route)
+    - [2.2]-B.2.1 — POST /profiles; hard delete — A.1.1
+    - [2.2]-C.4.1 — single API user — C.5.1
+    - [2.3]-A.3.1 / B.1.1 — the calibration boundary + the job id —
+      A.1.1 / B.3.1
+    - [2.4]-C.1.1 — the artifact has no endpoint — A.1.1
+    - [2.5]-A.2.1 — the profile resolution — A.1.1 (the synthesis
+      route)
+    - [2.5]-A.4.1 — the state gate — B.3.1 (409s)
+    - [2.5]-C.4.1 — the gate failure → InferenceRuntimeError — B.3.1
+    - [2.6]-C.1.1 — ExportResult — A.1.1 (the outputs routes)
+    - [2.6]-C.3.1 — [3.1] serves the file — A.1.1
+    - [1.2]-D.3.1 — the dev/prod origins — A.4.1 / C.1.1
+    - [0.5] — port 8000 — A.1.1
+    - [0.7] — CORS_ORIGINS, config parameters — C.1.1 / C.4.1
+    - [0.6] B6 — no hard-coded paths — A.4.1
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - [3.2] the bridge — the progress transport (polling / SSE /
+    WebSocket) over the GET /jobs/{job_id} baseline; the Vite proxy if
+    any
+  - [3.3] session & state — what the frontend stores
+  - [3.4] the job queue — the job record schema the /jobs/{job_id}
+    route returns; the dispatcher; the callback wiring
+  - [4.x] the frontend — the API client in frontend/core/api/ ([0.4]);
+    the format selector ([4.5]); the state displays
+  - devTracker — the router modules; the wire models; the mapping
+    functions; the exception handler; the static mount order
+  - deployTracker — the /health probe; the static dist mount
+  - Commercial phase — auth; the /api/v1 prefix; HTTPS + the reverse
+    proxy; pagination; rate limiting; DOCS_ENABLED off; streaming
+  - Tick [3.1] (writeup accepted) — pending user confirm
+  - Tick 0.1–0.8 + 1.1 + 1.2 + 1.3 + 2.1 + 2.2 + 2.3 + 2.4 + 2.5 +
+    2.6 — still pending user confirm
+
+================================================================================
+END OF [3.1] BACKEND API
+================================================================================
