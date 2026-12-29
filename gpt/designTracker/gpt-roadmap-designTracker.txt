@@ -1,5 +1,5 @@
 ================================================================================
-VoiceBuddy — designTracker v1.3
+VoiceBuddy — designTracker v1.4
 ================================================================================
 
 CHANGES APPLIED
@@ -30,6 +30,19 @@ CHANGES APPLIED
          item shape (3-col table, inline Context, per-item
          Recommendation), per-part DECISION PROMPT placement,
          part-split preamble. Structural change — version bump.
+- v1.4 : §13 new section — ORPHAN QUESTIONS (out-of-flow). OrpQ handle
+         formats (five: subsection / part / decision-point / option /
+         unrelatable); the [n] suffix ALWAYS PRESENT — per-anchor local
+         sequence, never globally incrementing except unrelatable;
+         storage = OrpQ-APPENDIUM to the related writeup (appendium area,
+         after its END block; identified by the OrpQ handle;
+         Status/Decision/Produced editable as a specific exception to
+         appendium immutability); unrelatable OrpQs = standalone
+         designTracker-gpt-OrpQ[n]-<title_short>.txt file; tracker
+         cross-ref line under the anchored subsection; settle flow;
+         OrpQ is decision-level — no version bump; appendiums produced
+         cite the OrpQ ("Originating OrpQ: [handle]"); multi-anchor →
+         primary anchor, question text cites the rest.
 
 
 ================================================================================
@@ -570,6 +583,106 @@ delete):
   - Structural ruleset changes: bump the tracker version and add a
     CHANGES APPLIED line (see §7).
 
+
+--------------------------------------------------------------------------------
+13. ORPHAN QUESTIONS (out-of-flow)
+--------------------------------------------------------------------------------
+
+A question or decision arising out-of-flow — the engineer changing
+their mind, a consequence surfacing mid-conversation, a cross-
+subsection implication — MUST receive an OrpQ handle. No question or
+decision may remain handle-less, non-traceable, or orphaned.
+
+Handle — five formats, anchored at the nearest known location:
+  [x.y]-OrpQ[n]                    subsection anchor
+  [x.y]-[part]-OrpQ[n]             part anchor (part = A, B, …)
+  [x.y]-[part]-[dp]-OrpQ[n]        decision-point anchor
+                                     (dp = the decision-point number;
+                                      e.g. [1.2]-B-5-OrpQ[1] → B.5)
+  [x.y]-[part]-[dp].[opt]-OrpQ[n]  option anchor
+                                     (dp.opt = the option number;
+                                      e.g. [1.2]-B-5.1-OrpQ[1] → B.5.1)
+  OrpQ[n] [unrelatable]            no specific anchor
+
+The [n] suffix — ALWAYS PRESENT, never omitted: per-anchor local
+sequence — 1, 2, … within that anchor only. Never globally incrementing.
+A different anchor starts fresh at [1]. Each OrpQ has a unique handle.
+Unrelatable OrpQs — the one exception — carry a global sequence
+(uniqueness requires it).
+
+Storage — NOT in the designTracker:
+  - Relatable OrpQ → saved as an APPENDIUM to the writeup it relates
+    to — in that writeup's appendium area (after its END block),
+    identified by its OrpQ handle (not A<n> numbering); lives alongside
+    the regular A<n> appendiums.
+  - Unrelatable OrpQ → standalone .txt file in the designTracker/
+    directory (same directory as the writeups):
+      designTracker-gpt-OrpQ[n]-<title_short>.txt
+    with a global [n] sequence.
+  - Tracker: a cross-ref line under the anchored subsection (like the
+    A<n> appendium cross-refs).
+
+OrpQ-appendium format:
+  ==============================================================
+  APPENDIUM — OrpQ [handle] — <short title>
+  ==============================================================
+  Appended : <date>
+  Anchored : <X.Y> — <title>
+  Question : <the question; context inline>
+  Status   : open | settled | retired (no-op)
+  Decision : <on settle>
+  Produced : <appendium(s) / new subsec / retirement / nothing>
+  ==============================================================
+  END APPENDIUM OrpQ [handle]
+  ==============================================================
+
+Status lifecycle — documented exception to the appendium immutability
+rule ([0.8] — Sequence & placement: never edited after the fact):
+  - Created on the question being posed — Status: open; Decision /
+    Produced empty.
+  - On settle: Status → settled; Decision + Produced filled.
+  - Status retired: closed with no change; Decision records the no-op;
+    Produced = nothing.
+  - Editable fields = Status, Decision, Produced ONLY. Regular A<n>
+    appendiums remain immutable (never edited after the fact).
+
+Unrelatable OrpQ file — format:
+  ==============================================================
+  VoiceBuddy — designTracker — ORPHAN QUESTION
+  OrpQ[n] — <short title>
+  ==============================================================
+  File     : designTracker-gpt-OrpQ[n]-<title_short>.txt
+  Tracker  : VoiceBuddy-gpt-roadmap-designTracker.txt
+  Handle   : OrpQ[n] [unrelatable]
+  Version  : v1.0
+  Status   : open | settled | retired
+  ==============================================================
+
+  Question : <the question; context inline>
+  Decision : <on settle>
+  Produced : <on settle>
+
+  ==============================================================
+  END OF OrpQ[n] RECORD
+  ==============================================================
+
+Flow: same as a subsection — the engineer surfaces the question → the
+AI proposes the OrpQ entry → WAITS → -A / -B / -all → teach → prompt →
+summary → settle (strict §11 shape). On settle, the Decision +
+Produced are filled; appendiums produced cite the OrpQ in their Reason
+("Originating OrpQ: [handle]").
+
+Relationship: OrpQ is decision-level (like appendiums) — no tracker
+version bump. The OrpQ is the question handle + flow; the regular
+appendium (A<n>) is the per-owner settled change record. Multiple
+appendiums may come from one OrpQ (one per affected writeup) — all
+citing the same OrpQ.
+
+Multi-anchor: a question affecting several locations is anchored at
+its PRIMARY location (the origin / root decision); the question text
+cites the other affected anchors. No primary → unrelatable.
+
+
 ================================================================================
 END OF AI-RULESET
 ================================================================================
@@ -973,6 +1086,8 @@ STATUS
 - Open question: whether Model Environment/Runtime should be its own
   phase — resolve when reached.
 - Natural aspects reference: ~/gpt/gpt-others/gpt-natural_aspects.txt
+- v1.4 — §13 ORPHAN QUESTIONS added (OrpQ handles, storage, format,
+  status lifecycle, settle flow; decision-level — no version bump).
 - Next step: begin at 0.1.
 
 ================================================================================
