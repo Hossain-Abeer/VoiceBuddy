@@ -1,0 +1,1053 @@
+================================================================================
+[4.4] — CALIBRATION FLOW UI
+companion writeup to designTracker [4.4]
+================================================================================
+
+WHAT
+  IDENTITY
+    The Samples tab's internals — the recording-script display (with its
+    print-to-PDF download), the upload form, the sample list, and the
+    calibration block (the trigger, its progress display, the state
+    display, the stale reason). The content [4.1]-B.3.1 explicitly handed
+    to [4.4]; the tab bar, the workspace header and the tab-state switch
+    stay [4.1]'s.
+  SCOPE
+    Includes: the tab's section order; the script card's shape (a
+    collapsible card, five stages, purpose hints, the recording
+    guidance, the data source); the print-to-PDF download (the emergent
+    decision); the upload form (the file input through the Input
+    primitive, the optional stage select, the consent posture, the
+    client size check feedback, the upload progress posture); the sample
+    list rows; the sample-count display; the empty state; the calibrate
+    button's rules; the trigger wiring; the progress display; the
+    terminal handling; the state display; the stale reason; the
+    boundaries; the reserved shapes.
+    Excludes: the script's text content ([2.1]-C.2.1 — a static
+    constant); the upload transport details ([3.2]-A.5.1); the
+    acceptance rules themselves ([2.1]-A.3.1 — the UI shows the
+    outcome); the job record schema ([3.4]); the store's shape ([3.3]);
+    the tab bar / workspace header ([4.1]); colours / typography /
+    spacing ([4.2]); motion rules ([4.3]); the synthesis flow ([4.5]);
+    the API routes ([3.1]).
+  QUESTION
+    Given that [2.1] settled the capture contract (upload only; the
+    progressive script displayed in-app; the client size check; the
+    optional stage + the reserved consent), that [2.2] settled the
+    3-state machine and auto-stale, that [2.3] settled the calibration
+    trigger's gate and the job record, that [3.3] settled the store's
+    jobs map and the subscription wiring, and that [4.1] named this
+    tab ("upload + sample list + state/calibrate") with the content
+    handed to [4.4] — what exactly does the Samples tab contain, in
+    what order, and what does each element show and do?
+  SETTLED FORM
+    Part A — the tab's section order: script → upload → sample list →
+    calibration; a collapsible script card (expanded by default, five
+    stages as sub-headings, one-line purpose hints, a copy affordance,
+    a print-to-PDF download); one-line recording guidance above the
+    form; the script as a typed SCRIPT_STAGES constant in
+    frontend/core/constants.ts.
+    Part B — a native file input through the Input primitive
+    (accept="audio/*"); an optional stage select; no consent UI ("self"
+    server-side); the client size check in the Input's error slot; a
+    loading button (no percentage); sample-list rows from the manifest;
+    the header owns the "3 of 5" count; the empty state via the
+    ViewState wrapper.
+    Part C — the calibrate button disabled with a hint (the count gate;
+    a running job) and a label that flips on re-calibration; the store
+    action startCalibration(profileId); the progress block (phase +
+    percentage + a static bar); the terminal handling (invalidation on
+    completed; a banner on failed); the state badge beside the button;
+    the static stale reason line.
+    Part D — the tab composes the primitives, calls the store, reads
+    the jobs map; reserved: browser recording, the consent checkbox,
+    sample delete, per-sample playback, a fine-tune coverage view,
+    drag-and-drop, an upload percentage, a one-click PDF via a library.
+
+
+WHY
+  DEMAND
+    [4.1]-B.3.1 gave the workspace three tabs and named the Samples
+    tab's content ("upload + sample list + state/calibrate") as
+    [4.4]'s. [2.1] settled the capture contract in full — upload only
+    (the browser microphone is blocked over LAN HTTP), the in-app
+    progressive script (a helper, not a gate), the client size check,
+    the optional stage, the reserved consent. [2.2]-B.1.1 settled the
+    3-state machine; [2.2]-B.3.1 auto-stale; [2.3] settled the
+    calibration trigger's gate, the job id and the job record;
+    [3.3]-C.2.1 settled the store's subscription wiring. [4.2] gave the
+    primitives (Input has a file variant; Button, Card, Badge); [4.3]
+    gave the motion tokens. But no writeup said what the tab actually
+    shows, in what order, or what each element does — and one genuinely
+    open decision remained: the script is displayed, but HOW (one card?
+    a stepper? collapsible?). During consultation the engineer raised
+    an out-of-flow need — the script should be downloadable as a file
+    (a .png or a .pdf; .txt is unopenable on Android phones) — settled
+    as the emergent [4.4]-A.6 (print-to-PDF).
+  OBJECTIVE TIE
+    0.1 obj.5 (simple GUI — one tab, one flow, guidance before the
+    act); obj.2 (calibration per profile — the flow that produces the
+    samples); obj.6 (the aesthetic is applied, not re-decided);
+    obj.13 (local-first — no download dependency, no CDN).
+  IF UNDECIDED
+    The tab's order is improvised per developer; the script's display
+    shape is guessed (a stepper would imply a required order [2.1]-A.4.1
+    rejected); the file input is hand-rolled without the primitive's
+    error slot; the client size check is missing or duplicated server-
+    side; the calibrate button is a dead button with no hint; the
+    progress display re-invents the jobs map; the state badge duplicates
+    the header's; a "download the script" need is answered by an
+    unopenable .txt.
+  FILTERS
+    (a) the helper-never-a-gate posture ([2.1]-A.4.1) — the UI must
+    never imply the script is required; (b) the server is authoritative
+    — the client checks size only ([2.1]-C.4.1); (c) the store owns the
+    subscription ([3.3]-C.2.1) — the component calls one action; (d)
+    the primitives from [4.2] are used, not re-invented; (e) no motion
+    beyond [4.3]'s reservations; (f) the phone-recording reality — the
+    script travels to the user's device; (g) learner-legibility.
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [2.1]-A.1.2 — upload only; browser recording deferred to HTTPS/
+      commercial
+    - [2.1]-A.2.1 — multipart; any ffmpeg-decodable container; the
+      size-cap constant
+    - [2.1]-A.3.1 — the acceptance constants; InvalidInputError
+    - [2.1]-A.4.1 — the in-app progressive script (letters → words →
+      sentences → small paragraphs → large paragraphs); a HELPER, not
+      a gate; the stepper option rejected
+    - [2.1]-B.5.1 — the manifest entry per sample
+    - [2.1]-C.1.2 — the capture contract (file + optional stage +
+      optional consent)
+    - [2.1]-C.2.1 — the script as a static frontend constant; English;
+      model-agnostic
+    - [2.1]-C.3.1 — the consent field reserved; "self" now
+    - [2.1]-C.4.1 — the client checks size only
+    - [2.2]-B.1.1 — the 3-state machine
+    - [2.2]-B.3.1 — manual trigger + auto-stale on model swap
+    - [2.3]-A.3.1 — the preconditions at the API boundary
+    - [2.3]-B.1.1 — the trigger returns a job id
+    - [2.3]-B.3.1 — the phase names: validating → loading model →
+      extracting (i/N) → saving
+    - [2.3]-B.5.1 — a second calibration while queued/running → 409
+    - [2.3]-C.2.1 — on success: state → calibrated, voice_ref_model,
+      calibrated_at
+    - [2.3]-C.3.1 — on failure: state unchanged, the error in the job
+      record
+    - [2.4]-A.3.1 — staleness = voice_ref_model vs the active model
+    - [3.1]-A.1.1 — the routes (POST/GET samples; POST calibrate)
+    - [3.1]-B.2.1 / B.3.1 — the error body and the map
+      (not_enough_samples 400; profile_not_calibrated 409;
+      invalid_input 400; payload_too_large 413)
+    - [3.1]-C.2.1 — the upload size cap enforced twice server-side
+    - [3.2]-A.5.1 — the upload function (File → FormData, no
+      Content-Type header; the client size check before the call; the
+      <input type="file"> is web/)
+    - [3.2]-A.4.1 — one typed function per route
+    - [3.3]-A.2.1 — ephemeral form state (the file, upload progress)
+      component-local
+    - [3.3]-B.2.1 — sample upload → refetch the profile detail
+    - [3.3]-B.3.1 — the server-computed samples_required ("3 of 5")
+    - [3.3]-B.4.1 — staleness read, not derived
+    - [3.3]-C.1.1 — the jobs map
+    - [3.3]-C.2.1 — the store action calls the trigger, receives the
+      job_id, calls subscribeJob
+    - [3.3]-C.3.1 — the terminal record retained
+    - [4.1]-A.4.1 — the default tab = samples when uncalibrated / stale
+    - [4.1]-B.3.1 — the Samples tab; the workspace header shows the
+      name + state + "3 of 5"
+    - [4.1]-B.4.1 — the ViewState wrapper (loading/error/empty/ready)
+    - [4.2]-B.3.1 — the four primitives (Button, Input, Card, Badge);
+      Input has a file variant + an error slot
+    - [4.3]-A.2.1 / A.5.1 — the motion tokens; the reduced-motion floor
+    - [4.3]-C.2.1 — a progress-bar animation reserved
+
+
+HOW
+
+  ── Part A — THE TAB LAYOUT & THE SCRIPT DISPLAY ────────────────────────
+
+  A0 — What this tab is for
+    The Samples tab is where a profile gets its samples and is
+    calibrated. [4.1]-B.3.1 named the four elements ("upload + sample
+    list + state/calibrate") and left the layout and the internals
+    to [4.4]. [2.1]-A.4.1 settled that the progressive script is
+    DISPLAYED — a helper, not a gate. The one open UI decision was
+    the display's SHAPE (A.2), and the engineer's emergent need — a
+    downloadable script (A.6).
+
+  A1 — [4.4]-A.1 — The Samples tab's section order
+    [4.1]-B.3.1 gave the tab's content to [4.4] and sketched it as
+    "upload + sample list + state/calibrate". [2.1]-A.4.1 made the
+    script a displayed element. Four things share the tab — the
+    script, the upload form, the sample list, the calibration block.
+    The order decides what the user reads first.
+      A.1.1 Script → upload → sample list → calibration — the pipeline
+        order: guidance, act, review, trigger : reads top-down as the
+        flow; the script is guidance before the act.
+      A.1.2 Upload first → sample list → script → calibration : the
+        act first; the script is pushed below the form.
+      A.1.3 Two columns — script left, the rest right : denser; a
+        layout constraint on narrow windows.
+      A.1.4 Sub-tabs inside the tab : a tab bar inside a tab — the
+        [4.1]-B.3.3 rejection repeated.
+    DECIDED: [4.4]-A.1.1 — the pipeline order; the script is the first
+    thing a new user needs, the calibration block is the last.
+    Rejected: A.1.2, A.1.3, A.1.4.
+
+  A2 — [4.4]-A.2 — The script display shape
+    [2.1]-A.4.1 settled the progressive script (letters → words →
+    sentences → small paragraphs → large paragraphs), displayed in-app
+    — a HELPER, not a gate. [2.1]-A.4.1 also rejected an enforced
+    stepper ("staged progressive only — overkill for embedding"). The
+    display must not imply a required order, yet five stages of text is
+    a lot of vertical space.
+      A.2.1 One collapsible "Recording script" card — expanded by
+        default; the five stages as sub-headings in one scroll; a copy
+        affordance; the user collapses it when done : the helper is
+        visible, one click to hide; no implied order; the whole text
+        in one scroll.
+      A.2.2 A stepper — one stage at a time, next / prev : implies a
+        required sequence — the gate [2.1]-A.4.1 rejected.
+      A.2.3 Always visible, no collapse : the script pushes the upload
+        form down on every visit.
+      A.2.4 A modal behind a "show script" button : one more click to
+        see guidance; the modal is [4.2]-B.3.3's rejected scope.
+    DECIDED: [4.4]-A.2.1 — the collapsible card; expanded by default;
+    the stages are headings; no stepper.
+    Rejected: A.2.2, A.2.3, A.2.4.
+
+  A3 — [4.4]-A.3 — Stage granularity — the purpose hints
+    [2.1]-A.4.1 named the five stages and why the script is progressive
+    — the fine-tune branch needs phonetic coverage. [2.1]-A.4.1
+    corrected "overkill" to "unnecessary for embedding; designed for
+    fine-tune". The UI may or may not say that.
+      A.3.1 Stage heading + a one-line purpose hint (e.g. "Letters —
+        the sound inventory") : the user sees why the script is
+        progressive; one line per stage; costs nothing.
+      A.3.2 Stage headings only — no hints : leaner; the progression
+        looks arbitrary.
+      A.3.3 No headings — five text blocks : the structure is lost.
+    DECIDED: [4.4]-A.3.1 — the purpose hint is one line per stage; it
+    explains the progression the user is being asked to record.
+    Rejected: A.3.2, A.3.3.
+
+  A4 — [4.4]-A.4 — The recording guidance
+    [2.1]-A.1.2 — the browser cannot record (LAN HTTP blocks the
+    microphone); [2.1]-A.4.1 — the user reads the script from the
+    screen, records locally on their own device, then uploads. The UI
+    must say the recording happens outside the browser — a user looking
+    for a record button would find none.
+      A.4.1 A one-line instruction above the upload form: "Record the
+        script with any recorder (phone, etc.), then upload the file
+        below." : says what to do; no tips block; the constraints live
+        in the form's own labels (5–30 s, any format).
+      A.4.2 A richer guidance block — quiet room, one speaker, tips :
+        helpful; a copy block to maintain; [4.2]'s territory.
+      A.4.3 No guidance — the script speaks for itself : the user looks
+        for a record button that does not exist.
+      A.4.4 A modal tutorial : one more click before the first action.
+    DECIDED: [4.4]-A.4.1 — one line; the file input's own labels carry
+    the constraints.
+    Rejected: A.4.2, A.4.3, A.4.4.
+
+  A5 — [4.4]-A.5 — The script's data source
+    [2.1]-C.2.1 settled the script as a static frontend constant —
+    frontend/core/constants.ts or a local asset; model-agnostic;
+    English-only. The location inside that choice is open.
+      A.5.1 A typed const SCRIPT_STAGES object in
+        frontend/core/constants.ts — { key, heading, hint, text }[] :
+        the stage structure is data; typed; one place; [0.7] compliant.
+      A.5.2 frontend/web/assets/script.txt — a text file parsed at load
+        : prose-editable; the structure (headings / hints) is lost or
+        re-derived.
+      A.5.3 A separate frontend/core/models/script.ts module : the same
+        content; a file for one constant.
+    DECIDED: [4.4]-A.5.1 — the typed constant in core/constants.ts;
+    the stage array is the shape the display consumes.
+    Rejected: A.5.2, A.5.3.
+
+  A6 — [4.4]-A.6 — The script download (EMERGENT — raised mid-
+      consultation)
+    The recording happens on the user's own device — usually a phone —
+    while the app is open on a desktop. The script needs to travel to
+    the phone. The engineer raised the need out of flow: the script
+    should be downloadable as a file — a .png or a .pdf — and noted
+    that .txt is a poor choice because Android phones do not readily
+    open .txt (no default handler; the file lands in Downloads). That
+    rules out the plain-text option. What the user actually wants on
+    the phone is a READABLE document — zoom-friendly, openable in a
+    viewer every phone has. The dark theme matters too: a print/save
+    path must flip to light (a dark sheet printed is a black page).
+    Note: the card ALREADY carries a copy affordance (A.2.1) — the
+    text-only case is covered; this decision adds the FILE affordance.
+      A.6.1 PRINT-TO-PDF — a "Print / Save as PDF" button in the card
+        header calls window.print(); a @media print block hides the
+        shell + tabs + other cards, flips to light, and lays out the
+        script cleanly; the browser dialog offers "Save as PDF"
+        (desktop and Android Chrome) : no dep; one button; the
+        browser's own dialog is the save step; one print-CSS block.
+      A.6.2 .txt via Blob — a plain-text version, <a download> : ~10
+        lines, no dep; the user's own point — Android doesn't readily
+        open .txt; the stage structure flattens.
+      A.6.3 .png — draw the script to a <canvas> (manual text wrap) or
+        html2canvas : opens in any gallery; five stages of wrapped text
+        is manual canvas work or a ~50 KB dep; a very tall image;
+        pinch-zoom.
+      A.6.4 .pdf via jsPDF / pdf-lib : true one-click file; a proper
+        multi-page PDF; a ~100 KB dep; wrapping via the lib.
+      A.6.5 Nothing — the copy affordance covers it : zero work; no
+        file — the user asked for a file.
+    DECIDED: [4.4]-A.6.1 — print-to-PDF. No dependency; works on
+    desktop and Android Chrome; the print stylesheet (a small @media
+    print block in web/styles/) is the only new artefact; the
+    dark→light flip is one rule in that block. The copy button already
+    in the card (A.2.1) covers the text-only case. A true one-click
+    PDF via a library is the reserved shape (D.2.1).
+    Rejected: A.6.2, A.6.3, A.6.4 (reserved), A.6.5.
+
+  ── Part B — THE UPLOAD FORM & THE SAMPLE LIST ──────────────────────────
+
+  B1 — [4.4]-B.1 — The file input
+    [3.2]-A.5.1 — the <input type="file"> element lives in web/; the
+    bridge takes the File object. [4.2]-B.3.1 — the Input primitive
+    already has a FILE VARIANT with a label + an error slot.
+      B.1.1 A native <input type="file" accept="audio/*"> through the
+        Input file variant; the selected filename + size shown; no
+        drag-and-drop : native; the accept filter narrows the picker;
+        the primitive is used.
+      B.1.2 + a drag-and-drop zone : convenient; an extra surface for a
+        solo app; reserved.
+      B.1.3 A custom file picker : a styled button hiding the input —
+        no gain.
+      B.1.4 A raw input, not the primitive : skips the label / error
+        slot.
+    DECIDED: [4.4]-B.1.1 — the native input through the primitive;
+    accept="audio/*"; the filename + size shown; drag-and-drop
+    reserved.
+    Rejected: B.1.2 (reserved), B.1.3, B.1.4.
+
+  B2 — [4.4]-B.2 — The optional stage label
+    [2.1]-C.1.2 — the capture contract carries an OPTIONAL stage label
+    (which script stage was recorded); [2.1]-B.5.1 — the manifest
+    entry records it. It is optional — the backend accepts a sample
+    without one.
+      B.2.1 A small select beside the file input — "Stage (optional)",
+        the five stages + "—" (none); default "—" : the user can tag;
+        nothing is forced; feeds the manifest.
+      B.2.2 Auto-filled from whichever stage the user was last looking
+        at : convenient; couples the script display to the upload
+        form; the accordion has no "current" stage.
+      B.2.3 Not offered — the manifest's stage is always null :
+        simplest; the fine-tune coverage view loses the tag.
+      B.2.4 A required select : friction the contract does not ask
+        for.
+    DECIDED: [4.4]-B.2.1 — the optional select; default "—"; the stage
+    is a hint for the manifest, not a gate.
+    Rejected: B.2.2, B.2.3, B.2.4.
+
+  B3 — [4.4]-B.3 — The consent flag
+    [2.1]-C.3.1 — the manifest RESERVES a consent field; at
+    self-consumption the value is "self" (implicit); an explicit
+    checkbox + richer consent text arrive at the commercial phase.
+      B.3.1 No consent UI at self-consumption — the server fills
+        "self" ([2.1]-C.3.1); the checkbox is reserved (commercial) :
+        no friction; the field is still recorded.
+      B.3.2 A one-line note, no checkbox: "By uploading, you confirm
+        this is your own voice." : a posture statement; costs nothing;
+        no gate.
+      B.3.3 A checkbox now : friction [2.1]-C.3.1 deferred.
+    DECIDED: [4.4]-B.3.1 — no consent UI; the server sets "self"; the
+    checkbox is the commercial-phase appendium. (B.3.2's note is
+    harmless — not chosen.)
+    Rejected: B.3.2, B.3.3.
+
+  B4 — [4.4]-B.4 — The client size check feedback
+    [2.1]-C.4.1 and [3.2]-A.5.1 — the client checks SIZE ONLY
+    (file.size against the [2.1] size-cap constant) before the call;
+    the SERVER remains authoritative ([3.1]-C.2.1 — 413
+    payload_too_large). The UI needs to show the client-side rejection.
+      B.4.1 On file selection: if file.size > cap → the Input's error
+        slot shows "File too large (max 50 MB)"; the upload button is
+        disabled; no call is made : immediate feedback in the
+        primitive's own error slot; the server check stays as the
+        backstop.
+      B.4.2 Let the server reject → the banner shows payload_too_large
+        : no client logic; the user waits for the upload to fail.
+      B.4.3 A warning only — the upload proceeds : the failure arrives
+        after the transfer.
+    DECIDED: [4.4]-B.4.1 — the error slot on selection; the button
+    disabled; the server 413 is the backstop.
+    Rejected: B.4.2, B.4.3.
+
+  B5 — [4.4]-B.5 — Upload progress
+    [3.3]-A.2.1 — ephemeral form state (the file selected, upload
+    progress) stays COMPONENT-LOCAL. [3.2]-A.3.1 — the wrapper is
+    fetch-based, and fetch has no upload-progress event (XHR does).
+      B.5.1 No percentage — the upload button shows a spinner/loading
+        state until the response : one request, a few MB; fetch is the
+        wrapper; no XHR path.
+      B.5.2 An XHR-based upload with a percentage : a second transport;
+        bypasses the wrapper; a reserved shape.
+      B.5.3 A fake progress : lies.
+    DECIDED: [4.4]-B.5.1 — a loading button; no percentage; a
+    percentage is reserved (would need an XHR path).
+    Rejected: B.5.2 (reserved), B.5.3.
+
+  B6 — [4.4]-B.6 — The sample list rows
+    [2.1]-B.5.1 — the manifest entry: id, source, duration,
+    sample_rate, processed_at, stage?, consent. [3.1]-A.1.1 —
+    GET /profiles/{id}/samples returns the list. What does each row
+    show?
+      B.6.1 Per row: the source filename, duration, sample rate, the
+        stage (if set), the processed timestamp — no playback, no
+        delete : the metadata the manifest carries; no route exists for
+        audio playback or sample delete.
+      B.6.2 + a play control per sample : needs a
+        GET /samples/{id}/audio route that does not exist.
+      B.6.3 + delete per sample : no delete route ([3.1]-A.1.1).
+      B.6.4 Minimal — filename only : loses the manifest data the UI
+        already has.
+    DECIDED: [4.4]-B.6.1 — the manifest fields as the row; no playback
+    (no route), no delete (no route).
+    Rejected: B.6.2, B.6.3, B.6.4.
+
+  B7 — [4.4]-B.7 — The sample-count display
+    [4.1]-B.3.1 — the workspace header above the tab bar shows profile
+    name + state + "3 of 5"; [3.3]-B.3.1 — the value is the
+    server-computed samples_required. Does [4.4] repeat the count
+    inside the tab?
+      B.7.1 Not repeated — the workspace header shows it
+        ([4.1]-B.3.1); the calibration block's disabled hint carries
+        the REMAINING count ("2 more samples to calibrate") : one count
+        in the header; the tab's hint is action-oriented.
+      B.7.2 Also shown in the calibration section : duplicated count.
+      B.7.3 Only in the calibration section — remove from the header :
+        contradicts [4.1]-B.3.1.
+    DECIDED: [4.4]-B.7.1 — the header owns the count; the calibration
+    block's hint says what remains.
+    Rejected: B.7.2, B.7.3.
+
+  B8 — [4.4]-B.8 — The empty state
+    [4.1]-B.4.1 — the shared ViewState wrapper (loading / error / empty
+    / ready); [4.1]-A.4.1 — an uncalibrated profile lands on the
+    Samples tab. First visit: zero samples.
+      B.8.1 The script card expanded; the list renders the wrapper's
+        empty state ("No samples yet — record the script and upload
+        your first clip"); the calibrate button disabled with its hint
+        : the first-time user sees guidance, the prompt, and the gate.
+      B.8.2 Hide the list — show only the script : the upload form
+        floats without context.
+      B.8.3 A welcome modal : one more click.
+    DECIDED: [4.4]-B.8.1 — the wrapper's empty state; the script
+    expanded; the button disabled.
+    Rejected: B.8.2, B.8.3.
+
+  ── Part C — THE CALIBRATION TRIGGER, PROGRESS & STATE DISPLAY ──────────
+
+  C1 — [4.4]-C.1 — The calibrate button's enabled/disabled rules
+    [2.3]-A.3.1 — preconditions checked at the API boundary;
+    [2.3]-B.5.1 — a second calibration for the same profile while
+    queued/running → 409; [2.2]-B.3.1 — manual trigger, re-calibration
+    allowed; [3.3]-C.1.1 — the jobs map. The button must reflect all
+    three.
+      C.1.1 Disabled + a hint line beneath: "Need 2 more samples"
+        (count < required) · "Calibration running…" (a job queued /
+        running for this profile) · enabled otherwise; label
+        "Calibrate" when uncalibrated / stale, "Re-calibrate" when
+        calibrated : a dead button never happens; the hint says why;
+        re-calibration is offered.
+      C.1.2 Disabled, no hint : the user guesses.
+      C.1.3 Always enabled — the server rejects → the banner shows the
+        error : a 409 for a predictable state.
+      C.1.4 Hide the button when not applicable : the action disappears.
+    DECIDED: [4.4]-C.1.1 — the hint is the difference between a dead
+    button and a guided one; the label flips on re-calibration.
+    Rejected: C.1.2, C.1.3, C.1.4.
+
+  C2 — [4.4]-C.2 — The trigger wiring
+    [3.3]-C.2.1 — the store action calls the trigger, receives the
+    job_id, calls subscribeJob(jobId, onUpdate), writes the jobs map,
+    stores the unsubscribe; the component calls
+    startCalibration(profileId).
+      C.2.1 The button calls the store action startCalibration(profileId)
+        ; the store owns the rest : one place; the component does not
+        touch the bridge.
+      C.2.2 The component calls the bridge directly : duplicates the
+        store's subscription logic.
+      C.2.3 The component calls both : the same.
+    DECIDED: [4.4]-C.2.1 — as [3.3]-C.2.1 settled; the button's
+    handler is one call.
+    Rejected: C.2.2, C.2.3.
+
+  C3 — [4.4]-C.3 — The progress display
+    [2.3]-B.3.1 — the phases: validating → loading model → extracting
+    (i/N) → saving; [3.4]-C.2.1 — phase + progress (0–100); [3.3]-C.1.1
+    — the jobs map. [4.3]-C.2.1 reserved a PROGRESS-BAR ANIMATION — a
+    static-width bar is not that.
+      C.3.1 An inline block: the phase name, the percentage as text, a
+        simple bar whose width = the percentage (NO animation — the
+        [4.3] reservation stands); read from the jobs map for this
+        profile's running calibration job : the phase and the number;
+        the bar is a visual; no motion.
+      C.3.2 A bar + the phase name, no percentage text : the number is
+        hidden.
+      C.3.3 A spinner only : no phase, no progress.
+      C.3.4 A toast : context-free; disappears.
+    DECIDED: [4.4]-C.3.1 — phase name + percentage + a static-width
+    bar; the motion stays reserved.
+    Rejected: C.3.2, C.3.3, C.3.4.
+
+  C4 — [4.4]-C.4 — The terminal handling
+    [3.3]-C.3.1 — on terminal: unsubscribe; RETAIN the record (status,
+    error?, output_id?); trigger the invalidation; cleared on dismissal
+    or the next trigger. [2.3]-C.2.1 — success → state calibrated;
+    [2.3]-C.3.1 — failure → state unchanged, the error in the job
+    record.
+      C.4.1 On completed → the store's invalidation refetches the
+        profile detail → the state display flips; on failed → the
+        error banner (code + message) read from the job record; the
+        block clears on dismissal or the next trigger : the record is
+        the source; the invalidation is [3.3]-B.2.1's.
+      C.4.2 A toast on terminal : context-free; disappears.
+      C.4.3 Auto-dismiss on terminal : the output link / the error gone
+        before it is read.
+      C.4.4 A permanent log of calibrations : no [3.4] record is
+        retained that way.
+    DECIDED: [4.4]-C.4.1 — the banner reads the record; the invalidation
+    refetches; the record clears on dismissal.
+    Rejected: C.4.2, C.4.3, C.4.4.
+
+  C5 — [4.4]-C.5 — The state display
+    [2.2]-B.1.1 — the 3-state machine; [2.2]-B.3.1 — auto-stale on
+    model swap; [4.1]-B.3.1 — the workspace header already shows the
+    state; the calibration block is where the action is.
+      C.5.1 A Badge in the calibration block — uncalibrated (muted) ·
+        calibrated (success) · stale (warning) — plus the stale reason
+        line and the button label : the action's state is beside the
+        action; the header's badge is the at-a-glance.
+      C.5.2 The badge only, no reason : the stale state is unexplained.
+      C.5.3 A richer panel — dates + model names : more data; the
+        profile detail is on [4.4]'s tab; dates are trivia.
+      C.5.4 Rely on the header's badge only : the state is far from the
+        button that acts on it.
+    DECIDED: [4.4]-C.5.1 — the badge beside the button; the header's
+    badge stays the at-a-glance.
+    Rejected: C.5.2, C.5.3, C.5.4.
+
+  C6 — [4.4]-C.6 — The stale reason display
+    [2.4]-A.3.1 — staleness is the backend's comparison of
+    voice_ref_model vs the active model; [3.3]-B.4.1 — the client
+    READS the state, it does not derive it. The stale badge needs one
+    line of explanation.
+      C.6.1 A static one-line reason: "The model changed since this
+        profile was calibrated." : no derivation in the UI
+        ([3.3]-B.4.1); one line.
+      C.6.2 Show both model names — "calibrated with X; active model
+        is Y" : informative; a two-value read of fields already in the
+        store (not a staleness derivation).
+      C.6.3 No reason : the user sees a warning badge and nothing else.
+    DECIDED: [4.4]-C.6.1 — the static line; the derivation stays
+    backend-side. (C.6.2 shows two store fields, not a re-derivation —
+    a harmless enhancement if preferred.)
+    Rejected: C.6.2, C.6.3.
+
+  ── Part D — BOUNDARIES & RESERVED SHAPES ───────────────────────────────
+
+  D1 — [4.4]-D.1 — What [4.4] is NOT
+    The siblings — [2.1] the capture contract, [3.3] the store, [3.4]
+    the job record, [4.1] the tab bar, [4.2] the primitives, [4.3] the
+    motion, [3.1] the routes.
+      D.1.1 Not the capture contract or the acceptance rules ([2.1] —
+        the UI shows the outcome); not the store ([3.3]); not the job
+        record schema ([3.4]); not the tab bar or the workspace header
+        ([4.1]); not the primitives ([4.2]); not the motion ([4.3]);
+        not the routes ([3.1]); not the script's text content
+        ([2.1]-C.2.1) : one home per concern.
+      D.1.2 [4.4] also defines the upload transport : crosses into
+        [3.2]-A.5.1.
+      D.1.3 [4.4] also validates the audio : the server is authoritative
+        ([2.1]-A.3.1).
+    DECIDED: [4.4]-D.1.1 — the tab's components compose the primitives,
+    call the store, read the jobs map; nothing else.
+    Rejected: D.1.2, D.1.3.
+
+  D2 — [4.4]-D.2 — Reserved shapes
+    Aspect 7 — name the shape, build at the trigger.
+      D.2.1 Reserved, not built: BROWSER RECORDING (MediaRecorder —
+        HTTPS / commercial, [2.1]-A.1.2); the CONSENT CHECKBOX
+        (commercial, [2.1]-C.3.1); SAMPLE DELETE (no route);
+        PER-SAMPLE PLAYBACK (no route); the FINE-TUNE COVERAGE VIEW (a
+        per-stage coverage display — when the GPU branch is built,
+        [2.3]-D.3.1); DRAG-AND-DROP (B.1.2); an UPLOAD PERCENTAGE (an
+        XHR path, B.5.2); a ONE-CLICK PDF via a library (A.6.4) :
+        shapes named; nothing dormant.
+      D.2.2 Build the consent checkbox now : [2.1]-C.3.1 deferred it.
+      D.2.3 Name nothing : a later feature = a redesign.
+    DECIDED: [4.4]-D.2.1 — each reserved item is a component-local
+    addition or a route the API would add first.
+    Rejected: D.2.2, D.2.3.
+
+
+WHERE
+  STAGE
+    Phase 4 — Frontend. The Samples tab's internals — the script
+    display, the upload form, the sample list, the calibration block.
+  POSITION
+    Phase 4, after [4.1] (the tab structure the content fills), [4.2]
+    (the primitives the tab composes), [4.3] (the motion tokens); and
+    after all the pipeline subsections that settled the contract
+    ([2.1], [2.2], [2.3], [3.1], [3.2], [3.3], [3.4]); before [4.5]
+    (the synthesis flow — the Synthesize and Outputs tabs' internals),
+    [4.6] (the language scope).
+  PREDECESSOR
+    [4.1]-B.3.1 (the Samples tab; the workspace header's "3 of 5");
+    [4.1]-B.4.1 (the ViewState wrapper); [4.1]-A.4.1 (the default tab
+    rule); [4.2]-B.3.1 (the primitives — Input's file variant + error
+    slot); [4.3] (the motion tokens; the progress-bar reservation);
+    [2.1] (the capture contract, the script, the size check, the
+    stage, the consent); [2.2] (the state machine; auto-stale);
+    [2.3] (the gate; the job id; the phases; the 409; the error in the
+    job record); [2.4]-A.3.1 (staleness comparison); [3.1] (the routes;
+    the error map); [3.2]-A.5.1 (the upload function; the file input in
+    web/); [3.3] (the jobs map; the subscription wiring; the
+    samples_required; the invalidation).
+  SUCCESSOR
+    [4.5] the synthesis flow — the Synthesize and Outputs tabs; [4.6]
+    the language scope; devTracker — the tab's components (the script
+    card, the upload form, the sample list, the calibration block);
+    the SCRIPT_STAGES constant; the @media print block; the
+    print-button handler; commercial phase — browser recording, the
+    consent checkbox, sample delete, per-sample playback, the
+    fine-tune coverage view, drag-and-drop, an upload percentage, a
+    one-click PDF.
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : the profile detail (state, voice_ref_model,
+                         calibrated_at, the sample list,
+                         samples_required); the jobs map (the
+                         calibration job's phase + progress); the user's
+                         file selection (a File object); the stage
+                         select; the SCRIPT_STAGES constant.
+  Processing           : render the sections in the pipeline order;
+                         the script card (collapsible; the print
+                         handler on its header); the upload form (the
+                         size check on selection; the Input error
+                         slot; the FormData upload via the bridge); the
+                         sample list (the ViewState wrapper around the
+                         rows); the calibration block (the badge; the
+                         hint; the button's rules; the progress block
+                         from the jobs map; the terminal banner).
+  Output               : the rendered tab; the store calls
+                         (startCalibration, the upload, the
+                         invalidation); the print dialog; the
+                         navigations.
+  Software / libraries : React (the components); the [4.2] primitives
+                         (Button, Input, Card, Badge); the [4.2] tokens
+                         + the [4.3] motion tokens; the [3.3] store;
+                         the [3.2] client functions; the browser's
+                         print dialog (window.print()).
+  Pipeline position    : Phase 4 — frontend — the calibration flow
+                         (the Samples tab; between the pipeline's
+                         capture [2.1] and the synthesis [4.5]).
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  [4.1]-B.3.1 gave the Samples tab's content to [4.4] ("upload +
+  sample list + state/calibrate") and left the layout and the internals
+  open. [2.1] settled the capture contract in full — upload only, the
+  in-app progressive script (a helper, not a gate), the client size
+  check, the optional stage, the reserved consent. [2.2] settled the
+  3-state machine and auto-stale; [2.3] the trigger's gate, the job id
+  and the phases; [2.4]-A.3.1 the staleness comparison; [3.3] the jobs
+  map, the subscription wiring, the samples_required and the
+  invalidation. [4.2] gave the primitives; [4.3] the motion tokens and
+  the progress-bar reservation. During consultation the engineer raised
+  an out-of-flow need: the script should be downloadable as a file — a
+  .png or a .pdf (a .txt is unopenable on Android phones) — settled as
+  the emergent [4.4]-A.6 (print-to-PDF). What remained open: the
+  section order; the script's display shape; the purpose hints; the
+  recording guidance; the script's data source; the download; the
+  upload form (the input, the stage select, the consent, the size
+  check, the progress); the sample list; the count display; the empty
+  state; the calibrate button's rules; the trigger wiring; the progress
+  display; the terminal handling; the state display; the stale reason;
+  the boundary; the reserved shapes.
+
+Suggestions (if any)
+  A.1 section order : script → upload → list → calibration (chosen) /
+                      upload first / two columns / sub-tabs
+  A.2 script shape  : one collapsible card; five stages as headings
+                      (chosen) / a stepper / always visible / a modal
+  A.3 stage hints   : heading + a one-line purpose hint (chosen) /
+                      headings only / no headings
+  A.4 guidance      : a one-line instruction (chosen) / a tips block /
+                      none / a modal tutorial
+  A.5 data source   : a typed SCRIPT_STAGES constant in core/
+                      constants.ts (chosen) / a script.txt asset / a
+                      separate module
+  A.6 download      : print-to-PDF (chosen) / .txt via Blob / .png via
+                      a canvas / .pdf via a lib (reserved) / nothing
+  B.1 file input    : a native input through the Input primitive
+                      (chosen) / + drag-and-drop (reserved) / a custom
+                      picker / a raw input
+  B.2 stage select  : an optional select, default "—" (chosen) /
+                      auto-filled / not offered / required
+  B.3 consent       : none — the server sets "self" (chosen) / a note /
+                      a checkbox
+  B.4 size check    : the Input error slot on selection + a disabled
+                      button (chosen) / server-only / a warning only
+  B.5 upload        : a loading button, no percentage (chosen) / XHR
+    progress          with a percentage (reserved) / a fake progress
+  B.6 sample rows   : the manifest fields; no playback; no delete
+                      (chosen) / + playback / + delete / filename only
+  B.7 count display : the header owns it; the tab's hint says what
+                      remains (chosen) / also in the tab / tab-only
+  B.8 empty state   : the ViewState empty state; the script expanded;
+                      the button disabled (chosen) / hide the list / a
+                      welcome modal
+  C.1 button rules  : disabled + a hint; the label flips (chosen) /
+                      disabled no hint / always enabled / hide
+  C.2 trigger       : the store action startCalibration(profileId)
+                      (chosen) / the component calls the bridge / both
+  C.3 progress      : phase + percentage + a static bar (chosen) / a
+                      bar only / a spinner / a toast
+  C.4 terminal      : invalidation on completed; a banner on failed;
+                      the record retained, cleared on dismissal
+                      (chosen) / a toast / auto-dismiss / a log
+  C.5 state display : a Badge in the block + the reason + the label
+                      (chosen) / a badge only / a richer panel /
+                      header-only
+  C.6 stale reason  : a static line (chosen) / both model names / none
+  D.1 boundaries    : not the contract, the store, the schema, the tab
+                      bar, the primitives, the motion, the routes, the
+                      script text (chosen) / the upload transport /
+                      the validation
+  D.2 reserved      : browser recording, the consent checkbox, sample
+                      delete, per-sample playback, a coverage view,
+                      drag-and-drop, an upload percentage, a one-click
+                      PDF (chosen) / build now / name nothing
+
+Recommendation
+  Adopt the chosen items. The tab reads in the pipeline order (script →
+  upload → list → calibration); the script is one collapsible card
+  expanded by default, the five stages as headings with one-line
+  purpose hints, a copy affordance and a print-to-PDF button (A.6.1 —
+  a @media print block hides the chrome, flips to light, lays out the
+  script; the browser's dialog saves the PDF). The script is a typed
+  SCRIPT_STAGES constant. The upload form is the Input primitive's file
+  variant (accept="audio/*"), an optional stage select, no consent UI
+  ("self" server-side), the size check in the error slot, a loading
+  button. The sample list shows the manifest fields; the header owns
+  the "3 of 5" count; the empty state is the ViewState wrapper's. The
+  calibrate button is disabled with a hint and a flipping label; the
+  store action startCalibration(profileId) does the rest; the progress
+  block is phase + percentage + a static bar; on terminal — the
+  invalidation on completed, a banner on failed; the state is a badge
+  beside the button with a static stale reason. The boundaries are
+  clean; the reserved shapes are named.
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations across the four
+  parts and the emergent A.6 ([4.4]-A.1.1, A.2.1, A.3.1, A.4.1,
+  A.5.1, A.6.1, B.1.1, B.2.1, B.3.1, B.4.1, B.5.1, B.6.1, B.7.1,
+  B.8.1, C.1.1, C.2.1, C.3.1, C.4.1, C.5.1, C.6.1, D.1.1, D.2.1).
+  Reason : filters — the helper-never-a-gate posture ([2.1]-A.4.1);
+  the server is authoritative (the client size check only); the store
+  owns the subscription; the primitives from [4.2] are used; no motion
+  beyond [4.3]; the phone-recording reality (the print-to-PDF download
+  is dependency-free and phone-openable); learner-legibility.
+
+Contribution to pipeline
+  Phase 4 (frontend) — the calibration flow: the Samples tab's
+  internals (the script display, the upload form, the sample list, the
+  calibration block).
+
+Expected output
+  A complete calibration-flow design — the section order, the script
+  card (the stages, the hints, the guidance, the data source, the
+  print-to-PDF download), the upload form, the sample list, the count
+  display, the empty state, the calibrate button's rules, the trigger
+  wiring, the progress display, the terminal handling, the state
+  display, the stale reason, the boundaries, the reserved shapes.
+  Handles [4.4]-A.1 … [4.4]-D.2 for citation.
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — The tab layout & the script display
+
+  [4.4]-A.1.1   Section order: script → upload → sample list →
+                calibration.
+  [4.4]-A.2.1   The script: one collapsible "Recording script" card,
+                expanded by default; the five stages as sub-headings in
+                one scroll; a copy affordance.
+  [4.4]-A.3.1   Stage heading + a one-line purpose hint.
+  [4.4]-A.4.1   One-line recording guidance above the upload form:
+                "Record the script with any recorder (phone, etc.),
+                then upload the file below."
+  [4.4]-A.5.1   The script data source: a typed SCRIPT_STAGES object
+                in frontend/core/constants.ts — { key, heading, hint,
+                text }[].
+  [4.4]-A.6.1   The script download — PRINT-TO-PDF: a "Print / Save as
+                PDF" button in the card header calls window.print(); a
+                @media print block hides the shell + tabs + other
+                cards, flips to light, lays out the script cleanly; the
+                browser dialog offers "Save as PDF" (desktop and
+                Android Chrome). No dependency. The card's copy
+                affordance (A.2.1) covers the text-only case. A true
+                one-click PDF via a library is reserved (D.2.1).
+
+Part B — The upload form & the sample list
+
+  [4.4]-B.1.1   A native <input type="file" accept="audio/*"> through
+                the Input file variant; the selected filename + size
+                shown; no drag-and-drop.
+  [4.4]-B.2.1   An optional stage select — "Stage (optional)", the five
+                stages + "—" (none); default "—".
+  [4.4]-B.3.1   No consent UI at self-consumption — the server fills
+                "self" ([2.1]-C.3.1); the checkbox is reserved
+                (commercial).
+  [4.4]-B.4.1   The client size check: on selection, file.size > cap →
+                the Input's error slot shows "File too large (max
+                50 MB)"; the upload button disabled; no call is made;
+                the server 413 is the backstop.
+  [4.4]-B.5.1   Upload progress: no percentage — a loading button;
+                a percentage is reserved (an XHR path).
+  [4.4]-B.6.1   The sample-list rows: the source filename, duration,
+                sample rate, the stage (if set), the processed
+                timestamp — no playback, no delete (no routes).
+  [4.4]-B.7.1   The workspace header owns the "3 of 5" count
+                ([4.1]-B.3.1); the calibration block's hint says what
+                remains ("2 more samples to calibrate").
+  [4.4]-B.8.1   The empty state: the ViewState wrapper's empty state;
+                the script card expanded; the calibrate button disabled
+                with its hint.
+
+Part C — The calibration trigger, progress & state display
+
+  [4.4]-C.1.1   The calibrate button: disabled + a hint line beneath
+                ("Need 2 more samples" / "Calibration running…") when
+                not applicable; enabled otherwise; label "Calibrate"
+                when uncalibrated / stale, "Re-calibrate" when
+                calibrated.
+  [4.4]-C.2.1   The trigger: the button calls the store action
+                startCalibration(profileId); the store owns the rest
+                ([3.3]-C.2.1).
+  [4.4]-C.3.1   The progress display: an inline block — the phase name,
+                the percentage as text, a simple bar whose width = the
+                percentage (no animation — the [4.3]-C.2.1 reservation
+                stands); read from the jobs map for this profile's
+                running calibration job.
+  [4.4]-C.4.1   Terminal handling: on completed → the store's
+                invalidation refetches the detail → the state display
+                flips; on failed → the error banner (code + message)
+                from the job record; clears on dismissal or the next
+                trigger.
+  [4.4]-C.5.1   The state display: a Badge in the calibration block —
+                uncalibrated (muted) · calibrated (success) · stale
+                (warning) — plus the stale reason line and the button
+                label; the workspace header's badge is the at-a-glance.
+  [4.4]-C.6.1   The stale reason: a static one-line reason — "The
+                model changed since this profile was calibrated." No
+                derivation in the UI ([3.3]-B.4.1).
+
+Part D — Boundaries & reserved shapes
+
+  [4.4]-D.1.1   [4.4] is not the capture contract or the acceptance
+                rules ([2.1]); not the store ([3.3]); not the job
+                record schema ([3.4]); not the tab bar or the workspace
+                header ([4.1]); not the primitives ([4.2]); not the
+                motion ([4.3]); not the routes ([3.1]); not the
+                script's text content ([2.1]-C.2.1). The tab composes
+                the primitives, calls the store, reads the jobs map.
+  [4.4]-D.2.1   Reserved, not built: browser recording (MediaRecorder
+                — HTTPS / commercial, [2.1]-A.1.2); the consent
+                checkbox (commercial, [2.1]-C.3.1); sample delete (no
+                route); per-sample playback (no route); the fine-tune
+                coverage view (with the GPU branch, [2.3]-D.3.1);
+                drag-and-drop; an upload percentage (an XHR path); a
+                one-click PDF via a library (A.6.4).
+
+Teaching captured (not decisions)
+
+  The helper-never-a-gate posture (A.2)
+    [2.1]-A.4.1 settled the script as a HELPER, not a gate — the user
+    records whatever they want; the calibration accepts any uploaded
+    clip. The display shape must not imply a required order: a STEPPER
+    (A.2.2 — one stage at a time, next/prev) would read as "you must
+    record each stage in order", which [2.1]-A.4.1 explicitly rejected
+    ("staged progressive only — overkill for embedding"). The
+    collapsible card (A.2.1) shows all five stages as headings in one
+    scroll — the progression is visible, the order is not enforced.
+    The one-line purpose hints (A.3.1) explain the progression the user
+    is being asked to record — the fine-tune branch needs phonetic
+    coverage ([2.1]-A.4.1's corrected phrasing: unnecessary for
+    embedding; designed for fine-tune).
+
+  The recording reality (A.4, A.6)
+    The browser cannot record — getUserMedia is blocked over LAN HTTP
+    ([2.1]-A.0). So the user reads the script from the screen, records
+    locally on their own device (usually a phone), then uploads. The
+    one-line instruction (A.4.1) says exactly that — a user looking for
+    a record button would find none. And the script must travel to the
+    phone: the engineer raised the need out of flow — a downloadable
+    file. The .txt observation is the key constraint: Android file
+    managers often have no default handler for .txt — the file lands in
+    Downloads and confuses. What the phone needs is a READABLE document
+    — a PDF opens in any viewer, zoomable, printable. The print-to-PDF
+    (A.6.1) is the dependency-free answer: a button in the card header
+    calls window.print(); a @media print block hides the shell + tabs
+    + other cards, flips to light (a dark sheet printed is a black
+    page), and lays out the script cleanly. The browser's own dialog
+    offers "Save as PDF" — desktop and Android Chrome both. No library,
+    no canvas, no blob. The copy button already in the card (A.2.1)
+    covers the text-only case (paste into Notes). A true one-click PDF
+    via jsPDF/pdf-lib is the reserved shape if the print dialog ever
+    feels like too many steps.
+
+  The size check is the client's only validation (B.4)
+    [2.1]-C.4.1 settled that the client checks SIZE ONLY — duration,
+    format, RMS and the CapabilitySet tightening are the server's
+    ([2.1]-A.3.1). The UI shows the one check it owns: on file
+    selection, file.size > cap → the Input's error slot shows the
+    message, the upload button disables, no call is made. The server's
+    two-layer enforcement ([3.1]-C.2.1 — Content-Length + a capped
+    streamed read) stays the backstop. The error slot is the
+    primitive's own surface ([4.2]-B.3.1) — not a bespoke banner.
+
+  No upload percentage — and why (B.5)
+    The wrapper is fetch-based ([3.2]-A.3.1); fetch has no
+    upload-progress event (XHR does). A percentage would need a second
+    transport path — bypassing the wrapper for one call. For a few-MB
+    upload the wait is short; a loading button is enough. A percentage
+    is reserved (an XHR path) if uploads ever grow.
+
+  The header owns the count; the tab owns the hint (B.7)
+    [4.1]-B.3.1 put "3 of 5" in the workspace header — one place, at-
+    a-glance. Repeating it inside the tab would be a second count. The
+    calibration block's disabled hint instead says what REMAINS ("2
+    more samples to calibrate") — the action-oriented number, derived
+    from samples_required ([3.3]-B.3.1) minus the sample count. One
+    count in the header; one hint at the button.
+
+  The button's hint is the difference between a dead button and a
+  guided one (C.1)
+    A disabled button with no explanation makes the user guess. The
+    hint line beneath says why: "Need 2 more samples" (the count gate,
+    [2.3]-A.3.1) or "Calibration running…" (a job queued/running for
+    this profile — the 409's client-side reflection, [2.3]-B.5.1). The
+    label flips: "Calibrate" when uncalibrated or stale, "Re-calibrate"
+    when calibrated ([2.2]-B.3.1 — manual re-calibration is offered).
+    The user never hits a 409 by surprise.
+
+  The store owns the subscription; the button calls one action (C.2)
+    [3.3]-C.2.1 settled that the store action calls the trigger,
+    receives the job_id, calls subscribeJob and writes the jobs map.
+    The button's handler is one call — startCalibration(profileId). A
+    component that called the bridge directly would duplicate the
+    subscription logic and could lose it on unmount.
+
+  The progress bar is static — the [4.3] reservation stands (C.3)
+    [4.3]-C.2.1 reserved a progress-bar ANIMATION. A bar whose width is
+    set to the percentage, with no transition, is a visual — not the
+    reserved motion. The phase name + the percentage text + the bar;
+    the number does the talking; the bar is the glance. If a smooth
+    bar is ever wanted, the [4.3] reservation is the shape.
+
+  The terminal record is the source (C.4)
+    [3.3]-C.3.1 retained the terminal record in the jobs map (status,
+    error?, output_id?). On completed, the store's invalidation
+    ([3.3]-B.2.1) refetches the profile detail — the state display
+    flips to calibrated. On failed, the banner reads the record's code
+    + message. The record stays until the user dismisses it or
+    triggers the next calibration — a toast would be context-free and
+    gone too soon.
+
+  The stale reason is static — the derivation stays backend-side (C.6)
+    [2.4]-A.3.1 — staleness is the backend's comparison of
+    voice_ref_model vs the active model; [3.3]-B.4.1 — the client
+    READS the state, it does not derive it. The stale badge needs one
+    line of explanation: "The model changed since this profile was
+    calibrated." A UI that compared the two model names itself would
+    be a second implementation of the same rule — and could disagree
+    with the backend gate. (Showing both model names — C.6.2 — reads
+    two store fields, not a re-derivation; a harmless enhancement if
+    ever preferred.)
+
+  The sample list shows what the manifest carries — no playback, no
+  delete (B.6)
+    [2.1]-B.5.1's manifest entry has id, source, duration,
+    sample_rate, processed_at, stage?, consent. The row shows the
+    metadata the UI already has. A play control would need a
+    GET /samples/{id}/audio route; a delete button a DELETE route —
+    neither exists ([3.1]-A.1.1). The row is the manifest; the routes
+    that would extend it are reserved shapes.
+
+  The boundary (D.1)
+    [4.4] is the Samples tab's internals. The capture contract and the
+    acceptance rules are [2.1]'s — the UI shows the outcome. The store
+    is [3.3]'s — the component calls actions. The job record schema is
+    [3.4]'s. The tab bar, the workspace header and the tab-state
+    switch are [4.1]'s. The primitives, the tokens and the ViewState
+    wrapper are [4.2]'s. The motion tokens are [4.3]'s. The routes are
+    [3.1]'s. The script's text content is [2.1]-C.2.1's. A decision
+    here that looks like a validation is [2.1]'s; one that looks like
+    a transport is [3.2]'s.
+
+  Cross-references (as applied)
+    - [2.1]-A.1.2 — upload only — A.4.1, A.6.1
+    - [2.1]-A.4.1 — the script; a helper, not a gate — A.2.1, A.3.1
+    - [2.1]-C.1.2 / C.2.1 / C.3.1 / C.4.1 — the capture contract;
+      the static script constant; the reserved consent; the client
+      size check — A.5.1, B.2.1, B.3.1, B.4.1
+    - [2.2]-B.1.1 / B.3.1 — the state machine; auto-stale — C.5.1,
+      C.1.1
+    - [2.3]-A.3.1 / B.1.1 / B.3.1 / B.5.1 / C.2.1 / C.3.1 — the gate;
+      the job id; the phases; the 409; the success / failure — C.1.1,
+      C.2.1, C.3.1, C.4.1
+    - [2.4]-A.3.1 — the staleness comparison — C.6.1
+    - [3.1]-A.1.1 — the routes — B.6.1
+    - [3.1]-C.2.1 — the size cap enforced twice server-side — B.4.1
+    - [3.2]-A.5.1 — the upload function; the file input in web/ — B.1.1
+    - [3.3]-A.2.1 — ephemeral form state — B.5.1
+    - [3.3]-B.2.1 / B.3.1 / B.4.1 — the invalidation; the
+      samples_required; the staleness read — B.7.1, C.4.1, C.6.1
+    - [3.3]-C.1.1 / C.2.1 / C.3.1 — the jobs map; the subscription
+      wiring; the terminal record — C.2.1, C.3.1, C.4.1
+    - [4.1]-A.4.1 — the default tab rule — B.8.1
+    - [4.1]-B.3.1 — the Samples tab; the header's "3 of 5" — A.1.1,
+      B.7.1, C.5.1
+    - [4.1]-B.4.1 — the ViewState wrapper — B.8.1
+    - [4.2]-B.3.1 — the primitives — B.1.1, B.4.1, C.5.1
+    - [4.3]-C.2.1 — the progress-bar animation reserved — C.3.1
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - [4.5] the synthesis flow — the Synthesize and Outputs tabs'
+    internals
+  - [4.6] the language scope representation
+  - devTracker — the tab's components (the script card, the upload
+    form, the sample list, the calibration block); the SCRIPT_STAGES
+    constant; the @media print block; the print-button handler
+  - Commercial phase — browser recording; the consent checkbox; sample
+    delete; per-sample playback; the fine-tune coverage view;
+    drag-and-drop; an upload percentage; a one-click PDF
+  - Tick [4.4] (writeup accepted) — pending user confirm
+  - Tick 0.1–0.8 + 1.1 + 1.2 + 1.3 + 2.1 + 2.2 + 2.3 + 2.4 + 2.5 +
+    2.6 + 3.1 + 3.2 + 3.3 + 3.4 + 4.1 + 4.2 + 4.3 — still pending
+    user confirm
+
+================================================================================
+END OF [4.4] CALIBRATION FLOW UI
+================================================================================
