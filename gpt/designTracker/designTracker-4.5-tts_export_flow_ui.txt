@@ -1,0 +1,877 @@
+================================================================================
+[4.5] — TTS & EXPORT FLOW UI
+companion writeup to designTracker [4.5]
+================================================================================
+
+WHAT
+  IDENTITY
+    The Synthesize and Outputs tabs' internals — the text form, the
+    format selector, the seed posture, the synthesize button's rules,
+    the progress block, the result panel (player, download, transcode),
+    the output list (rows, per-row actions, ordering, empty state), the
+    boundaries and the reserved shapes. The content [4.1]-B.3.1 handed
+    to [4.5]; the tab bar, the workspace header and the tab-state switch
+    stay [4.1]'s.
+  SCOPE
+    Includes: the Synthesize tab's section order; the text input
+    (textarea + character counter); the format selector (MP3 default,
+    OGG/Vorbis); the seed posture (no seed UI — deterministic default);
+    the synthesize button's rules (the state gate, the text gate, a
+    running job — disabled + hint line); the language posture; the
+    progress block (phase name + spinner — no percentage); the terminal
+    handling; the player (native <audio controls>); the download (blob
+    route); the transcode affordance (the route gap surfaced — an
+    appendium to [3.1]); the Outputs tab's row fields, per-row actions,
+    ordering, empty state; the boundaries; the reserved shapes.
+    Excludes: the synthesis contract ([2.5]); the encoding ([2.6]); the
+    routes and the error body ([3.1]); the bridge ([3.2]); the store
+    ([3.3]); the job record schema ([3.4]); the tab bar / workspace
+    header ([4.1]); the primitives / tokens ([4.2]); the motion
+    ([4.3]); the Samples tab ([4.4]); the language scope representation
+    ([4.6]).
+  QUESTION
+    Given that [2.5] settled the synthesis contract (text/voice_ref/
+    seed?, the text gate, the state gate, phase-names-only progress,
+    the gate failure), that [2.6] settled the encoding (MP3 + OGG/Vorbis,
+    the canonical WAV master, the cached transcode, the ExportResult),
+    that [3.1] settled the routes (POST /synthesize, GET /outputs/
+    {output_id}, GET /profiles/{id}/outputs), that [3.2]-A.6.1 settled
+    the playback/download split (outputUrl in core; the <audio> and the
+    blob download in web/), and that [4.1]-B.3.1 handed the two tabs'
+    content to [4.5] — what exactly do the Synthesize and Outputs tabs
+    contain, and what does each element show and do?
+  SETTLED FORM
+    Part A — the Synthesize tab reads in the pipeline order (form →
+    button → progress → result); a textarea + character counter "N /
+    MAX" (danger colour when over); a radio pair — MP3 (default) and
+    OGG/Vorbis; no seed UI; the button disabled + a hint line per
+    condition; no language UI (English assumed, the server gate).
+    Part B — the progress block: the phase name + the spinner (no
+    percentage, no bar); the terminal handling: on completed → the
+    result panel (player + download + format label), on failed → the
+    error banner; a native <audio controls> with src = outputUrl(id);
+    a download button (fetch → blob → object URL); a transcode route
+    (POST /outputs/{output_id}/transcode — a [3.1] appendium) with the
+    affordance in the result panel and per row.
+    Part C — the Outputs tab's rows: a format badge + duration + size
+    (the ExportResult fields; no timestamp); per row: a play toggle (an
+    inline <audio>, one at a time) + a download button (+ the transcode
+    button); newest first (server-side mtime); the ViewState empty
+    state.
+    Part D — the tabs compose the primitives, call the store, read the
+    jobs map; reserved: streaming, a chunking UI, a seed toggle, bitrate
+    knobs, batch/zip, an outputs table, a row timestamp.
+
+
+WHY
+  DEMAND
+    [4.1]-B.3.1 gave the workspace three tabs — Samples (→ [4.4]),
+    Synthesize (→ [4.5]), Outputs (→ [4.5]) — and left the last two's
+    internals open. [2.5] settled the synthesis contract in full; [2.6]
+    the encoding; [3.1]-A.1.1 the routes; [3.2]-A.6.1 the playback /
+    download split (the outputUrl builder in core; the <audio> and the
+    blob download in web/); [3.3] the jobs map and the terminal record
+    (the full ExportResult — [3.4]-C.4.1); [3.3]-B.2.1 the invalidation
+    after a synthesis terminal. [4.4] (just settled) set the patterns —
+    the section order, the disabled + hint-line button, the badge
+    beside the action, the header-owns-the-count rule. What remained
+    open: the form's presentation (the textarea, the counter, the
+    format selector, the seed question, the button's rules, the
+    language posture); the progress display (phase names only — no
+    percentage); the terminal handling and the result panel; the
+    player; the download; the transcode affordance — WHICH SURFACED A
+    ROUTE GAP ([2.6]-C.4.1 said "a short transcode-only job or a sync
+    call — [3.4]/[3.1] decide"; neither had decided, and [3.1]-A.1.1's
+    catalogue has no transcode route); the Outputs tab's rows, actions,
+    ordering, empty state; the boundaries; the reserved shapes.
+  OBJECTIVE TIE
+    0.1 obj.3 (TTS audio; export in open formats — the Synthesize tab
+    is the user's side of that); obj.5 (simple GUI — one tab, one flow,
+    guidance before the act); obj.6 (the aesthetic applied, not
+    re-decided); obj.13 (local-first — the native player, the blob
+    download, no CDN).
+  IF UNDECIDED
+    The form is improvised — the counter missing, the over-length text
+    hits a 400; the format selector hidden in a dropdown (OGG
+    unreachable); a seed field nobody can fill; the button is a dead
+    button with no hint; the progress bar is invented (0 → 100 for a
+    single-pass model); the player is a custom build with state bugs; the
+    download is an <a download> that the dev cross-origin ignores; the
+    transcode promise ("re-exports never re-synthesize") has no
+    affordance and no route — the user re-synthesises for every format
+    change; the Outputs tab has no ordering, no timestamp (the record
+    has none), no empty state; the boundary with [4.4]'s patterns is a
+    negotiation.
+  FILTERS
+    (a) the contract is fixed ([2.5], [2.6]) — the UI invents nothing;
+    (b) honesty about progress — phase names only, no invented
+    percentage ([2.5]-B.3.1); (c) the promise from [2.6]-C.2.1
+    ("re-exports never re-synthesize") needs a route + an affordance;
+    (d) the <audio> and the blob download stay in web/ ([3.2]-A.6.1);
+    (e) the primitives from [4.2] are used, not re-invented; (f) no
+    motion beyond [4.3]; (g) the [4.4] patterns are followed — one
+    look, one behaviour; (h) learner-legibility.
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [1.3]-B.4.1 — determinism: default seed, optional seed, the flag
+    - [2.5]-A.1.1 — the request: text, voice_ref, seed? — no extra
+      fields
+    - [2.5]-A.2.1 — the API resolves profile_id → load_voice_reference;
+      synthesis is profile-agnostic
+    - [2.5]-A.3.1 — the text gate: non-empty, the max-length constant,
+      the language gate per CapabilitySet.languages
+    - [2.5]-A.4.1 — the state gate: refuse uncalibrated and stale
+    - [2.5]-B.3.1 — progress: phase names only — validating → loading
+      model → synthesising → validating output → done; no invented
+      percentages
+    - [2.5]-C.2.1 — the validation gate's home is [2.5]
+    - [2.5]-C.3.1 — the gate's three checks; [2.5]-C.4.1 — the gate
+      failure → InferenceRuntimeError
+    - [2.5]-C.5.1 — determinism as settled; nothing added
+    - [2.5]-D.1.1 — language: the gate reads CapabilitySet.languages;
+      the language field reserved
+    - [2.5]-D.2.1 — long text: the max-length constant is the guard;
+      chunking reserved
+    - [2.5]-D.3.1 — streaming: not now, not shaped
+    - [2.6]-A.1.1 — the export set: MP3 + OGG/Vorbis
+    - [2.6]-A.3.1 — the default format: MP3
+    - [2.6]-A.4.1 — the parameters as constants (MP3 bitrate, OGG
+      quality)
+    - [2.6]-B.2.1 — the filename <output_id>.<ext>
+    - [2.6]-C.1.1 — the ExportResult: output_id, path, format,
+      sample_rate, duration_s, size_bytes
+    - [2.6]-C.2.1 — the canonical WAV master; a non-WAV request is a
+      cached transcode; re-exports never re-synthesize
+    - [2.6]-C.3.1 — [3.1] serves the file
+    - [2.6]-C.4.1 — the encode is the tail of the synthesis job; a
+      later format request is a short transcode-only job or a sync call
+      — [3.4]/[3.1] decide
+    - [2.6]-D.3.1 — reserved: additional formats, per-request bitrate
+      knobs, bitrate tiers, an outputs table, batch/zip
+    - [3.1]-A.1.1 — POST /synthesize {profile_id, text, format?, seed?}
+      → job id; GET /outputs/{output_id}; GET /profiles/{id}/outputs
+    - [3.1]-B.3.1 — the error map: 400 invalid_input; 409
+      profile_not_calibrated / profile_stale; 500 inference_runtime_error
+    - [3.2]-A.6.1 — outputUrl(id) in core; the <audio> element and the
+      download anchor in web/; playback via <audio src>; download via
+      fetch → blob → object URL (the download attribute is ignored
+      cross-origin in dev)
+    - [3.3]-B.2.1 — synthesis terminal → refetch the profile's outputs
+    - [3.3]-C.1.1 — the jobs map
+    - [3.3]-C.2.1 — the store action calls the trigger, receives the
+      job_id, calls subscribeJob
+    - [3.3]-C.3.1 — the terminal record retained
+    - [3.4]-B.3.1 — the duplicate rejection is per-profile, per-kind
+    - [3.4]-C.4.1 — the result field: the full ExportResult (synthesis)
+      / null (calibration)
+    - [4.1]-A.4.1 — the default tab = synthesize when the profile is
+      calibrated
+    - [4.1]-B.3.1 — the Synthesize and Outputs tabs
+    - [4.1]-B.4.1 — the ViewState wrapper
+    - [4.2]-B.3.1 — the primitives (Button, Input, Card, Badge)
+    - [4.3] — the motion tokens; the spinner; the static progress bar
+      reservation
+    - [4.4] — the settled patterns: the section order, the disabled +
+      hint-line button, the badge beside the action, the terminal
+      handling, the header-owns-the-count rule
+
+
+HOW
+
+  ── Part A — THE SYNTHESIZE TAB: LAYOUT & INPUT FORM ────────────────────
+
+  A0 — What this tab is for
+    The Synthesize tab is where a calibrated profile gets a text
+    spoken in its cloned voice. [4.1]-B.3.1 named the four elements
+    ("text + format + synthesize + player") and left the internals to
+    [4.5]. The contract is fixed ([2.5], [2.6]) — the UI presents it.
+    The [4.4] patterns carry over: the pipeline order, the disabled +
+    hint-line button, the state badge beside the action.
+
+  A1 — [4.5]-A.1 — Section order
+    [4.1]-B.3.1 gave the tab's content ("text + format + synthesize +
+    player") to [4.5]. [4.4]-A.1.1 set the pattern: the tab reads in
+    the pipeline order. Four sections: the form (text, format), the
+    button, the progress block, the result.
+      A.1.1 Form → button → progress → result (pipeline order) : reads
+        top-down as the flow; the result lands under the button.
+      A.1.2 Result at the top : the newest thing first; the form pushed
+        down.
+      A.1.3 Two columns — form left, result right : a layout constraint
+        on narrow windows.
+      A.1.4 Sub-tabs inside the tab : the [4.1]-B.3.3 rejection
+        repeated.
+    DECIDED: [4.5]-A.1.1 — the pipeline order; one scroll.
+    Rejected: A.1.2, A.1.3, A.1.4.
+
+  A2 — [4.5]-A.2 — The text input
+    [2.5]-A.3.1 settled the text gate — non-empty, a max-length
+    constant, the language gate. [2.5]-D.2.1 — the max-length constant
+    is the guard. [4.2]-B.3.1's Input has a TEXT variant — no textarea.
+    The counter needs to be visible so the user sees the limit before
+    hitting it.
+      A.2.1 A textarea (a local component; the Input family's
+        multi-line sibling) + a character counter "N / MAX" below; the
+        counter turns danger when over; the button disables : the limit
+        is visible; the feedback is immediate.
+      A.2.2 The counter only — the server rejects the over-length text
+        : the user waits for a 400.
+      A.2.3 maxLength attribute — hard-stop at the max : the browser
+        truncates silently; the user cannot see why.
+      A.2.4 No counter — the server is the only gate : a 400 on a
+        surprise.
+    DECIDED: [4.5]-A.2.1 — the counter; the danger colour when over;
+    the button disabled.
+    Rejected: A.2.2, A.2.3, A.2.4.
+
+  A3 — [4.5]-A.3 — The format selector
+    [2.6]-A.1.1 — the export set is MP3 + OGG/Vorbis; [2.6]-A.3.1 —
+    the default is MP3. Two options — a select hides one; a radio pair
+    shows both.
+      A.3.1 A radio pair — MP3 (default) and OGG — both visible : two
+        options, both seen; no dropdown.
+      A.3.2 A select dropdown : one click more; hides the alternative.
+      A.3.3 No selector — always MP3 : the OGG option unreachable.
+    DECIDED: [4.5]-A.3.1 — a radio pair; MP3 pre-selected; labels name
+    the codec (OGG/Vorbis).
+    Rejected: A.3.2, A.3.3.
+
+  A4 — [4.5]-A.4 — The seed field
+    [1.3]-B.4.1 — deterministic by default: a fixed default seed; an
+    optional explicit seed: int in SynthesisRequest for variation;
+    CapabilitySet.deterministic declares the level. [2.5]-C.5.2
+    rejected "a UI-exposed variation toggle" as "a UI feature — [4.5]".
+    The request already carries seed? ([2.5]-A.1.1). The UI question is
+    now: expose it or not?
+      A.4.1 No seed UI — the default (deterministic); a re-synthesis of
+        the same text gives the same audio : determinism is a feature
+        (reproducible outputs); variation reserved.
+      A.4.2 A "Variation" checkbox — checked → a random seed is sent :
+        every re-synthesis differs; no way back to the exact same
+        audio.
+      A.4.3 A numeric seed field : expert-level; most users have no
+        seed to enter.
+      A.4.4 Both : maximal control; two controls for one capability.
+    DECIDED: [4.5]-A.4.1 — no seed UI at self-consumption; the
+    deterministic default stands; a "Variation" toggle is the reserved
+    shape.
+    Rejected: A.4.2 (reserved), A.4.3, A.4.4.
+
+  A5 — [4.5]-A.5 — The synthesize button's rules
+    [2.5]-A.4.1 — refuse uncalibrated and stale before any model work;
+    [2.5]-A.3.1 — the text gate; [3.4]-B.3.1 — a second synthesis for
+    the same profile while queued/running → 409. [4.4]-C.1.1 set the
+    pattern: disabled + a hint line; the label reflects the state.
+      A.5.1 Disabled + a hint line beneath for each condition —
+        "Calibrate this profile first" (uncalibrated / stale) ·
+        "Synthesis running…" (a job queued / running for this profile)
+        · "Text is empty" / "Text is too long" (the text gate); enabled
+        otherwise : a dead button never happens; the hint says why.
+      A.5.2 Disabled, no hint : the user guesses.
+      A.5.3 Always enabled — the server rejects → the banner : a 409 /
+        400 for a predictable state.
+      A.5.4 Hide the button when not applicable : the action
+        disappears.
+    DECIDED: [4.5]-A.5.1 — the hint line; the [4.4]-C.1.1 pattern; the
+    409 never arrives by surprise.
+    Rejected: A.5.2, A.5.3, A.5.4.
+
+  A6 — [4.5]-A.6 — The language posture
+    [2.5]-D.1.1 — the gate reads CapabilitySet.languages; a language
+    field is reserved (default English); the gate is at the API
+    boundary. The app is English-only now ([0.1] obj.4).
+      A.6.1 Nothing shown — English is assumed; the server gate is the
+        backstop : no clutter; nothing to explain.
+      A.6.2 A static "English" badge in the form : says what is
+        assumed; one label.
+      A.6.3 A language selector from CapabilitySet.languages : the
+        reserved field gets a UI it does not need yet.
+    DECIDED: [4.5]-A.6.1 — nothing shown; the reserved field stays
+    reserved; a badge is optional.
+    Rejected: A.6.2, A.6.3.
+
+  ── Part B — THE SYNTHESIZE TAB: PROGRESS, RESULT & PLAYBACK ────────────
+
+  B1 — [4.5]-B.1 — The progress block
+    [2.5]-B.3.1 — phase names only: validating → loading model →
+    synthesising → validating output → done; NO INVENTED PERCENTAGES
+    (a single-pass model). [3.4]-C.2.1 — the record carries phase +
+    progress (0–100) — for synthesis the progress is not meaningful.
+    [4.4]-C.3.1's progress block had a percentage (calibration is
+    per-sample); synthesis is not.
+      B.1.1 The phase name + the spinner (the ViewState loading
+        pattern) — no percentage, no bar : honest: the model gives no
+        countable progress.
+      B.1.2 The phase name + a bar (0–100 from the record) : a bar
+        that jumps 0 → 100 — invents precision.
+      B.1.3 The spinner only : no phase — the user cannot see where it
+        is.
+      B.1.4 The phase name only : a static text with no sign of life.
+    DECIDED: [4.5]-B.1.1 — the phase name + the spinner; no
+    percentage; the [2.5]-B.3.1 phases.
+    Rejected: B.1.2, B.1.3, B.1.4.
+
+  B2 — [4.5]-B.2 — The terminal handling
+    [3.4]-C.4.1 — the result field = the full ExportResult (output_id,
+    path, format, sample_rate, duration_s, size_bytes); [3.3]-C.3.1 —
+    the terminal record retained; [3.3]-B.2.1 — synthesis terminal →
+    refetch the profile's outputs. [4.4]-C.4.1 set the pattern.
+      B.2.1 On completed → the result panel: the player + the download
+        + the format label; on failed → the error banner (code +
+        message) from the record; the record retained until dismissal
+        or the next trigger : the record is the source.
+      B.2.2 A toast on terminal : context-free; disappears.
+      B.2.3 Auto-dismiss on terminal : the output link gone before it
+        is read.
+      B.2.4 A permanent log : no [3.4] record retained that way.
+    DECIDED: [4.5]-B.2.1 — the result panel on completed; the banner on
+    failed; the record retained.
+    Rejected: B.2.2, B.2.3, B.2.4.
+
+  B3 — [4.5]-B.3 — The player
+    [3.2]-A.6.1 — playback is <audio src={outputUrl(id)}> (the element
+    fetches); the <audio> lives in web/. [4.2] gave no player
+    primitive.
+      B.3.1 A native <audio controls> element with src =
+        outputUrl(output_id) : native controls; no dependency; no
+        custom state.
+      B.3.2 A custom player (play / pause / seek) : a UI to build and
+        maintain; no gain.
+      B.3.3 No player — download only : the user must download to hear
+        it.
+    DECIDED: [4.5]-B.3.1 — the native element; the browser's controls;
+    the outputUrl builder in core.
+    Rejected: B.3.2, B.3.3.
+
+  B4 — [4.5]-B.4 — The download
+    [3.2]-A.6.1 — the download is fetch → blob → object URL → <a
+    download> (the download attribute is ignored cross-origin in dev);
+    [2.6]-B.2.1 — the file is <output_id>.<ext>; the Content-Disposition
+    name is [3.1]'s choice.
+      B.4.1 A download button — fetch → blob → object URL → anchor;
+        the filename <output_id>.<ext> (matching [2.6]-B.2.1) : works
+        in both modes; the filename matches the server's.
+      B.4.2 A plain <a download href={outputUrl}> : the dev cross-origin
+        ignores the attribute — the browser navigates instead.
+      B.4.3 No download — the player only : the export requirement
+        ([0.1] obj.3) unmet.
+    DECIDED: [4.5]-B.4.1 — the blob route; the filename from the
+    ExportResult; the download attribute honoured.
+    Rejected: B.4.2, B.4.3.
+
+  B5 — [4.5]-B.5 — The transcode affordance (A ROUTE GAP SURFACED)
+    [2.6]-C.2.1 — the job always writes the canonical WAV master; a
+    non-WAV request is a cached transcode from it; "re-exports never
+    re-synthesize". [2.6]-C.4.1 — "a later format request is a short
+    transcode-only job or a sync call — [3.4]/[3.1] decide". NEITHER
+    HAS DECIDED — [3.1]-A.1.1's catalogue has no transcode route. So a
+    "convert to the other format" action needs a route that does not
+    exist. The gap surfaced during this subsection's consultation.
+      B.5.1 A TRANSCODE ROUTE — an appendium to [3.1]: POST /outputs/
+        {output_id}/transcode {format} → sync, returns the new
+        ExportResult (same output_id, new extension — [2.6]-C.2.1's
+        cache); the affordance in the result panel AND per row : the
+        "re-exports never re-synthesize" promise is honoured; ffmpeg
+        is sub-second — no job machinery.
+      B.5.2 No route, no affordance — to get the other format the user
+        re-synthesises : one model inference wasted per format change;
+        contradicts [2.6]-C.2.1's promise.
+      B.5.3 A transcode job (queued) : the job machinery for
+        sub-second work.
+      B.5.4 The affordance in the result panel only : the Outputs tab's
+        older rows cannot be converted.
+    DECIDED: [4.5]-B.5.1 — the route + the affordance (result panel +
+    per row); a sync call; an appendium to [3.1] (produced alongside
+    this writeup — [3.1] appendium A2).
+    Rejected: B.5.2, B.5.3, B.5.4.
+
+  ── Part C — THE OUTPUTS TAB: THE LIST & ACTIONS ────────────────────────
+
+  C1 — [4.5]-C.1 — The row fields
+    [2.6]-C.1.1 — the ExportResult carries output_id, path, format,
+    sample_rate, duration_s, size_bytes — NO TIMESTAMP. [2.6]-B.2.1 —
+    the dir listing is the index. What does a row show?
+      C.1.1 A format badge + duration + size (the ExportResult fields);
+        no timestamp : the data the record has; the list ordered
+        server-side (C.3).
+      C.1.2 + a timestamp — an appendium adding created_at to the
+        ExportResult ([2.6]-C.1.1) : "when did I make this" is
+        answerable; one field added.
+      C.1.3 Format only : loses the manifest data the UI already has.
+    DECIDED: [4.5]-C.1.1 — the ExportResult fields; no timestamp (the
+    record has none); a timestamp is the additive option if wanted.
+    Rejected: C.1.2 (reserved), C.1.3.
+
+  C2 — [4.5]-C.2 — Per-row actions
+    [3.2]-A.6.1 — playback via <audio src={outputUrl(id)}>, download
+    via blob. [4.5]-B.5 (B.5.1) adds a transcode action. [2.6]-C.1.1's
+    output_id is the stable key.
+      C.2.1 A play toggle (expands a native <audio controls> inline) +
+        a download button (+ the transcode button per B.5.1) : one
+        player at a time; no list of audio elements.
+      C.2.2 An <audio controls> per row always visible : a wall of
+        players.
+      C.2.3 Download only : no playback in the list.
+      C.2.4 Play / download in a row menu : hidden behind a click.
+    DECIDED: [4.5]-C.2.1 — the toggle; one inline player at a time;
+    the download; the transcode per B.5.1.
+    Rejected: C.2.2, C.2.3, C.2.4.
+
+  C3 — [4.5]-C.3 — The ordering
+    The list is the outputs dir ([2.6]-B.2.1); output_id is a UUID (no
+    time — [2.2]-A.1.1's pattern). Ordering is the server's or the
+    client's; no time is in the record.
+      C.3.1 Newest first — the server orders by file mtime : what a
+        user expects; no schema change.
+      C.3.2 Alphabetical by output_id : stable; meaningless order.
+      C.3.3 Insertion order from the route : undefined.
+      C.3.4 No ordering — the dir listing's natural order :
+        unpredictable.
+    DECIDED: [4.5]-C.3.1 — newest first, server-side mtime; the dir
+    listing is the index.
+    Rejected: C.3.2, C.3.3, C.3.4.
+
+  C4 — [4.5]-C.4 — The empty state
+    [4.1]-B.4.1 — the ViewState wrapper; [4.4]-B.8.1 set the pattern.
+      C.4.1 The wrapper's empty state — "No outputs yet — synthesise
+        something on the Synthesize tab" : the prompt says where to go.
+      C.4.2 Hide the list : the tab floats empty with no context.
+      C.4.3 A welcome modal : one more click.
+    DECIDED: [4.5]-C.4.1 — the wrapper's empty state; the prompt points
+    to the Synthesize tab.
+    Rejected: C.4.2, C.4.3.
+
+  ── Part D — BOUNDARIES & RESERVED SHAPES ───────────────────────────────
+
+  D1 — [4.5]-D.1 — What [4.5] is NOT
+    The siblings — [2.5] the synthesis contract, [2.6] the encoding,
+    [3.1] the routes, [3.2] the bridge, [3.3] the store, [3.4] the job
+    record, [4.1] the tab bar, [4.2] the primitives, [4.3] the motion,
+    [4.4] the Samples tab.
+      D.1.1 Not the synthesis contract ([2.5]); not the encoding
+        ([2.6]); not the routes ([3.1]) or the error body; not the
+        store ([3.3]); not the job record schema ([3.4]); not the tab
+        bar / workspace header ([4.1]); not the primitives ([4.2]);
+        not the motion ([4.3]); not the Samples tab ([4.4]); not the
+        language scope ([4.6]) : one home per concern.
+      D.1.2 [4.5] also defines the transcode route : crosses into
+        [3.1] (the appendium).
+      D.1.3 [4.5] also validates the text : the server is authoritative
+        ([2.5]-A.3.1).
+    DECIDED: [4.5]-D.1.1 — the two tabs compose the primitives, call
+    the store, read the jobs map; nothing else.
+    Rejected: D.1.2, D.1.3.
+
+  D2 — [4.5]-D.2 — Reserved shapes
+    Aspect 7 — name the shape, build at the trigger.
+      D.2.1 Reserved, not built: STREAMING ([2.5]-D.3.1 — not shaped);
+        CHUNKED SYNTHESIS UI ([2.5]-D.2.1 — the max-length constant is
+        the guard); a SEED / VARIATION TOGGLE (A.4.1); PER-REQUEST
+        BITRATE KNOBS ([2.6]-D.3.1); BATCH / ZIP ([2.6]-D.3.1); an
+        OUTPUTS TABLE (commercial); a TIMESTAMP ON THE ROW (C.1.2) :
+        shapes named; nothing dormant.
+      D.2.2 Build the variation toggle now : not asked for.
+      D.2.3 Name nothing : a later feature = a redesign.
+    DECIDED: [4.5]-D.2.1 — each reserved item is a component-local
+    addition or a route the API would add first.
+    Rejected: D.2.2, D.2.3.
+
+
+WHERE
+  STAGE
+    Phase 4 — Frontend. The Synthesize and Outputs tabs' internals —
+    the text form, the format selector, the progress block, the result
+    panel (player, download, transcode), the output list.
+  POSITION
+    Phase 4, after [4.1] (the tab structure the content fills), [4.2]
+    (the primitives the tabs compose), [4.3] (the motion tokens),
+    [4.4] (the Samples tab — the patterns carried over); and after all
+    the pipeline subsections that settled the contract ([2.5], [2.6],
+    [3.1], [3.2], [3.3], [3.4]); before [4.6] (the language scope).
+  PREDECESSOR
+    [4.1]-B.3.1 (the Synthesize and Outputs tabs); [4.1]-B.4.1 (the
+    ViewState wrapper); [4.1]-A.4.1 (the default tab rule); [4.2]-B.3.1
+    (the primitives); [4.3] (the motion tokens; the spinner; the
+    progress-bar reservation); [4.4] (the settled patterns — the
+    section order, the disabled + hint-line button, the terminal
+    handling, the badge beside the action); [2.5] (the request, the
+    text gate, the state gate, the phase names, the gate failure);
+    [2.6] (the export set, the default, the master + transcode
+    promise, the ExportResult); [3.1] (the routes; the error map);
+    [3.2]-A.6.1 (the outputUrl / <audio> / blob split); [3.3] (the
+    jobs map; the subscription wiring; the terminal record; the
+    invalidation); [3.4]-C.4.1 (the result field = the full
+    ExportResult); [3.4]-B.3.1 (the per-profile per-kind duplicate
+    rejection); [1.3]-B.4.1 (determinism).
+  SUCCESSOR
+    [4.6] the language scope — the last designTracker subsection;
+    devTracker — the tab components (the text form, the format radio
+    pair, the progress block, the result panel, the player, the
+    download button, the transcode affordance, the output list); the
+    transcode route (the [3.1] appendium A2); the Outputs list's
+    server-side mtime ordering; commercial phase — streaming, a
+    chunking UI, the variation toggle, bitrate knobs, batch/zip, an
+    outputs table, a row timestamp.
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : the profile detail (state, outputs); the jobs
+                         map (the synthesis job's phase); the user's
+                         text, the chosen format, the selected output;
+                         the ExportResult (from the terminal record or
+                         the outputs list); the outputUrl builder.
+  Processing           : render the Synthesize tab's sections in the
+                         pipeline order; the textarea + counter; the
+                         format radio pair; the button's rules; the
+                         progress block (phase + spinner) from the jobs
+                         map; the result panel on completed (the
+                         <audio> + the download + the transcode); the
+                         Outputs tab's rows (the ExportResult fields);
+                         the per-row actions (the play toggle, the
+                         download, the transcode); the blob download.
+  Output               : the rendered tabs; the store calls
+                         (startSynthesis, the invalidation); the
+                         transcode call; the navigations.
+  Software / libraries : React (the components); the [4.2] primitives
+                         (Button, Input, Card, Badge); the [4.2] tokens
+                         + the [4.3] motion tokens; the [3.3] store;
+                         the [3.2] client functions; the native <audio>
+                         element; URL.createObjectURL (the blob
+                         download).
+  Pipeline position    : Phase 4 — frontend — the synthesis & export
+                         flow (the Synthesize and Outputs tabs; the
+                         user's side of [2.5]/[2.6]).
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  [4.1]-B.3.1 gave the Synthesize and Outputs tabs' content to [4.5].
+  [2.5] settled the synthesis contract (the request, the text gate, the
+  state gate, the phase names — no percentage, the gate failure); [2.6]
+  the encoding (the export set, the default, the canonical WAV master +
+  the cached transcode, the ExportResult); [3.1] the routes; [3.2]-A.6.1
+  the playback / download split; [3.3] the jobs map, the terminal
+  record and the invalidation. [4.4] (just settled) set the patterns.
+  What remained open: the form's presentation (the textarea, the
+  counter, the format selector, the seed question, the button's rules,
+  the language posture); the progress display (the phase names only);
+  the terminal handling and the result panel; the player; the
+  download; the transcode affordance — which surfaced a ROUTE GAP
+  ([2.6]-C.4.1 said "a short transcode-only job or a sync call —
+  [3.4]/[3.1] decide"; neither had, and [3.1]-A.1.1's catalogue has no
+  transcode route); the Outputs tab's rows, actions, ordering, empty
+  state; the boundaries; the reserved shapes.
+
+Suggestions (if any)
+  A.1 section order : form → button → progress → result (chosen) /
+                      result first / two columns / sub-tabs
+  A.2 text input    : a textarea + counter, danger when over (chosen)
+                      / a counter only / maxLength / no counter
+  A.3 format        : a radio pair MP3 + OGG (chosen) / a select /
+                      no selector
+  A.4 seed          : no seed UI (chosen) / a variation checkbox / a
+                      numeric field / both
+  A.5 button rules  : disabled + a hint line per condition (chosen) /
+                      disabled no hint / always enabled / hide
+  A.6 language      : nothing shown (chosen) / an English badge / a
+                      selector
+  B.1 progress      : phase name + spinner, no percentage (chosen) /
+                      phase + a bar / spinner only / phase only
+  B.2 terminal      : the result panel on completed; the banner on
+                      failed; the record retained (chosen) / a toast /
+                      auto-dismiss / a log
+  B.3 player        : the native <audio controls> (chosen) / a custom
+                      player / no player
+  B.4 download      : the blob route; the filename from the
+                      ExportResult (chosen) / a plain anchor / no
+                      download
+  B.5 transcode     : the route + the affordance in the result panel
+                      and per row (chosen) / no route / a job / the
+                      result panel only
+  C.1 row fields    : format badge + duration + size (chosen) / + a
+                      timestamp / format only
+  C.2 row actions   : a play toggle + a download (+ a transcode)
+                      (chosen) / a player per row / download only / a
+                      row menu
+  C.3 ordering      : newest first — server mtime (chosen) /
+                      alphabetical / insertion / none
+  C.4 empty state   : the ViewState empty state (chosen) / hide the
+                      list / a welcome modal
+  D.1 boundaries    : not the contract, the encoding, the routes, the
+                      store, the schema, the tab bar, the primitives,
+                      the motion, [4.4], [4.6] (chosen) / also the
+                      transcode route / also the validation
+  D.2 reserved      : streaming, a chunking UI, a variation toggle,
+                      bitrate knobs, batch/zip, an outputs table, a
+                      row timestamp (chosen) / build now / name
+                      nothing
+
+Recommendation
+  Adopt the chosen items. The Synthesize tab reads in the pipeline
+  order; a textarea + character counter (danger when over); a radio
+  pair MP3 / OGG; no seed UI (the deterministic default); the button
+  disabled + a hint line per condition; no language UI. The progress
+  block is the phase name + the spinner (no percentage — synthesis is
+  a single pass); on completed → the result panel (the native <audio>
+  + the blob download + the transcode affordance); on failed → the
+  banner. The transcode route (POST /outputs/{output_id}/transcode)
+  is a [3.1] appendium, sync, returning the new ExportResult — the
+  "re-exports never re-synthesize" promise honoured. The Outputs tab's
+  rows are the ExportResult fields (no timestamp); per row a play
+  toggle + a download (+ the transcode); newest first (server mtime);
+  the ViewState empty state.
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations across the four
+  parts ([4.5]-A.1.1, A.2.1, A.3.1, A.4.1, A.5.1, A.6.1, B.1.1,
+  B.2.1, B.3.1, B.4.1, B.5.1, C.1.1, C.2.1, C.3.1, C.4.1, D.1.1,
+  D.2.1).
+  Reason : filters — the contract is fixed; honesty about progress
+  (phase names only); the [2.6]-C.2.1 promise needs a route + an
+  affordance; the <audio> and the blob download stay in web/; the
+  primitives from [4.2] are used; no motion beyond [4.3]; the [4.4]
+  patterns are followed; learner-legibility. The [3.1] appendium A2
+  (the transcode route) is produced alongside this writeup.
+
+Contribution to pipeline
+  Phase 4 (frontend) — the synthesis & export flow: the Synthesize and
+  Outputs tabs' internals.
+
+Expected output
+  A complete TTS-and-export-flow design — the section order, the text
+  form, the format selector, the seed posture, the button's rules, the
+  language posture, the progress block, the terminal handling, the
+  player, the download, the transcode route + affordance, the output
+  list (rows, actions, ordering, empty state), the boundaries, the
+  reserved shapes. Handles [4.5]-A.1 … [4.5]-D.2 for citation. Plus
+  [3.1] appendium A2 (the transcode route).
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — The Synthesize tab: layout & input form
+
+  [4.5]-A.1.1   Section order: form → button → progress → result.
+  [4.5]-A.2.1   The text input: a textarea (a local component) + a
+                character counter "N / MAX"; the counter turns danger
+                when over; the button disables.
+  [4.5]-A.3.1   The format selector: a radio pair — MP3 (default) and
+                OGG/Vorbis; both visible.
+  [4.5]-A.4.1   No seed UI — the deterministic default; a re-synthesis
+                of the same text gives the same audio; a "Variation"
+                toggle is the reserved shape.
+  [4.5]-A.5.1   The synthesize button: disabled + a hint line per
+                condition — "Calibrate this profile first" /
+                "Synthesis running…" / "Text is empty" / "Text is too
+                long"; enabled otherwise.
+  [4.5]-A.6.1   No language UI — English assumed; the server gate is
+                the backstop.
+
+Part B — The Synthesize tab: progress, result & playback
+
+  [4.5]-B.1.1   The progress block: the phase name + the spinner (the
+                ViewState loading pattern) — no percentage, no bar
+                (synthesis is a single pass; the [2.5]-B.3.1 phases).
+  [4.5]-B.2.1   Terminal handling: on completed → the result panel
+                (the player + the download + the format label); on
+                failed → the error banner (code + message) from the
+                record; the record retained until dismissal or the
+                next trigger.
+  [4.5]-B.3.1   The player: a native <audio controls> element with
+                src = outputUrl(output_id).
+  [4.5]-B.4.1   The download: a button — fetch → blob → object URL →
+                anchor; the filename <output_id>.<ext> (from the
+                ExportResult).
+  [4.5]-B.5.1   The transcode affordance + the route: POST
+                /outputs/{output_id}/transcode {format} → sync,
+                returns the new ExportResult (same output_id, new
+                extension); the affordance in the result panel AND
+                per row. A [3.1] appendium (A2).
+
+Part C — The Outputs tab: the list & actions
+
+  [4.5]-C.1.1   The row fields: a format badge + duration + size (the
+                ExportResult fields); no timestamp (the record has
+                none).
+  [4.5]-C.2.1   Per-row actions: a play toggle (an inline <audio
+                controls>, one at a time) + a download button (+ the
+                transcode button).
+  [4.5]-C.3.1   Ordering: newest first — server-side file mtime.
+  [4.5]-C.4.1   The empty state: the ViewState wrapper's — "No outputs
+                yet — synthesise something on the Synthesize tab".
+
+Part D — Boundaries & reserved shapes
+
+  [4.5]-D.1.1   [4.5] is not the synthesis contract ([2.5]), the
+                encoding ([2.6]), the routes ([3.1]), the store
+                ([3.3]), the job record schema ([3.4]), the tab bar /
+                workspace header ([4.1]), the primitives ([4.2]), the
+                motion ([4.3]), the Samples tab ([4.4]), the language
+                scope ([4.6]). The tabs compose the primitives, call
+                the store, read the jobs map.
+  [4.5]-D.2.1   Reserved, not built: streaming; a chunked synthesis UI;
+                a seed / variation toggle; per-request bitrate knobs;
+                batch / zip; an outputs table; a timestamp on the row.
+
+Teaching captured (not decisions)
+
+  The transcode gap surfaced (B.5)
+    [2.6]-C.2.1 made a promise — the canonical WAV master is always
+    written; a non-WAV request is a cached transcode from it;
+    "re-exports never re-synthesize". [2.6]-C.4.1 then said "a later
+    format request is a short transcode-only job or a sync call —
+    [3.4]/[3.1] decide". NEITHER had decided: [3.4]'s record carries
+    jobs; [3.1]-A.1.1's catalogue has POST /synthesize, GET /outputs/
+    {output_id}, GET /profiles/{id}/outputs — and no transcode route.
+    So the promise had no UI path. This subsection surfaced the gap:
+    a sync route (POST /outputs/{output_id}/transcode {format}) —
+    ffmpeg sub-second, no job machinery — returning the new
+    ExportResult (same output_id, the other extension — [2.6]-C.2.1's
+    cache). The affordance appears in the result panel AND per row —
+    an older output in the Outputs tab is convertible too. The route is
+    a [3.1] appendium (A2), produced alongside this writeup.
+
+  Honesty about progress — phase names only (B.1)
+    [2.5]-B.3.1 settled the synthesis phases — validating → loading
+    model → synthesising → validating output → done — and explicitly
+    no invented percentages (a single-pass model). Calibration is
+    per-sample — its progress block ([4.4]-C.3.1) carries a percentage
+    because the samples are countable. Synthesis is not countable: a
+    bar would jump 0 → 100 and invent precision. The progress block is
+    the phase name + the spinner — the phase says where it is, the
+    spinner says it is alive. The [3.4]-C.2.1 record still carries a
+    progress field (0–100) for uniformity — the synthesis UI does not
+    read it.
+
+  The seed is not exposed (A.4)
+    [1.3]-B.4.1 settled determinism: a fixed default seed; an optional
+    explicit seed for variation. The request carries seed?. [2.5]-C.5.2
+    rejected "a UI-exposed variation toggle" as a UI feature — decided
+    here. The call: no seed UI. Determinism is a feature — the same
+    text gives the same audio; a re-synthesis reproduces the output
+    ([1.3]-B.4.1). A variation checkbox would make every re-synthesis
+    different with no way back to the exact same audio; a numeric seed
+    field is expert-level and most users have no seed to enter. A
+    "Variation" toggle is the reserved shape (D.2.1) — if it is ever
+    wanted, one checkbox, a random seed on the request.
+
+  The player is the native element (B.3)
+    [3.2]-A.6.1 settled playback as <audio src={outputUrl(id)}> — the
+    element fetches the file itself; the outputUrl builder is in core;
+    the <audio> is in web/. No custom player: the browser's controls
+    are the player — play, pause, seek, volume — and a custom build
+    would be a UI to maintain with no gain. One inline player at a time
+    in the Outputs list (C.2.1) — the toggle expands one; a wall of
+    <audio> elements is a wall of native controls.
+
+  The download is the blob route — and why not an anchor (B.4)
+    [3.2]-A.6.1 settled the split: the download attribute is IGNORED
+    when the href is cross-origin (dev: Vite 5173 → API 8000) — the
+    browser navigates to the audio instead of saving it. The blob
+    route works in both modes: fetch the bytes → a Blob → an object
+    URL → <a download href={objectUrl}>. The filename comes from the
+    ExportResult — <output_id>.<ext> ([2.6]-B.2.1); the
+    Content-Disposition name is [3.1]'s choice and may differ.
+
+  The row has no timestamp (C.1)
+    [2.6]-C.1.1's ExportResult carries output_id, path, format,
+    sample_rate, duration_s, size_bytes — no timestamp. The row shows
+    what the record has: a format badge + duration + size. The list is
+    ordered newest-first by the server (C.3.1 — file mtime) — the
+    ordering carries the "when" the row cannot. If a timestamp is ever
+    wanted, an appendium adding created_at to the ExportResult
+    ([2.6]-C.1.1) is the additive shape — not a UI-side guess.
+
+  The Outputs list — where the synthesis terminal lands (C.2, C.3)
+    [3.3]-B.2.1 settled the invalidation — a synthesis terminal
+    refetches the profile's outputs. The Outputs tab is the list that
+    refetch fills. The rows come from GET /profiles/{id}/outputs; the
+    per-row actions are the same three the result panel offers — play,
+    download, transcode. A play toggle (one inline <audio> at a time)
+    rather than a visible player per row; a download button (the blob
+    route); the transcode button ([4.5]-B.5.1's route). Ordering is
+    the server's (mtime) — the dir listing is the index ([2.6]-B.2.1).
+
+  The [4.4] patterns carried over (A.5, B.2)
+    [4.4] settled: the section order (pipeline order); the disabled +
+    hint-line button; the terminal record retained until dismissal;
+    the state badge beside the action. [4.5] follows the same
+    patterns. The button's hint line per condition — "Calibrate this
+    profile first" (the [2.5]-A.4.1 state gate), "Synthesis running…"
+    (the [3.4]-B.3.1 per-kind duplicate rejection), "Text is empty" /
+    "Text is too long" (the [2.5]-A.3.1 text gate). The 409 never
+    arrives by surprise. The terminal record is the source — the
+    result panel reads the ExportResult from the record; the banner
+    reads the code + message.
+
+  The boundary (D.1)
+    [4.5] is the Synthesize and Outputs tabs' internals. The synthesis
+    contract is [2.5]'s; the encoding is [2.6]'s; the routes are
+    [3.1]'s (the transcode route is the appendium); the store is
+    [3.3]'s; the job record schema is [3.4]'s; the tab bar and the
+    workspace header are [4.1]'s; the primitives and the tokens are
+    [4.2]'s; the motion is [4.3]'s; the Samples tab is [4.4]'s; the
+    language scope is [4.6]'s. The validation stays the server's
+    ([2.5]-A.3.1) — the UI's counter is a preview, the server gate is
+    the truth.
+
+  Cross-references (as applied)
+    - [1.3]-B.4.1 — determinism — A.4.1
+    - [2.5]-A.1.1 — the request — A.3.1, A.4.1
+    - [2.5]-A.3.1 / A.4.1 — the text gate; the state gate — A.2.1,
+      A.5.1
+    - [2.5]-B.3.1 — the phase names only — B.1.1
+    - [2.5]-C.4.1 — the gate failure → InferenceRuntimeError — B.2.1
+    - [2.5]-C.5.1 — determinism — A.4.1
+    - [2.5]-D.1.1 — the language gate; the reserved field — A.6.1
+    - [2.5]-D.2.1 — the max-length constant; chunking reserved — A.2.1,
+      D.2.1
+    - [2.5]-D.3.1 — streaming not shaped — D.2.1
+    - [2.6]-A.1.1 / A.3.1 — the export set; the default — A.3.1
+    - [2.6]-B.2.1 — the filename — B.4.1, C.1.1
+    - [2.6]-C.1.1 — the ExportResult — C.1.1
+    - [2.6]-C.2.1 — the master + the cached transcode; "re-exports
+      never re-synthesize" — B.5.1
+    - [2.6]-C.4.1 — the transcode decision deferred — B.5.1
+    - [2.6]-D.3.1 — reserved — D.2.1
+    - [3.1]-A.1.1 — the routes — B.5.1
+    - [3.1]-B.3.1 — the error map — B.2.1
+    - [3.2]-A.6.1 — the outputUrl / <audio> / blob split — B.3.1, B.4.1
+    - [3.3]-B.2.1 — the invalidation — C.3.1
+    - [3.3]-C.2.1 / C.3.1 — the subscription wiring; the terminal
+      record — B.2.1
+    - [3.4]-B.3.1 — the duplicate rejection — A.5.1
+    - [3.4]-C.4.1 — the result field = the full ExportResult — B.2.1
+    - [4.1]-B.3.1 — the two tabs — A.1.1, C.1.1
+    - [4.1]-B.4.1 — the ViewState wrapper — C.4.1
+    - [4.4] — the patterns — A.1.1, A.5.1, B.2.1
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - [4.6] the language scope representation — the last designTracker
+    subsection
+  - devTracker — the tab components (the text form, the format radio
+    pair, the progress block, the result panel, the player, the
+    download button, the transcode affordance, the output list); the
+    server-side mtime ordering; the transcode route
+  - [3.1] appendium A2 — the transcode route (produced alongside this
+    writeup)
+  - Commercial phase — streaming; a chunking UI; the variation toggle;
+    bitrate knobs; batch / zip; an outputs table; a row timestamp
+  - Tick [4.5] (writeup accepted) — pending user confirm
+  - Tick 0.1–0.8 + 1.1 + 1.2 + 1.3 + 2.1 + 2.2 + 2.3 + 2.4 + 2.5 +
+    2.6 + 3.1 + 3.2 + 3.3 + 3.4 + 4.1 + 4.2 + 4.3 + 4.4 — still
+    pending user confirm
+
+================================================================================
+END OF [4.5] TTS & EXPORT FLOW UI
+================================================================================
