@@ -1,0 +1,452 @@
+================================================================================
+[4.6] — LANGUAGE SCOPE  (decision-only)
+companion writeup to designTracker [4.6]
+================================================================================
+
+WHAT
+  IDENTITY
+    How English-only is REPRESENTED today and what adding a language later
+    would take. The single source of truth for "which languages"
+    (CapabilitySet.languages); the reserved request field (exists,
+    validated, nothing sends it); the keyed recording script; the
+    GET /capabilities exposure; the four-step extension path; the
+    boundary. Decision-only — no pipeline component.
+  SCOPE
+    Includes: the representation — one source (CapabilitySet.languages,
+    no code-side language constant); the reserved language field on
+    SynthesisRequest (validated against the declared languages); the
+    recording script keyed by language with one entry today; the
+    GET /capabilities exposure (nothing to add); the four-step extension
+    path; what [4.6] is NOT.
+    Excludes: the gate's logic ([2.5]-A.3.1); the request contract's
+    shape ([2.5]-A.1.1 / D.1.1); the adapter's CapabilitySet declaration
+    ([1.3]-C.2.1); the language UI ([4.5]-A.6.1 — none now); the
+    script's content ([2.1]-C.2.1); a settings view ([4.1]-C.2.1 —
+    reserved); the commercial-phase decision to add a language at all.
+  QUESTION
+    Given that obj.4 says English only for now, more later if growth;
+    that [1.3]-C.2.1 put languages in CapabilitySet; that [2.5]-A.3.1
+    made the gate read it; that [2.5]-D.1.1 reserved the language field
+    on SynthesisRequest and left "nothing switches on it yet"; that
+    [4.5]-A.6.1 settled no language UI; and that [2.1]-C.2.1 fixed the
+    script as an English-only static frontend constant — what IS
+    "English-only" made of, where does the fact live, and what would
+    adding a language require?
+  SETTLED FORM
+    Part A — one source of truth (CapabilitySet.languages — the adapter
+    declares, the gate reads, GET /capabilities exposes; no code-side
+    language constant); the reserved language field exists, defaults to
+    English and IS validated against the declared languages (a
+    non-English value against an ["en"] model → InvalidInputError); the
+    recording script is keyed by language with one entry today; the
+    CapabilitySet exposure needs nothing added.
+    Part B — the extension path is four additive steps (a model whose
+    languages names the new language; a second key in the script
+    constant; the settings-view selector, reserved; the request field
+    starts being sent); [4.6] is decision-only — the gate, the contract,
+    the CapabilitySet declaration, the UI, the script content and the
+    settings view all stay with their owners.
+
+
+WHY
+  DEMAND
+    Objective 4 says "TTS language: English only for now; scope for more
+    later possible if seen growth". Earlier subsections each settled one
+    piece: [1.3]-C.2.1 put languages in the CapabilitySet; [2.5]-A.3.1
+    made the gate read it; [2.5]-D.1.1 reserved the language field and
+    said "nothing switches on it yet"; [4.5]-A.6.1 settled no language
+    UI; [2.1]-C.2.1 fixed the script as a static English constant;
+    [4.1]-C.2.1 reserved a settings view. Nobody had stated what
+    "English-only" is MADE OF — where the fact lives, whether a second
+    constant exists, whether the reserved field is validated, whether
+    the script carries a language tag. Without this writeup the reserved
+    shapes are accidental: a frontend LANGUAGE constant could appear
+    beside the CapabilitySet (two truths); the reserved field could go
+    unvalidated (a non-English value silently ignored); the script's
+    shape could be an array (adding a language = changing its shape);
+    the extension path could be rediscovered at the trigger as a
+    restructure.
+  OBJECTIVE TIE
+    0.1 obj.4 (English now, extensible — the representation is what makes
+    "extensible" real); obj.7 (commercial posture — the shape survives
+    the phase that adds a language).
+  IF UNDECIDED
+    A second language constant beside the CapabilitySet — the two can
+    disagree; the reserved field accepted but ignored — a wrong-language
+    request returns an English voice; the script as a bare array — a
+    second language is a restructuring, not a new key; the extension
+    path unnamed — the reservations look like speculation.
+  FILTERS
+    (a) one source of truth — the language is a MODEL property, not a
+    config or a constant; (b) the reserved shapes are real (validated,
+    keyed) not decorative; (c) the extension path is additive — no step
+    is a rewrite; (d) no i18n framework — obj.4's "more languages" is
+    about TTS output and recording scripts, not translating the UI;
+    (e) decision-only — the implementation is thin.
+
+  CROSS-REFERENCES FROM EARLIER SUBSECTIONS
+    - [0.1] obj.4 — English only now; scope for more later if growth
+    - [1.3]-C.2.1 — CapabilitySet: languages (a field the adapter
+      declares)
+    - [2.1]-C.2.1 — the recording script: English-only, a static
+      frontend constant, model-agnostic
+    - [2.5]-A.3.1 — the language gate reads CapabilitySet.languages
+    - [2.5]-D.1.1 — the language field on SynthesisRequest is reserved
+      (default English); the gate reads the declared languages;
+      nothing switches on it yet
+    - [3.1]-A.1.1 — GET /capabilities exposes the CapabilitySet
+    - [4.1]-C.2.1 — a settings view is reserved (the eventual home of a
+      language selector)
+    - [4.4]-A.5.1 — SCRIPT_STAGES is a typed const in
+      frontend/core/constants.ts
+    - [4.5]-A.6.1 — no language UI; English assumed; the server gate is
+      the backstop
+
+
+HOW
+
+  ── Part A — THE REPRESENTATION ─────────────────────────────────────────
+
+  A0 — What "English-only" is made of
+    Three pieces, already settled in three different subsections:
+      · the FACT — CapabilitySet.languages ([1.3]-C.2.1), declared by the
+        adapter, read by the gate ([2.5]-A.3.1);
+      · the REQUEST FIELD — the reserved language on SynthesisRequest
+        ([2.5]-D.1.1), default English;
+      · the SCRIPT — an English-only static constant ([2.1]-C.2.1),
+        displayed by the Samples tab ([4.4]-A.5.1).
+    [4.6] makes the representation explicit: one source, a validated
+    field, a keyed script. Nothing else is a language fact.
+
+  A1 — [4.6]-A.1 — The single source of truth
+    [1.3]-C.2.1 put languages in CapabilitySet; [2.5]-A.3.1 made the
+    gate read it; [2.5]-D.1.1 confirmed the gate reads the declared
+    languages. English-only is therefore NOT a constant to find — it is
+    whatever the active adapter declares. Is one source right, or
+    should a second constant exist?
+      A.1.1 One source: CapabilitySet.languages — the adapter
+        declares, the gate reads, GET /capabilities exposes; NO
+        code-side LANGUAGE constant : one truth; a model swap that
+        changes languages is a CapabilitySet change only.
+      A.1.2 A SUPPORTED_LANGUAGES = ["en"] constant in core/
+        constants.ts + the CapabilitySet : two sources — the constant
+        and the adapter can disagree.
+      A.1.3 A config param LANGUAGES in .env : a third place; a
+        language is a model property, not an environment property.
+    DECIDED: [4.6]-A.1.1 — the adapter owns the fact; nothing to
+    mirror. A language is a MODEL property — a config or a constant
+    would be a second truth that can drift.
+    Rejected: A.1.2, A.1.3.
+
+  A2 — [4.6]-A.2 — The reserved request field
+    [2.5]-D.1.1 reserved language on SynthesisRequest (default English;
+    nothing switches on it). Confirm the reservation's shape stands and
+    nothing more is added.
+      A.2.1 The field exists (language?: string, default English); the
+        gate validates it ∈ CapabilitySet.languages; no UI sends it; a
+        non-English value against an ["en"] model → InvalidInputError :
+        the shape is present; the gate is real.
+      A.2.2 Drop the field until a second language exists : an
+        interface change later (a new field on the request).
+      A.2.3 The field + a UI selector now : a selector with one option.
+    DECIDED: [4.6]-A.2.1 — the field is reserved AND validated; a
+    caller sending an unsupported language gets a clean 400 rather than
+    a silently wrong voice. The reservation is real, not decorative.
+    Rejected: A.2.2, A.2.3.
+
+  A3 — [4.6]-A.3 — The recording script's language
+    [2.1]-C.2.1 — the script is English-only, a static constant
+    (SCRIPT_STAGES, [4.4]-A.5.1), model-agnostic. Does the script carry
+    a language tag?
+      A.3.1 One constant today (SCRIPT_STAGES) + a language: "en" field
+        on it (or a keyed map { en: [...] } with one entry) : the shape
+        is a map from day one; a second language is a new key, not a
+        restructure.
+      A.3.2 A bare array — no language tag : adding a language later =
+        changing the constant's shape.
+      A.3.3 A full i18n framework (react-i18next, message catalogues) :
+        the whole UI translated — far beyond obj.4's "more languages
+        later".
+    DECIDED: [4.6]-A.3.1 — the constant is keyed by language with one
+    entry; no i18n framework. This REFINES [4.4]-A.5.1's shape (an array
+    → a keyed map) — an appendium to [4.4] is produced alongside this
+    writeup ([4.4] appendium A1).
+    Rejected: A.3.2, A.3.3.
+
+  A4 — [4.6]-A.4 — The CapabilitySet exposure
+    [3.1]-A.1.1 — GET /capabilities returns the CapabilitySet;
+    [1.3]-C.2.1 — languages is a field. Nothing more to decide —
+    confirm.
+      A.4.1 languages rides in the existing GET /capabilities response
+        — no new route, no new field : already the case.
+      A.4.2 A dedicated GET /capabilities/languages : a route for one
+        array.
+    DECIDED: [4.6]-A.4.1 — nothing to add.
+    Rejected: A.4.2.
+
+  ── Part B — THE EXTENSION PATH & BOUNDARIES ────────────────────────────
+
+  B1 — [4.6]-B.1 — What adding a language would take
+    Aspect 7 — name the shape, build at the trigger. A trigger = growth
+    justifies it (obj.4's "more later if growth").
+      B.1.1 A four-step path, all additive: (1) a model whose
+        CapabilitySet.languages names the language; (2) a second key in
+        the keyed script constant; (3) the settings-view selector
+        (reserved, [4.1]-C.2.1); (4) the request's reserved language
+        field starts being sent : no rewrite at any step; each step is
+        a small addition.
+      B.1.2 A single "add a language" feature — one config, one UI, one
+        model : one switch; a rewrite of the shape to make it
+        switchable.
+      B.1.3 Defer the path itself — decide when triggered : the
+        reserved shapes (A.2.1, A.3.1) are then pointless.
+    DECIDED: [4.6]-B.1.1 — the path is the justification for the two
+    reservations (A.2.1, A.3.1); naming it closes them.
+    Rejected: B.1.2, B.1.3.
+
+  B2 — [4.6]-B.2 — What [4.6] is NOT
+    The siblings — [2.5] the gate, [1.3] the contract, [4.5] the UI,
+    [2.1] the script.
+      B.2.1 [4.6] is DECISION-ONLY — it settles the representation
+        (Part A) and the path (B.1). Not the gate's logic
+        ([2.5]-A.3.1); not the request contract ([2.5]-D.1.1); not the
+        adapter's CapabilitySet declaration ([1.3]-C.2.1); not the
+        language UI ([4.5]-A.6.1 — none); not the script's content
+        ([2.1]-C.2.1); not a settings view ([4.1]-C.2.1) : one home per
+        concern.
+      B.2.2 [4.6] also defines the gate : crosses into [2.5].
+      B.2.3 [4.6] also owns the script's text : crosses into
+        [2.1]-C.2.1.
+    DECIDED: [4.6]-B.2.1 — decision-only; the implementation is thin
+    (the keyed constant; the reserved field's validation).
+    Rejected: B.2.2, B.2.3.
+
+
+WHERE
+  STAGE
+    Phase 4 — Frontend (decision-only — no pipeline component). The
+    language-scope representation and the extension path.
+  POSITION
+    Phase 4, last subsection. After [4.5] (the synthesis & export
+    flow); after all the pipeline subsections that each settled one
+    piece of the language story ([1.3], [2.1], [2.5]); before
+    devTracker (which implements the keyed constant and the reserved
+    field's validation).
+  PREDECESSOR
+    [0.1] obj.4; [1.3]-C.2.1 (languages in the CapabilitySet);
+    [2.1]-C.2.1 (the English static script); [2.5]-A.3.1 (the gate);
+    [2.5]-D.1.1 (the reserved field); [3.1]-A.1.1 (GET /capabilities);
+    [4.1]-C.2.1 (the settings view reserved); [4.4]-A.5.1 (SCRIPT_STAGES);
+    [4.5]-A.6.1 (no language UI).
+  SUCCESSOR
+    devTracker — the keyed script constant ([4.4] appendium A1); the
+    reserved field's validation ([2.5]-A.3.1's gate already reads the
+    declared languages — the validation is the gate's enforcement);
+    commercial phase — the actual addition of a language (the four-step
+    path) or nothing.
+
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK
+--------------------------------------------------------------------------------
+  Input                : the active model's CapabilitySet (its languages
+                         array); the reserved `language` field on a
+                         SynthesisRequest (default English); the keyed
+                         recording script; the GET /capabilities
+                         response.
+  Processing           : nothing at runtime that is new — the gate
+                         already validates the requested language
+                         against CapabilitySet.languages; the script's
+                         constant is keyed by language.
+  Output               : the representation: one source of truth, a
+                         validated request field, a keyed script, the
+                         CapabilitySet exposure.
+  Software / libraries : none new.
+  Pipeline position    : none — decision-only (the representation; no
+                         pipeline contribution).
+
+
+--------------------------------------------------------------------------------
+DECISION RECORD
+--------------------------------------------------------------------------------
+
+Condition / Situation-demands
+  Objective 4 says English only for now, more later if growth. Earlier
+  subsections each settled one piece — [1.3]-C.2.1 put languages in the
+  CapabilitySet; [2.5]-A.3.1 made the gate read it; [2.5]-D.1.1
+  reserved the language field and said "nothing switches on it yet";
+  [4.5]-A.6.1 settled no language UI; [2.1]-C.2.1 fixed the script as an
+  English static constant; [4.1]-C.2.1 reserved a settings view.
+  Nobody had stated what "English-only" is MADE OF — where the fact
+  lives, whether a second constant exists, whether the reserved field
+  is validated, whether the script carries a language tag, and what
+  adding a language would take. What remained open: the single source
+  of truth; the reserved field's validation; the script's language key;
+  the CapabilitySet exposure; the extension path; the boundary.
+
+Suggestions (if any)
+  A.1 source        : one source — CapabilitySet.languages (chosen) /
+                      a SUPPORTED_LANGUAGES constant / a config param
+  A.2 request field : reserved AND validated (chosen) / dropped until
+                      needed / the field + a UI selector
+  A.3 script        : keyed by language — one entry today (chosen) /
+                      a bare array / a full i18n framework
+  A.4 exposure      : rides in GET /capabilities (chosen) / a dedicated
+                      route
+  B.1 extension     : the four-step additive path (chosen) / a single
+                      switchable feature / defer the path
+  B.2 boundary      : decision-only (chosen) / also the gate / also the
+                      script's text
+
+Recommendation
+  Adopt the chosen items. One source of truth — CapabilitySet.languages;
+  no code-side language constant. The reserved language field exists,
+  defaults to English, and IS validated against the declared languages
+  (InvalidInputError otherwise) — the reservation is real. The recording
+  script is keyed by language with one entry today (a [4.4] appendium
+  refining [4.4]-A.5.1). The GET /capabilities exposure needs nothing
+  added. The extension path is four additive steps. [4.6] is
+  decision-only.
+
+Decision + reason
+  ADOPTED — the engineer confirmed all recommendations across the two
+  parts ([4.6]-A.1.1, A.2.1, A.3.1, A.4.1, B.1.1, B.2.1).
+  Reason : filters — one source of truth (the language is a MODEL
+  property); the reserved shapes are real (validated, keyed); the
+  extension path is additive; no i18n framework (obj.4's "more
+  languages" is about TTS output and recording scripts, not translating
+  the UI); decision-only. The [4.4] appendium A1 (the keyed script
+  constant) is produced alongside this writeup.
+
+Contribution to pipeline
+  None — decision-only (the representation; no pipeline contribution).
+
+Expected output
+  A complete language-scope design — the single source of truth, the
+  validated reserved field, the keyed script constant, the CapabilitySet
+  exposure, the four-step extension path, the boundary. Handles
+  [4.6]-A.1 … [4.6]-B.2 for citation. Plus [4.4] appendium A1 (the
+  keyed script constant).
+
+
+--------------------------------------------------------------------------------
+SETTLED CONTENT
+--------------------------------------------------------------------------------
+
+Part A — The representation
+
+  [4.6]-A.1.1   One source of truth: CapabilitySet.languages — the
+                adapter declares, the gate reads, GET /capabilities
+                exposes. NO code-side LANGUAGE constant. A language is
+                a model property.
+  [4.6]-A.2.1   The reserved request field: language?: string on
+                SynthesisRequest (default English) — validated against
+                CapabilitySet.languages; a non-English value against an
+                ["en"] model → InvalidInputError; no UI sends it.
+  [4.6]-A.3.1   The recording script is keyed by language with one
+                entry today (a map { en: [...] }); no i18n framework.
+                REFINES [4.4]-A.5.1 (an array → a keyed map) — [4.4]
+                appendium A1.
+  [4.6]-A.4.1   The CapabilitySet exposure rides in the existing
+                GET /capabilities response — nothing to add.
+
+Part B — The extension path & boundaries
+
+  [4.6]-B.1.1   Adding a language is four additive steps: (1) a model
+                whose CapabilitySet.languages names the language;
+                (2) a second key in the keyed script constant;
+                (3) the settings-view selector (reserved,
+                [4.1]-C.2.1); (4) the request's reserved language field
+                starts being sent. No rewrite at any step.
+  [4.6]-B.2.1   [4.6] is DECISION-ONLY — not the gate's logic
+                ([2.5]-A.3.1); not the request contract ([2.5]-D.1.1);
+                not the adapter's CapabilitySet declaration
+                ([1.3]-C.2.1); not the language UI ([4.5]-A.6.1); not
+                the script's content ([2.1]-C.2.1); not a settings view
+                ([4.1]-C.2.1).
+
+Teaching captured (not decisions)
+
+  A language is a MODEL property — one source (A.1)
+    Three places could plausibly hold "which languages": the adapter's
+    CapabilitySet, a frontend constant, a config parameter. Only the
+    first is true: whether a model can speak a language is a property
+    of the model, declared by its adapter ([1.3]-C.2.1), read by the
+    gate ([2.5]-A.3.1). A SUPPORTED_LANGUAGES constant or an .env
+    LANGUAGES would be a second truth — and the two can disagree (a
+    model swap changes the CapabilitySet; the constant does not
+    follow). One source: the CapabilitySet.
+
+  The reserved field is REAL — validated, not decorative (A.2)
+    [2.5]-D.1.1 reserved the language field and said "nothing switches
+    on it yet". Two ways to read that: a field nobody reads (decorative
+    — a caller sending language="de" gets an English voice silently), or
+    a field the gate validates (a caller sending "de" against an ["en"]
+    model gets InvalidInputError). The second is the reservation that
+    means something: the API boundary is honest about what the model
+    can do, and a second language needs no new field — only a model
+    whose CapabilitySet names it. The gate ALREADY reads
+    CapabilitySet.languages ([2.5]-A.3.1) — the validation is its
+    enforcement; nothing new is built.
+
+  The script keyed — a shape that takes a second language for free (A.3)
+    [4.4]-A.5.1 settled SCRIPT_STAGES as a { key, heading, hint, text }[]
+    array. [4.6] refines it to a keyed map { en: [...] } — one key
+    today. The difference is the FUTURE cost: a bare array means adding
+    a language changes the constant's shape (a restructure); a keyed
+    map means a second key is an addition. One line of shape, paid now,
+    saved at the trigger. No i18n framework (A.3.3) — obj.4's "more
+    languages later" is about the TTS OUTPUT and the RECORDING SCRIPT,
+    not translating the interface; react-i18next and message catalogues
+    would be a whole UI translation nobody asked for.
+
+  The extension path — why the reservations are justified (B.1)
+    Aspect 7 — name the shape, build at the trigger. The trigger is
+    growth (obj.4). The path: (1) a model whose CapabilitySet.languages
+    names the language — the adapter swap is the config change
+    [1.3]-A.1 built for; (2) a second key in the keyed script constant;
+    (3) the settings-view selector — a settings view is reserved at
+    [4.1]-C.2.1 and would be its home; (4) the request's reserved
+    language field starts being sent by the UI. Four additions, no
+    rewrite — which is exactly what the three reservations (A.2, A.3,
+    the settings view) bought. Naming the path closes them.
+
+  Decision-only — the implementation is thin (B.2)
+    [4.6] adds almost no code: the keyed script constant (one line's
+    change to [4.4]-A.5.1); the reserved field's validation (the gate
+    [2.5]-A.3.1 already reads CapabilitySet.languages). The gate is
+    [2.5]'s; the contract is [2.5]'s; the CapabilitySet declaration is
+    [1.3]'s; the UI is [4.5]'s (none); the script's text is
+    [2.1]-C.2.1's; the settings view is [4.1]-C.2.1's. [4.6] settles
+    the representation and the path — nothing else.
+
+  Cross-references (as applied)
+    - [0.1] obj.4 — English now, extensible — A.1.1, B.1.1
+    - [1.3]-C.2.1 — languages in the CapabilitySet — A.1.1, A.4.1
+    - [2.1]-C.2.1 — the static English script — A.3.1
+    - [2.5]-A.3.1 — the gate reads the declared languages — A.2.1
+    - [2.5]-D.1.1 — the reserved field — A.2.1
+    - [3.1]-A.1.1 — GET /capabilities — A.4.1
+    - [4.1]-C.2.1 — the settings view reserved — B.1.1
+    - [4.4]-A.5.1 — SCRIPT_STAGES — A.3.1 (refined via [4.4]
+      appendium A1)
+    - [4.5]-A.6.1 — no language UI — B.2.1
+
+
+--------------------------------------------------------------------------------
+OPEN ITEMS / CARRIED FORWARD
+--------------------------------------------------------------------------------
+  - devTracker — the keyed script constant ([4.4] appendium A1); the
+    reserved field's validation (the gate's enforcement)
+  - [4.4] appendium A1 — the keyed script constant (produced alongside
+    this writeup)
+  - Commercial phase — the actual addition of a language (the four-step
+    path) or nothing
+  - Tick [4.6] (writeup accepted) — pending user confirm
+  - Tick 0.1–0.8 + 1.1 + 1.2 + 1.3 + 2.1 + 2.2 + 2.3 + 2.4 + 2.5 +
+    2.6 + 3.1 + 3.2 + 3.3 + 3.4 + 4.1 + 4.2 + 4.3 + 4.4 + 4.5 —
+    still pending user confirm
+
+================================================================================
+END OF [4.6] LANGUAGE SCOPE
+================================================================================
