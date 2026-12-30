@@ -665,3 +665,56 @@ CHANGES
 ================================================================================
 END APPENDIUM A3
 ================================================================================
+
+
+
+
+
+================================================================================
+APPENDIUM A4 — amends [0.4]
+================================================================================
+Appended : 2026-12-31
+Amends   : [0.4] — Repo layout (the gpt/ tree)
+Reason   : The devTracker needs two subdirs — writeups/ (the companion
+           writeups) and logs/ (the CLI-output logs uploaded to GPT for
+           validation). The [0.4] tree showed devTracker as "when
+           generated" only. Per-tracker choice: the writeup location is
+           declared once at tracker level — devTracker declares
+           writeups/; designTracker stays flat.
+
+CHANGES
+
+  A4.1  gpt/ tree — devTracker structure added
+        gpt/
+        ├── designTracker/          (unchanged — flat)
+        │   ├── VoiceBuddy-gpt-roadmap-designTracker.txt
+        │   └── designTracker-X.Y-topic.txt
+        ├── devTracker/
+        │   ├── VoiceBuddy-gpt-roadmap-devTracker.txt
+        │   ├── writeups/
+        │   │   └── devTracker-X.Y-topic.txt
+        │   └── logs/
+        │       └── devTracker-X.Y-<cli_out_type>.txt
+        ├── deployTracker/          (when generated)
+        └── dollarTracker/          (when generated)
+
+  A4.2  Writeup location — per-tracker declaration (option C)
+        The writeup location is declared once at tracker level — each
+        tracker's header states its own location. devTracker declares
+        gpt/devTracker/writeups/; designTracker stays flat
+        (gpt/designTracker/). deployTracker / dollarTracker declare
+        theirs when generated.
+
+  A4.3  The devTracker logs/ dir — tracked
+        gpt/ is tracked in the repo — the devTracker logs sync via
+        GitHub (the engineer's stated preference: tracing, debugging,
+        validation). No .gitignore change. The runtime logs/ at repo
+        root ([0.5]) stay gitignored, voicebuddy:hosted 2775 — distinct.
+
+  A4.4  Unchanged
+        - designTracker/ — flat (the tracker + the writeups together)
+        - All other [0.4] decisions
+
+================================================================================
+END APPENDIUM A4
+================================================================================

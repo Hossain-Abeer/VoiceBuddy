@@ -256,3 +256,13 @@ it can only be commented out for a new/updated codeblock which extends or adds a
 
 A.6 -> how about OrpQ's 'selected decision' as string, also gets into devTracker with the handles under the OrpQ selection. but the subsec's writeup gets appended with the adapted "designTracker's OrpQ handles have 5 forms (subsection / part / decision-point / option / unrelatable)". that way, the subsecs of devTracker also remain clutter-free
 A.5 & A.7 confirm. then J.3, then I'll add a few new rules myself (not J.2, forget about J.2 until I say 'we have blended/compiled the new rules with the merged ones - a streamlined AI-ruleset is now ready'.
+
+
+
+
+
+
+
+
+
+CLI output could be anything. we have already discussed this, the types of output CLI could be. but what we can be sure of is that, that particular CLI output (tee'd (enumerating, downloading, building/compiling, whatever) or logged (a smoke-test, or a test run of a script, or an extract of the db for analysis/validation, whatever)) could be saved as log/devTracker/devTracker<x.y>-<CLI_out_type>.txt. now whether this  log/devTracker/ is at gpt/ or at the location where other log data are stored in the repo (gitignored of course), suggest. but I would prefer to sync this particular type of log because it serves as a component in multiple actions - tracing, debugging, validation.

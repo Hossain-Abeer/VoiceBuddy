@@ -43,6 +43,11 @@ CHANGES APPLIED
          OrpQ is decision-level — no version bump; appendiums produced
          cite the OrpQ ("Originating OrpQ: [handle]"); multi-anchor →
          primary anchor, question text cites the rest.
+- v1.5 : §10 amended — the writeup location is a per-tracker
+         declaration (option C). designTracker flat; devTracker
+         gpt/devTracker/writeups/ + gpt/devTracker/logs/ ([0.4]
+         appendium A4).
+      
 
 
 ================================================================================
@@ -411,11 +416,13 @@ self-initiated rather than a graded assignment:
 - Tracker files (project-prefixed): <project>-gpt-roadmap-<type>.txt
   (e.g. VoiceBuddy-gpt-roadmap-designTracker.txt,
    VoiceBuddy-gpt-roadmap-dollarTracker.txt).
-- Per-subsection writeups: designTracker-<X.Y>-<topic>.txt (snake_case
-  topic) — same directory as the tracker.
-- Writeup location is declared once at tracker level (header) — all
-  designTracker writeups of all subsections live in gpt/designTracker/;
-  per-subsection Writeup fields are retired.
+- Per-subsection writeups: <type>Tracker-<X.Y>-<topic>.txt (snake_case
+  topic).
+- Writeup location is declared once at tracker level (header) — each
+  tracker's header states its own location. designTracker writeups live
+  flat in gpt/designTracker/; devTracker writeups live in
+  gpt/devTracker/writeups/; deployTracker / dollarTracker declare theirs
+  when generated. Per-subsection Writeup fields are retired.
 - Tracker file structure: PART A — AI-RULESET, PART B — <PROJECT> DESIGNTRACKER.
 - Dates in appendiums: ISO YYYY-MM-DD.
 - Timestamps policy: appendiums carry dates (Appended field).
