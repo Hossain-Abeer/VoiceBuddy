@@ -34,16 +34,7 @@ just a change in previously agreed merged-ruleset, maybe it'll be beneficial and
 
 
 
-points of discussion. 
-- i see a core rule missing. 
-any existing 'functioning' code can not be erased. non-functioning ones could of course be erased.
-it can only be commented out for a new/updated codeblock which extends or adds a feature. 
 
-- every script should have some sort of testing via CLI output (teed' or log or whatever and however) to a file. this will be uploaded to GPT to validate. GPT will validate, then decide whether to proceed to the next subsec, or something else.
-
-- filenames of artifacts/files in devTracker must include [x.y]_<title_here>.<ext>. so it's readily traceable.
-
-- the GPT must guide all actionable steps for each subsec: offering CLI commands, producing code that gets saved as the script of the subsec. if subsec's deliverable isn't a script, instead an artefact like a .md or .txt, produce the content for it. ie, total guidance.
 
 
 
@@ -210,3 +201,24 @@ discussion points -
 4. 'type:' is the 3rd in order. could reveal the type of file it is, or type of artefact, or even type of data it is. in instances where a script isn't applicable as the subsec's deliverable, like a CLI command to enumerate existing something, or to download something. 
 5. add 'storage:' & 'Output:' & 'Run:' in devTracker (nothing to elaborate). 
 6. forgot to mention, 'Test:' should be included in writeup, as i mentioned that each script should be 'tested or smoke-tested' whether it is functioning as expected or not.
+
+
+
+
+
+
+
+
+
+
+
+points of discussion. 
+- i see a core rule missing. 
+any existing 'functioning' code can not be erased. non-functioning ones could of course be erased.
+it can only be commented out for a new/updated codeblock which extends or adds a feature. 
+
+- every script should have some sort of testing via CLI output (teed' or log or whatever and however) to a file. this will be uploaded to GPT to validate. GPT will validate, then decide whether to proceed to the next subsec, or something else.
+
+- filenames of artifacts/files in devTracker must include [x.y]_<title_here>.<ext>. so it's readily traceable.
+
+- the GPT must guide all actionable steps for each subsec: offering CLI commands, producing code that gets saved as the script of the subsec. if subsec's deliverable isn't a script, instead an artefact like a .md or .txt, produce the content for it. ie, total guidance.

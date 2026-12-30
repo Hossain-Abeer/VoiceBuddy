@@ -1,0 +1,343 @@
+================================================================================
+VoiceBuddy devTracker — NEW & ADAPTED RULES (draft)
+================================================================================
+Draft of the rules that emerged from the VoiceBuddy devTracker discussion —
+the adaptations made to the merged prior-projects ruleset + the new
+VoiceBuddy-specific rules. (The merged prior-projects ruleset itself is
+excluded — already saved.)
+================================================================================
+
+--------------------------------------------------------------------------------
+A. ADAPTATIONS TO THE MERGED RULESET
+--------------------------------------------------------------------------------
+
+A.1  PURPOSE — devTracker is independent
+     The devTracker is INDEPENDENT of the designTracker. It CORRESPONDS to
+     the designTracker — it does NOT mirror it. Sections and subsections may
+     differ; a devTracker subsection may have no designTracker counterpart;
+     a designTracker subsection may have no dev counterpart.
+     Trackers are named in full — designTracker, devTracker — NEVER
+     abbreviated, never "DT".
+
+A.2  PARALLEL-TICK — abolished
+     Tick systems are independent. A designTracker subsection ticks when
+     its companion writeup is accepted (designTracker leads). A devTracker
+     subsection ticks when its Verify line passes. Neither tick implies
+     the other.
+
+A.3  Logbook role — N/A
+     The trackers themselves are the record.
+
+A.4  Read-design-note-first — tracker-qualified handles
+     Before writing a script, open the designTracker writeup(s) cited by
+     tracker-qualified handle — e.g. designTracker-[2.5]-A.2.1.
+     No short names, no abbreviations.
+
+A.5  Many-to-many correspondence
+     A devTracker subsection may correspond to one or more designTracker
+     subsections; a designTracker subsection may correspond to one or more
+     devTracker subsections. The number of scripts is irrelevant to
+     correspondence.
+
+A.6  NUMBERING — two levels only (X.Y)
+     Per designTracker §3. No third-level numbering.
+
+A.7  LEGEND — N/A. Checkboxes: [x] only.
+
+A.8  Inline tags — the designTracker vocabulary
+     (optional) · (deferred) · (self-standing) · (decision-only) — the same
+     four as the designTracker (declared at designTracker 0.6).
+     No [STUB n/m], no (alt-X), no (EXTRA).
+
+A.9  Cost: — N/A.
+
+--------------------------------------------------------------------------------
+B. DEV TOOLCHAIN CLASSIFICATION — three categories
+--------------------------------------------------------------------------------
+
+B.1  The three categories
+
+     | Category   | Definition | Storage | Sync |
+     |------------|------------|---------|------|
+     | Global dev | usable by any project as-is + runs after a copy | ~/dev/ | USB |
+     | System dev | usable by any project as-is, but requires per-device install | system (apt/deb/installer) | none |
+     | Local dev  | only that project uses it; rebuilt from manifests + global cache | repo (gitignored) or /opt/models/ | none |
+
+B.2  The test — two questions, in order
+     1. Can another project use this as-is without editing?
+        no → local dev
+     2. yes → does it run as-is after a copy to a new host?
+        yes → global dev · no → system dev
+
+B.3  Membership
+     Global dev : uv · Python 3.12 (uv-managed) · Node 20 · pnpm · ruff ·
+                  ffmpeg (static build) · standalone CLIs · uv cache ·
+                  pnpm store
+     System dev : VS Code (+ extensions) · Git · Docker + compose · gcc
+     Local dev  : .venv · node_modules · __pycache__ · .pytest_cache ·
+                  .ruff_cache · .mypy_cache · .vite · dist · build ·
+                  *.egg-info · coverage caches · /opt/models/
+
+B.4  Form-dependence
+     The category follows the chosen install form, not the tool identity
+     (ffmpeg static → global dev; ffmpeg apt → system dev).
+
+B.5  "New host" scope
+     Any Linux x86_64 DEV host. Deployment is Docker's domain.
+
+B.6  /opt/models/ — local dev, per-machine download (unsynced)
+
+--------------------------------------------------------------------------------
+C. SECTION 0 — PREFLIGHT  (the item set)
+--------------------------------------------------------------------------------
+
+C.0  Section 0 = environment setup + validation of existing data/repo +
+     environment / binaries paths.
+
+C.1  The items
+
+  0.1  Toolchain enumeration + classification + consolidation + env
+       Enumerate the system for existing toolchain binaries → classify each
+       (global / system / local dev — §B) → consolidate syncable globals
+       into ~/dev/ (move any found outside) → download missing globals per
+       designTracker's needs → install missing system tools per device →
+       set env: PATH (~/dev/bin first, then runtime dirs) · UV_CACHE_DIR ·
+       UV_PYTHON_INSTALL_DIR · PNPM_HOME · HF_HOME · TORCH_HOME → verify:
+       one uv sync → .venv hardlinked to ~/dev/.cache/uv/ (stat link
+       count > 1); one pnpm install → same for the pnpm store.
+  0.2  VS Code — existence check → install (Linux) → extensions (full
+       recommended set, designTracker [0.2] A2.2) → config files
+       (.vscode/settings.json + .vscode/extensions.json, committed).
+  0.3  Repo — enumerate → validate existing structure per designTracker
+       [0.4] → CLI command to match the layout → git config (user.name,
+       user.email, autocrlf=false, quotepath=false, safecrlf=warn,
+       pull.rebase=true; remote; branch main; status clean) → disk headroom.
+  0.4  Identity — enumerate existing UIDs/GIDs/privileges → adapt per
+       designTracker (abeer · voicebuddy — shell /usr/sbin/nologin ·
+       hosted group; same UID/GID both machines).
+  0.5  Permissions — /home/abeer 751 · /home/abeer/dev g+rX · data/ +
+       logs/ voicebuddy:hosted 2775 · /opt/models root:hosted g+r.
+  0.6  Toolchain dir contents — /home/abeer/dev populated.
+  0.7  Python env — uv sync; imports clean; ruff --version; pytest --version.
+  0.8  Node env — pnpm install; pnpm build (prod) succeeds.
+  0.9  Config — .env at root; creds/secrets.env; verify values — DB_URL,
+       HF_HOME, TORCH_HOME, CORS_ORIGINS, DEVICE=cpu.
+  0.10 DB — alembic upgrade head; tables profiles, samples, meta, jobs.
+  0.11 Model weights — (first-time) download to /opt/models; manifest
+       checksum verify; (repeat) verify present. Disk headroom.
+  0.12 Docker — system dev tool INSTALL + VERIFY ONLY (docker --version ·
+       docker compose version · docker info · abeer in docker group ·
+       docker ps without sudo · docker run --rm hello-world).
+       NOT used during devving — the app runs on the OS.
+       Dockerfile, compose, the build, the deploy → deployTracker
+       ([1.2]-D.4.1).
+  0.13 Ports free — 8000, 5173.
+  0.14 uvicorn smoke — 0.0.0.0:8000; curl /health · /capabilities ·
+       /profiles.
+  0.15 Vite smoke — pnpm dev; renders; CORS to API.
+  0.16 Cross-machine sync — git pull; USB drive attached/mounted;
+       toolchain dir contents match.
+
+--------------------------------------------------------------------------------
+D. SUBSECTION FIELDS
+--------------------------------------------------------------------------------
+
+D.1  The tracker entry — 6 fields (in order)
+
+     | # | Field | Holds |
+     |---|-------|-------|
+     | 1 | Prereq | dependency step(s) — non-negotiable |
+     | 2 | Deliverable | the one thing delivered — script · CLI command · artefact |
+     | 3 | What | the deliverable + its function(s) + contribution in the section + the type (merged with Type) |
+     | 4 | Design | designTracker-[X.Y] · designTracker-[X.Y]-A.n · multiple · standalone |
+     | 5 | Storage | where stored — local storage · DB records |
+     | 6 | Verify | the acceptance condition — the gate |
+
+D.2  The writeup — the same 6 elaborated + the writeup-only fields
+
+     Type (separate from What in the writeup) ·
+     How · When · Where (the rest of the Foundational 4) ·
+     Input · Processing · Output (the 3 Cores) ·
+     Run · Test · Debug · Record · Log · Update (optional) ·
+     NOTE (optional) · Snippets · Rationale
+
+D.3  The essence sets
+     Foundational 4 — What · How · When · Where (writeup-only now)
+     3 Cores — Input · Processing · Output (writeup-only now)
+     The tracker entry's essence — what to do (What) · whose dependency
+     (Prereq) · what design it points at (Design) · where the result is
+     stored (Storage) · how it's verified (Verify).
+
+D.4  Type — the closed set
+     Planning type (in the What line): code · code + run · run ·
+     verification · manual · writing · submission · investigation
+     After GPT validation, if a decision is issued: decision-<what> —
+       decision-config-tuning · decision-new-subsection ·
+       decision-new-section · decision-branching · decision-amend ·
+       decision-amend-designTracker · decision-retire
+
+D.5  Type: manual — permitted ONLY where the outcome is a judgement —
+     no file, no content a script can produce or GPT can inspect.
+     Examples: listening to synthesized audio; judging an aesthetic;
+     judging a flow's feel. Wherever an objective check can exist → it is
+     a Verify line.
+
+D.6  Design = standalone — a subsection with no designTracker counterpart.
+
+--------------------------------------------------------------------------------
+E. COMPANION WRITEUP HEADERS
+--------------------------------------------------------------------------------
+
+     ================================================================
+     devTracker-[X.Y] — TITLE
+     companion writeup to devTracker [X.Y]
+     ================================================================
+
+     WHAT (expanded)
+       IDENTITY     : the deliverable named plainly — filename / type
+       DELIVERABLE  : what it is — script · CLI command · artefact
+       FUNCTION     : what it does — its function(s)
+       CONTRIBUTION : its contribution in the section
+       DESIGN       : the designTracker handle(s) — or standalone
+
+     WHY
+       DESIGN TIE   : the designTracker writeup the design rests on
+
+     HOW (expanded)
+       MECHANISM    : how it works — how it carries out its functions
+       INVOCATION   : how it gets called in
+
+     WHEN (expanded)
+       TRIGGER      : the conditions that call it in
+       SEQUENCE     : the event sequence — pipeline / phase / section /
+                      subsection / sibling script
+
+     WHERE (expanded)
+       POSITION     : pipeline position
+       STORAGE      : where stored — local storage / DB records
+       PREREQ       : the dependency step(s) elaborated
+
+     ----------------------------------------------------------------
+     PURPOSE BLOCK   (the 3 Cores — tangible data/algorithm)
+     ----------------------------------------------------------------
+       INPUT        : data in — what / its type / who feeds it
+       PROCESSING   : the algorithm — what it does, how (non-code); the
+                      sequence if several steps; the software / libraries
+       OUTPUT       : what is produced / where fed into / where stored
+
+     ----------------------------------------------------------------
+     RUN
+       COMMAND      : how to run it — the command
+
+     TEST
+       PROCEDURE    : the testing procedure — smoke-test / unit test / how
+                      (always present — even one line)
+
+     VERIFY
+       ACCEPTANCE   : the acceptance condition — the gate elaborated
+
+     DEBUG
+       FAILURE → POINTER : the common pitfalls
+
+     RECORD / LOG
+       RECORD       : what the result feeds
+       LOG          : what to record
+
+     RATIONALE      : implementation choices made
+     SNIPPETS       : small illustrative code
+     UPDATE (optional) : post-hoc augmentation record
+     NOTE (optional)   : in-step callout
+
+--------------------------------------------------------------------------------
+F. THE GATE MECHANISM
+--------------------------------------------------------------------------------
+
+F.1  Each subsection acts as a gate to the next; hence each section acts
+     as a gate for the next section.
+
+F.2  A subsection's Verify — the acceptance condition. The subsection's
+     output is uploaded to GPT for validation.
+
+F.3  On validation → confirm → tick [x]. The next subsection's Prereq
+     names this subsection — the dependency explicit. The next starts
+     only when this is ticked; a failed Verify → the Debug pointer → no
+     tick → the next waits.
+
+F.4  A dedicated gate step per section (E.1) — the section's last
+     subsection (a normal run step; not a special construct) whose Verify
+     exercises the whole section end-to-end.
+
+--------------------------------------------------------------------------------
+G. SECTION STANDARDISATION
+--------------------------------------------------------------------------------
+
+G.1  A section = a milestone that serves / corresponds to a stage of the
+     pipeline. Functionally a milestone; from it a pipeline stage can be
+     assumed.
+G.2  A section's boundary = readiness — its natural end must be readiness
+     for the next — a runnable, end-to-end state. The section ends when
+     its accumulated work can be run and its gate passes.
+G.3  Naming = the stage's function / purpose / essence (a noun phrase —
+     the deliverable of the stage; a section has many subsections — many
+     deliverables — so the name is the stage, not one artefact).
+G.4  Order = build-dependency order.
+G.5  The gate — a dedicated gate step per section; and each subsection
+     acts as a gate to the next (see F).
+G.6  Count not fixed — one to many subsections per section.
+G.7  `Covers:` line — `SECTION N — NAME` + `Covers:` listing the
+     designTracker handles the section touches.
+G.8  A phase = a sub-pipeline collective of multiple stages (a layer —
+     frontend, webapp logic, backend). A stage = a sub-collective of a
+     phase. A devTracker section = a stage; a devTracker subsection =
+     one or more components of that stage.
+
+--------------------------------------------------------------------------------
+H. WORKFLOW — GPT-VALIDATION-GATED STEPS
+--------------------------------------------------------------------------------
+
+H.1  Every subsection — with or without a script — produces an output
+     the engineer uploads to GPT for validation: a script's output; a
+     tee'd log; a terminal output of a command; a non-tangible outcome
+     where D.5 applies.
+
+H.2  On validation — one of:
+     (a) confirm → tick [x]
+     (b) branch → add a new devTracker subsection or section
+     (c) amend → an earlier devTracker subsection
+     (d) amend a designTracker writeup → an appendium (the mirror rule)
+
+H.3  Branching is decided in discussion at the moment, not pre-declared.
+
+H.4  The Type field records the consequence — decision-<what> (D.4).
+
+H.5  One devTracker subsection = ONE deliverable (a script · a CLI
+     command · an artefact) — the Deliverable field. Still obeys the
+     many-to-many correspondence (A.5).
+
+--------------------------------------------------------------------------------
+I. DOCKER PLACEMENT
+--------------------------------------------------------------------------------
+
+I.1  Docker is a system dev tool (§B). Install + verify only in §0.12.
+I.2  The app is devved on the OS — bare-metal uvicorn. Docker is NOT
+     used during devving.
+I.3  Dockerfile, compose.yaml, the build, the deploy → deployTracker
+     ([1.2]-D.4.1).
+I.4  designTracker appendium to [1.2]-D.1.1 — produced alongside:
+     retires "for build-testing" from D.1.1; keeps "installed on both
+     machines".
+
+--------------------------------------------------------------------------------
+J. PENDING — not yet settled
+--------------------------------------------------------------------------------
+
+J.1  R.45–54 — the new-additions phase not yet discussed: aspect line
+     per component step · device line per device-effective step · the
+     deferred-to-commercial mirror list · OrpQ in devTracker (§13) ·
+     others.
+J.2  The final section plan (PART B).
+J.3  The [1.2]-D.1.1 appendium text — final numbering (A2) when appended.
+
+================================================================================
+END OF VoiceBuddy devTracker — NEW & ADAPTED RULES (draft)
+================================================================================
