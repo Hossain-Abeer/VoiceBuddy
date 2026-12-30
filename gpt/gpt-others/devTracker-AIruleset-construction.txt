@@ -1,0 +1,212 @@
+all confirm, except, 
+R.2 -> devTracker is independent. it 'corresponds', not 'mirrors' designTracker. and not, never shorthand-name a Tracker. 
+devTracker could have more secs, subsecs and even some which don't have correspondance in designTracker at all. this gives us the flexibility to adapt to unforseen situations. i have mentioned it in many places, over and over again.
+R.7 -> that was when time was short for those 'college' projects. not applicable on our self-initiated ones.
+r.8 -> N/a
+r.9 -> yes, but cite handles only (for the sake of reference)
+r.10 -> one script many designTracker steps, and one designTracker step many scripts. actually number of scripts are irrelevant. see natural_aspects.txt, and be aware that devTracker's each subsec could be only one script. then devTracker's each subsec corresponds to multiple designTracker subsec; and also vice versa posible.
+r.16 -> N/a
+r.17 - redundant as  'r.9' does it.
+r.18 - similiar/adapt to VoiceBuddy's naming. note, the term 'stub' was used by 'college', doesn't apply to ours. 
+r.29 - N/A
+r.32 - n/A. 
+R.38 - of course, but obviously should include a lot more. suggest some. then I'll add more if needed.
+R.39 - elaborate, i didn't get it. 
+r.40 - redundant. each subsec will also have a mirrored writeup. similar to desingTracker, subsec has little info to it, its writeup elaborates. an example from other non-related projects could be given, which would of course need adaptation; merged with VoiceBuddy's  designTracker's 'subsec-writeup' relation's adaptation. so we will discuss it.
+r.47-r49 - appears to be belong to the deployTracker instead, but your thoughts?
+also, r.45 - r.54; some of them are good, but I haven't started on 'adding new ones' yet. we are at the point of merging all existing ones from non-related projects. then create a draft. to this draft, we'll discuss and add new ones. then you'll provide a final draft for validation. 
+
+
+
+
+R.9 — refined: "Before writing a script, open the designTracker writeup(s) cited by handle — handles only (e.g. [2.5]-A.2.1); no short names." - good, but like this insteaad, (e.g. designTracker-[2.5]-A.2.1) as there're several types of trackers. 
+
+R.39 — elaboration.... 
+exactly right. exactly 'how' this gets done, how we standardize this we'll discuss after the draft of the merged.
+
+R.40 — the subsec-writeup pattern....
+i mostly agree with the proposed headers for the writeup, but some don't belong there, like 'debug', and some needs to be added like 'validation of the output (of the subsec -maybe a script, maybe multiple working together) be ok. we'll discuss after the draft of the merged.
+
+R.47–49 — deploy vs dev - we'll discuss after the draft of the merged.
+
+
+just a change in previously agreed merged-ruleset, maybe it'll be beneficial and convenient (to maintain, debug and trace) if each subsec only delivered 'one script', this also still abides by designTracker <-> devTracker many-to-many correspondence.
+
+
+
+points of discussion. 
+- i see a core rule missing. 
+any existing 'functioning' code can not be erased. non-functioning ones could of course be erased.
+it can only be commented out for a new/updated codeblock which extends or adds a feature. 
+
+- every script should have some sort of testing via CLI output (teed' or log or whatever and however) to a file. this will be uploaded to GPT to validate. GPT will validate, then decide whether to proceed to the next subsec, or something else.
+
+- filenames of artifacts/files in devTracker must include [x.y]_<title_here>.<ext>. so it's readily traceable.
+
+- the GPT must guide all actionable steps for each subsec: offering CLI commands, producing code that gets saved as the script of the subsec. if subsec's deliverable isn't a script, instead an artefact like a .md or .txt, produce the content for it. ie, total guidance.
+
+
+
+- discuss. PHASE 0 of devTracker. 
+0.1 > should always start with enumerating existing toolchain. our decided universal storage is ~/dev/, but we must enumerate the whole system for existing ones. if relevant existing ones found outside ~/dev/ ,we move them there. then depending on the needs of our project (desingTracker should already have them mentioned), we download those which don't exist yet, to ~/dev/ and set system environment aptly.
+
+0.2 > then enumerate the repo, validate the existing structure, then make CLI command to match the repo with the layout decided in designTracker. config git aptly (decided in designTracker)
+
+0.3 > yes. first, enumerate existing UIDs, GUIDs, privileges etc. then adapt as per designTracker or as per devTracker.
+
+0.5 > ok
+
+0.6 > ok but separate config VS code. infact VS code should have its own subsec, starting with existance check, then downloads, installation (on linux), list of extensions to get including the critic GIT and other exts that made devving convenient (like Prettier), config VSCode files. this should be the 0.2, followed by 0.3 'the repo' and so on.
+
+0.7 - 0.16 > ok
+
+0.12 - open to discuss separately
+
+
+
+
+
+
+
+"The boundary: a tool is "global" if installed once (uv, pnpm, Node, Python, ffmpeg, ruff); it is "project-specific" if the builders create it per project in the repo (.venv, node_modules, dist, caches)." 
+
+- it is "project-specific" if the builders create it per project in the repo (.venv, node_modules, dist, caches). ** and other project(s) are not able to use it in or utilize it or make use of it. this includes presence of hardlinks. for instance, if some cache files have the potential to be used or utilized by other projects, but requires 'their hardlinks' to be modified, then it's not doable for a human to edit multiple cache files on switching between different projects (self-consumption server only runs one project/webapp at an instance), or not even possible when all projects run in parallel (for commercial server). 
+but in contrast, if such files could be utilized by scripts/files of another project with them adapting their 'hardlinks to the path of the cache/build/toolchain/binaries (not sure what fit) files, then they are indeed 'global' cache/build/toolchain/binaries belongin to ~/dev/, not 'local' that gets stored into repo
+
+lets add another distinction, and see what aligns.
+- global devs must be readily usable by other software or could be readily run in the OS. so syncing becomes justified. if installations required for every new device/OS/host, then syncing them becomes pointless as they wouldn't function properly.
+
+
+
+
+
+
+
+
+
+
+
+
+<<
+Global dev — installed/created once; usable by any project (reuse automatic via the tools — hardlinks/paths — no human editing); stored in ~/dev/.
+Local dev — created per project by the builders from that project's own manifests; in the repo, gitignored; only that project uses it.
+
+What fits cleanly:
+
+Global dev: uv · Python 3.12 · Node 20 · pnpm · ruff · ffmpeg (if resolved to ~/dev/) · standalone CLIs · uv cache · pnpm store
+
+Local dev: .venv · node_modules · pycache · .pytest_cache · .ruff_cache · .mypy_cache · .vite · dist · build · *.egg-info · coverage caches
+
+Hardlink rule — confirm my reading:
+
+A cache file (uv cache, pnpm store) is global — any project's tool can hardlink to it automatically, no human editing.
+
+A .venv / node_modules is local — its structure (which packages, which paths) comes from that project's own manifests; another project reusing it would have to edit its hardlinks/paths — not automatic.
+
+Correct?
+>>
+- mostly correct. although if your notion aligns with: 
+"not all compiled software (compiled from global dev software) become project-specific. IPO2 has a few of such instances, like those were NXP-related tools that could be utilized by devving of firmware for any NXP-chip enabled hardware." 
+then, we can agree.
+
+E1 - system binaries aren't same as OS binaries. OS binaries (like daemons or services) can be whever  they are or installled at default. VSCode clearly is a devving program, not a OS binary. not sure about git, coz in windows git is downloaded separately. also not sure about docker, i would lean towards is a devving program, not sure.
+
+E2 - this particular AI model might not be efficient or even usable by any other project/webapp that also use AI model. so AI models are 'local dev'
+
+E3 - ffmpeg's nature wasn't taught much by GPT during designTracker chapter, rightly so because it was more focused in design than devving. 
+
+
+
+
+
+
+
+
+
+ffmpeg  -> global dev, as it might be of devving use to other projects, but not system dev as devving OS has its own ffmpeg for user's multimedia playback, but it could be a different, dedicated server OS  installed on T460s or a commercial service, which doesn't bundle multimedia binaries. answers your concern?
+
+
+On "new host" - i am glad that you understand the distinction between 'dev' & 'deploy' host. 
+Confirm: "new host" scope = any Linux x86_64 host (dev host only — deployment is Docker's domain). Then §0.1's classification is fully settled.
+
+
+
+
+
+
+0 — settled (0.12 held).
+
+#	Item	Status
+0.1	Toolchain enumeration + classification + consolidation + env	✅ settled (three-category method)
+0.2	VS Code — existence · install · extensions · config files	✅ confirmed
+0.3	Repo — enumerate · validate · match layout · git config · disk	✅ confirmed
+0.4	Identity — enumerate UIDs/GIDs/privileges · adapt	✅ confirmed
+0.5	Permissions	✅ confirmed
+0.6	Toolchain dir contents	✅ confirmed
+0.7	Python env	✅ confirmed
+0.8	Node env	✅ confirmed
+0.9	Config	✅ confirmed
+0.10	DB — migrations · tables	✅ confirmed
+0.11	Model weights — first-time / repeat · checksum	✅ confirmed
+0.12	Docker	⏸ held — separate discussion
+0.13	Ports free	✅ confirmed
+0.14	uvicorn smoke	✅ confirmed
+0.15	Vite smoke	✅ confirmed
+0.16	Cross-machine sync	✅ confirmed
+
+
+
+
+- discussion. devTracker section. 
+correct me if I am wrong, in desginTracker, each section loosely represents a stage of the pipeline, each susbsec one or more components of the stage. similarly, the case is valid for secs/subsecs of the devTracker. 
+but devTracker is flexible, able to adapt. so new subsecs (and even secs) could be branched off if decided. 
+also, we need to decide the fields mentioned per subsec in devTracker separately. also on elaboration of mentioned fields and adding new ones in devTracker-subsec's writeup separately. 
+are you clear on what sec/subsec represent for in devTracker? ask if you need more clarification
+
+
+
+
+
+
+
+
+let's discuss the 4 foundational ones first, what I refer to as the essence of the subsec. these are essential to me to learn about what is getting done:
+1. what -> you are right. what the deliverable is (ie, the file is). but add also - what it does, what its function(s) is/are. what is it's contribution in the sec.  
+2. how -> how it works, how it carries out its functions. how is it get called in. 
+3. when -> when (conditions) does it get called in (sequence of events that the pipeline (webapp), or the sub-pipeline (phase/multi-secs), or sec (stage), or subsec (component) or other scripts (sub-components). 
+4. where -> where in the pipeline it is positioned in. where is it expected to be stored. 
+
+these are the 'foundational 4?' - if the term 'essence' gets confusing because essential is actually something of nature. but the 'foundational 4?' are infact applicable across different types of chapters (Trackers). 
+
+But special for devTrackers are the '3 cores' - input/processing/output. 
+it could be found in designTracker (i can't remember), but in devTracker, it's tangible data/algorithm rather than 'design abstracts'. 
+1. input -> what data this subsec takes in, what type of data is it (file, network packets, binaries, whatever), who's feeding it in. 
+2. processing -> what the algorithm does, how it does (non-code explanations). if several steps/functions in algorithm (marginal yet significant probability of happening as we aim to maximize modularity and minimize monolithicness), provide sequence of events also. 
+3. output -> what the subsec produces. could be a script or multiple script producing an output, or not a script at all, but a log files (.txt or .log) generating something, or whatever. where might this get fed into, and stored at. 
+
+of course, 'found 4?' and '3cores' must be present in both - each subsec and its writeup - of the devTracker. but obviously short briefing inside devTracker, while extensively elaborate in the writeup.
+
+
+
+1 - "designTracker's 4 vs the devTracker's 4." "applicable across trackers" means the same kind of field-set. 
+2 - " the 3 cores already exist in designTracker." you are correct to say 'No new concept — a re-orientation.'. like a re-purpose of the same terms. designTracker needed to justify the design with 'Input · Processing · Output ' and mentioned 'Software/libraries · Pipeline position' to express the design; hence called purpose. but devTracker is about devving, it mostly (but not absolutely) deals with tangile stuff. so '3cores' are termed for 'Input · Processing · Output '  while 'Software/libraries · Pipeline position' are mentioned in the '4?' 
+
+3 - Open questions — prompt:
+1. design: stays but only as a pointer to a design, like designTracker-[x.y]; or decision, designTracker-[x.y]-[handle], or multiple decisions
+2. prerep: separate. 
+3. save: separate. i would term it as 'store' (local storage) or 'location' (database entries, or records); because saving is an action.
+4. actually defer to 5.
+5. yet, that is rightly flagged. out of all the fields, yours and mine combined, suggest 5 critical ones. one I could already mention, 'filename:' or 'artefact:' whichever gives flexibility. while every field mentioned goes to writeup.
+
+
+
+
+
+
+discussion points -
+1. 'Prereq:' is non-negotiable. in fact it should be the first field in order. 
+2. 'filename:' keeps devving streamlined as 'one script per subsection' is simpler to maintain. if broad, the subsec will take NOTE, as an optional field. is the 2nd in order.
+3. 'design:' is rightly critical, but AIruleset having this should note that devTracker's subsec could be 'standalone' as will, then the value for this field is standalone.
+4. 'type:' is the 3rd in order. could reveal the type of file it is, or type of artefact, or even type of data it is. in instances where a script isn't applicable as the subsec's deliverable, like a CLI command to enumerate existing something, or to download something. 
+5. add 'storage:' & 'Output:' & 'Run:' in devTracker (nothing to elaborate). 
+6. forgot to mention, 'Test:' should be included in writeup, as i mentioned that each script should be 'tested or smoke-tested' whether it is functioning as expected or not.

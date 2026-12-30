@@ -1,0 +1,391 @@
+================================================================================
+VoiceBuddy — devTracker v1.0
+================================================================================
+
+CHANGES APPLIED
+- v1.0 : initial draft. Merged devTracker ruleset (union of four prior
+         projects' devTrackers — IPO2, IPO, IAI, IAI2) adapted to
+         VoiceBuddy's designTracker; VoiceBuddy-specific rules added.
+         Pending blocks marked TBD-PENDING — to be settled after the
+         draft review (R.39 standardisation; R.40 writeup headers;
+         R.47–49 dev-vs-deploy; R.45–54 new additions; R.38 preflight
+         items).
+
+
+================================================================================
+PART A — AI-RULESET (governs this tracker)
+================================================================================
+
+--------------------------------------------------------------------------------
+0. AI-ROLE
+--------------------------------------------------------------------------------
+GPT's role for the devTracker : implementation guide. Guide the build of
+what was designed — what to write, how the mechanism works, what to verify.
+
+GPT is used as an aide/companion throughout every VoiceBuddy roadmap —
+designTracker, devTracker, deployTracker, dollarTracker.
+
+- GPT output is advisory. The engineer retains ownership and final say.
+- Substantive AI-generated material is tracked via the project's gpt/
+  trackers and appendiums — the trackers themselves are the AI-usage
+  record; no separate log file is required unless [0.1] decides otherwise.
+- Natural aspects : read ~/gpt/gpt-others/gpt-natural_aspects.txt before
+  starting any project's [0.1]; the seven aspects are adopted at [0.1]
+  via appendium and are standing obligations across every tracker.
+- The devTracker is INDEPENDENT of the designTracker (see §1). Trackers
+  are named in full — designTracker, devTracker — never abbreviated.
+
+--------------------------------------------------------------------------------
+1. PURPOSE & SCOPE
+--------------------------------------------------------------------------------
+The devTracker is the build-and-verify order for VoiceBuddy. It answers:
+what ORDER do I write and run code in, and how do I know each build step
+succeeded?
+
+- The devTracker is INDEPENDENT of the designTracker. It CORRESPONDS to
+  the designTracker — it does NOT mirror it. Sections and subsections may
+  differ; a devTracker subsection may have no designTracker counterpart;
+  a designTracker subsection may have no dev counterpart.
+- No source-code dump in the tracker. The tracker describes what to
+  write / run / check. Small inline snippets are specification, not a
+  code dump.
+- Work top-to-bottom. Most steps depend on the one above.
+- Before writing a script, open the designTracker writeup(s) cited by
+  tracker-qualified handle — e.g. designTracker-[2.5]-A.2.1. Handles only;
+  no short names, no abbreviations.
+- Tick [x] only after the Verify line passes. If Verify fails, work the
+  Debug lines before advancing.
+- Each step cites its designTracker handle(s).
+- Each subsection delivers ONE script (see §5, Rule 12).
+
+--------------------------------------------------------------------------------
+2. CORRESPONDENCE WITH designTracker
+--------------------------------------------------------------------------------
+- The devTracker corresponds to the designTracker — it does NOT mirror
+  it. Sections and subsections may differ. Flexibilty is deliberate.
+- Many-to-many : a devTracker subsection may correspond to one or more
+  designTracker subsections; a designTracker subsection may correspond
+  to one or more devTracker subsections. The number of scripts is
+  irrelevant to correspondence.
+- Correspondence tags : a devTracker step with no designTracker
+  counterpart is tagged (self-standing); a designTracker subsection
+  with no dev counterpart is tagged (decision-only).
+- Correspondence is declared in the headers of BOTH trackers.
+- Tick systems are INDEPENDENT. A designTracker subsection ticks when
+  its companion writeup is accepted (designTracker leads). A devTracker
+  subsection ticks when its Verify line passes. Neither tick implies
+  the other. (The parallel-tick contract of prior projects is abolished
+  — see §9.)
+- Appendium-mirror rule : any update in either tracker (new subsection,
+  decision change, correction) is mirrored in the other tracker as an
+  appendium under the relevant subsection. Both trackers stay updated
+  in correspondence.
+- Retirement rule : when a decision in a subsection supersedes an earlier
+  item (from the brief, or from a previous subsection), the superseded
+  item is EXPLICITLY RETIRED — recorded as an appendium under the
+  subsection that owned it (or, if a brief-only item, noted under the
+  subsection that made it irrelevant). It is NOT silently dropped and
+  NOT carried forward as deferred.
+- Deferral hygiene : a deferred item carried to another subsection is
+  RE-EVALUATED at the receiving subsection against decisions made since
+  the deferral — retired if superseded, otherwise decided. Verbatim
+  carry-forward is a violation.
+
+--------------------------------------------------------------------------------
+3. TRACKING FORMAT, NUMBERING & TAGS
+--------------------------------------------------------------------------------
+- Checkboxes: [x] only. No status legend. (The [ ] / [~] / [!] legend
+  of prior projects is abolished — see §9.)
+- Numerals only, two levels: X.Y. No third-level numbering.
+- Sub-items are bullet text, never numbered children.
+- Strictly top-down, sequential.
+- Inline tags used on subsections — the same four as the designTracker
+  (declared at designTracker 0.6):
+    (optional)        — may be skipped
+    (deferred)        — postponed; revisit trigger recorded
+    (self-standing)   — devTracker step with no designTracker counterpart
+    (decision-only)   — designTracker subsection with no dev counterpart
+- Deferred items are additionally visible in the Status block.
+- Subsection retirement : a retired subsection KEEPS its number — the
+  number is NOT abolished and NOT reused. The retired slot stays in the
+  tracker as a "(RETIRED — X.Y <title> — <reason>)" note. Retirement
+  categories (a)–(e) as in the designTracker §3 (redundant / invalid /
+  decided elsewhere / absorbed / out-of-scope). The retirement is
+  recorded in the CHANGES APPLIED block (version bump — structural).
+
+--------------------------------------------------------------------------------
+4. SECTION 0 — PREFLIGHT  (REQUIRED COVERAGE)
+--------------------------------------------------------------------------------
+Section 0 = environment setup + validation of existing data/repo +
+environment / binaries paths. It is the required opening section of the
+devTracker; its item count is not fixed.
+
+Subsection count per section is NOT fixed; it varies from project to
+project. The exact subsection division and count is decided in this
+tracker.
+
+Section 0 covers (drafted item set — to finalise, R.38 PENDING):
+  0.1  Toolchain binaries — uv, uv-managed Python 3.12, Node 20, pnpm,
+       ffmpeg, ruff, Docker — both machines; versions, presence.
+  0.2  Repo clone + layout — /home/abeer/DevApps/VoiceBuddy, both
+       machines; top-level dirs per designTracker 0.4.
+  0.3  Identity set — abeer + voicebuddy + hosted group, same UID/GID
+       on both machines.
+  0.4  Permissions — /home/abeer 751 · /home/abeer/dev g+rX ·
+       data/ + logs/ voicebuddy:hosted 2775.
+  0.5  Toolchain dir /home/abeer/dev populated — caches, Python 3.12,
+       Node, ffmpeg.
+  0.6  Python env — uv sync succeeds; imports clean.
+  0.7  Node env — pnpm install succeeds.
+  0.8  DB — SQLite initialised; Alembic migrations applied (tables:
+       profiles, samples, meta, jobs).
+  0.9  Config — .env at repo root; creds/secrets.env present.
+  0.10 Model weights — /opt/models/ populated; manifest present
+       (first-time only) — revision + checksum.
+  0.11 Docker — daemon running; base images pulled (first-time only).
+  0.12 uvicorn smoke — start 0.0.0.0:8000; curl /health · /capabilities ·
+       /profiles.
+  0.13 Vite smoke — pnpm dev; renders; CORS to API.
+  0.14 Cross-machine sync check — git pull; USB toolchain.
+
+  Final item set — TBD-PENDING (R.38).
+
+No scope lock is used : the project stays dynamic and adapts to unforeseen
+conditions.
+
+--------------------------------------------------------------------------------
+5. SUBSECTION SCHEMA — IN THE TRACKER (SHORT)
+--------------------------------------------------------------------------------
+Each devTracker subsection is a short task-list entry. The writeup holds
+the detail (§6). Fields:
+
+    [x] X.Y  TITLE  [tag]
+        Type   : the planning type — code · code + run · run ·
+                 verification · manual (Rule 10) · writing ·
+                 submission · investigation. After GPT validation, if a
+                 decision is issued the Type becomes decision-<what>
+                 (§6, Rule 9).
+        Design : designTracker handle(s) cited (tracker-qualified),
+                 or none.
+        Prereq : dependency step(s), or none.
+        Deliver: the artefact path (one file — Rule 12).
+        Action : what to write / run.
+        Verify : the acceptance condition (measured where perf).
+        Debug  : failure → pointer.
+        Save   : where output goes.
+        Record : what the step's result feeds.
+        Log    : what to record.
+        Update : post-hoc augmentation record (optional).
+        NOTE   : in-step callout (optional).
+
+- These fields are the only fields in the tracker entry.
+- The writeup expands the fields and holds the implementation detail
+  (§6).
+
+RULES
+  1. One devTracker subsection delivers ONE script. The Deliver field is
+     one file; the Verify is that script's output. (Still obeys §2's
+     many-to-many correspondence — a designTracker subsection may be
+     covered by several devTracker subsections; one devTracker
+     subsection's script may touch several designTracker subsections.)
+  2. Type is a planning classification. After GPT validation, if a
+     decision is issued, the Type records the consequence —
+     decision-<what> — from a closed set (§6, Rule 9).
+  3. Type: manual is permitted ONLY where the outcome is a judgement —
+     no file, no content a script can produce or GPT can inspect.
+     Examples: listening to synthesized audio; judging an aesthetic;
+     judging a flow's feel. Wherever an objective check can exist → it
+     is a Verify line, not a manual step.
+  4. Prereq names the dependency step(s); Verify is the acceptance
+     condition; Debug is the failure pointer.
+  5. Backup-first — a destructive manual step is preceded by a backup.
+  6. Import-smoke verify — python -c "import sys; sys.path.insert(0,'src');
+     import X".
+  7. Visual checkpoint — a run step that gates the following subsecs.
+  8. Selection-rationale — recorded in the writeup of the deciding step
+     + the affected designTracker appendium.
+  9. Every subsection produces an output the engineer uploads to GPT for
+     validation — a script's output, a tee'd log, a terminal output of a
+     command, or a non-tangible outcome where Rule 3 applies.
+ 10. GPT validation — confirm → tick [x]; branch → add a new devTracker
+     subsection or section; amend → an earlier devTracker subsection;
+     amend a designTracker writeup → an appendium (the mirror rule §2).
+     Branching is decided in discussion at the moment, not pre-declared.
+ 11. The Type field records the decision's consequence — the closed set:
+       decision-config-tuning        — tuning constants/config/params
+       decision-new-subsection       — adding a devTracker subsection
+       decision-new-section          — adding a devTracker section
+       decision-branching            — branching into a new path
+       decision-amend                — amending an earlier devTracker subsection
+       decision-amend-designTracker  — a designTracker appendium
+       decision-retire               — retiring a subsection (kept number)
+ 12. One devTracker subsection delivers one script (Rule 1 restated).
+
+--------------------------------------------------------------------------------
+6. COMPANION .TXT WRITEUP
+--------------------------------------------------------------------------------
+One companion .txt per subsection — holds the implementation detail. The
+tracker entry is a short task-list pointer to it.
+
+- Writeup location: declared once at tracker level (see header). All
+  devTracker writeups of all subsections live in gpt/devTracker/, named
+  devTracker-X.Y-topic.txt.
+- The writeup expands the fields — Action (how the mechanism works;
+  teaching prose, non-code), Verify (what to look for, sample expected
+  output), Debug (common pitfalls in detail), snippets (small
+  illustrative code), rationale (implementation choices made), references
+  (the designTracker handles this step corresponds to).
+- Writeup headers — TBD-PENDING (R.40) : the exact header set to be
+  settled after the draft; the draft content above is the proposal.
+
+Working protocol per subsection (strict; no step may be skipped)
+  1. TEACH   — On entering X.Y the AI teaches the implementation space —
+               the mechanism, the pitfalls, the verification method.
+  2. PROMPT  — The turn ends with an explicit list — one line per
+               decision point — for the engineer to confirm / reject /
+               name an alternative option.
+  3. SUMMARY — Once the engineer has settled all items, the AI prints a
+               DECISIONS SUMMARY — every item it deems decided, one
+               line each, labelled with its handle. The engineer
+               validates or corrects it.
+  4. WAIT    — The AI NEVER writes the companion .txt on its own
+               initiative. It waits for the engineer's explicit
+               instruction to produce the writeup.
+  5. WRITE   — Only after that explicit instruction does the AI produce
+               the companion .txt. Before producing it, the AI states
+               the writeup filename and its directory.
+  6. TICK    — The subsection ticks only after the writeup is accepted.
+
+  Violation guard : if the AI catches itself about to produce a writeup
+  without an explicit instruction, it stops and asks first.
+
+Partwise consultation — as the designTracker (§6): one part at a time; the
+part split proposed on entry; WAIT AFTER SPLIT; -A / -B / -C … per part;
+-all fast-track on explicit request only; DECISIONS SUMMARY printed only
+once ALL parts are settled.
+
+--------------------------------------------------------------------------------
+7. VERSIONING & CHANGE LOG
+--------------------------------------------------------------------------------
+- The devTracker title carries a version tag, e.g. "VoiceBuddy — devTracker
+  v1.0".
+- The version is bumped on structural change.
+- Edits are tracked in a CHANGES APPLIED header block at the top of the
+  tracker — a tracker-level change log of versioned edits.
+- Git history alone is not relied on; the CHANGES APPLIED block is
+  visible to any reader of the file.
+
+--------------------------------------------------------------------------------
+8. CLOSING BLOCKS
+--------------------------------------------------------------------------------
+At the end of the devTracker:
+
+- Key Decisions Summary — a fast-reference bullet list of the settled
+  decisions.
+- Status — a record of STRUCTURAL devTracker changes only. It is updated
+  only when the devTracker itself changes (new subsection, retirement,
+  renumber, section re-scope, ruleset change, version bump) — and the
+  update TRACES / LOGS the change. It is NOT a rolling progress log;
+  writeup existence IS the status : a subsection whose companion writeup
+  is accepted is settled ([x] + the writeup file in gpt/devTracker/); an
+  unwritten subsection is open. The full structural log is the CHANGES
+  APPLIED block; the Status block is the short structural log.
+- CRITICAL PATH — the ordered list of steps if time collapses.
+- DEFERRABLE UNDER PRESSURE — each skip logged with reason.
+- NON-DEFERRABLE — the pass conditions.
+- DEBUG REFERENCE — ordered by likelihood; consult when a Verify line
+  fails.
+
+--------------------------------------------------------------------------------
+9. NOT APPLICABLE / DROPPED
+--------------------------------------------------------------------------------
+The following are deliberately not part of this ruleset:
+
+- PARALLEL-TICK contract — abolished. Tick systems are independent (§2).
+  (Prior projects' college-time practice.)
+- Logbook role / per-[x] logbook line — N/A. The trackers are the record.
+- LEGEND ([ ] / [~] / [!]) — abolished. Checkboxes: [x] only (§3).
+- Design-reference short names — redundant; handles are tracker-qualified
+  (§1).
+- Cost: time estimate — N/A.
+- Type: decision as a step type — replaced by the post-validation
+  Type: decision-<what> (§5, Rule 11).
+- [STUB n/m] / (alt-X) / (EXTRA) annotations — prior-project vocabulary
+  (§3).
+- Graded-assignment / study-guide / oral-defence ties.
+- The 'tracked-items checklist' at the top — replaced by the subsec +
+  companion-writeup pattern (TBD-PENDING, R.40).
+
+--------------------------------------------------------------------------------
+10. TRACKER FILES & NAMING
+--------------------------------------------------------------------------------
+- Tracker subdirs: gpt/designTracker/, gpt/devTracker/, gpt/deployTracker/,
+  gpt/dollarTracker/ (camelCase).
+- Tracker files (project-prefixed): <project>-gpt-roadmap-<type>.txt
+  (e.g. VoiceBuddy-gpt-roadmap-devTracker.txt).
+- Per-subsection writeups: devTracker-<X.Y>-<topic>.txt (snake_case topic)
+  — same directory as the tracker.
+- Writeup location is declared once at tracker level (header).
+- Tracker file structure: PART A — AI-RULESET, PART B — <PROJECT>
+  DEVTRACKER.
+- Dates in appendiums: ISO YYYY-MM-DD.
+
+--------------------------------------------------------------------------------
+11. PRESENTATION & HANDLES
+--------------------------------------------------------------------------------
+Global handle form (used in decision lists, settled content, appendiums,
+and any cross-subsection reference) — tracker-qualified:
+
+  designTracker-[X.Y]-A.1      — a designTracker decision point
+  devTracker-[X.Y]-A.1         — a devTracker decision point
+  devTracker-[X.Y]-A.1.1       — an option under it
+
+The part letter in the handle is the part the decision lives in — never
+reuse A for a part-B decision.
+
+- Trackers are named in full — designTracker, devTracker — never
+  abbreviated, never "DT".
+- Decision list: presented at the end of each part as a MIRROR of the
+  teaching presentation — same order, same handles. Format:
+  `[X.Y]-A.1: <chosen option / confirm / reject / alternative>`.
+- Teaching presentation: EXACTLY TWO lists — (1) the TEACHING list of
+  numbered decision items, each carrying its handle and its options
+  nested inline with a mandatory Recommendation; (2) the DECISION PROMPT
+  mirror, printed immediately after that part's items.
+- STRICT TEACHING ITEM SHAPE — as the designTracker §11: the three-column
+  table | Handle | Option | Trade-off |; the inline Context per item; the
+  mandatory Recommendation line.
+- Part-split preamble (mandatory) — identity · anchors · part list ·
+  rationale · explicitly out of scope · aspect note · "Accept / amend?".
+- Mechanical / technical depth on request — briefing first, deep-dive on
+  request.
+- Terminology — re-issue vs amendment : "amend" refers ONLY to changes
+  applied to writeup and tracker files; consultation turns are RE-ISSUED,
+  never amended. Decision prompts accept confirm / reject / alternative.
+
+--------------------------------------------------------------------------------
+12. FILE-UPDATE METHOD
+--------------------------------------------------------------------------------
+Whenever the AI updates a tracker or writeup file (add, modify, insert,
+delete):
+
+- Present the change as find & replace instructions, with Find and
+  Replace in TWO SEPARATE fenced code blocks — never one combined block.
+- Or as an amendment instruction citing the section/subsection and the
+  exact insertion/modification — the appendium mechanism (§2) is the core
+  amendment policy.
+- No silent edits. No whole-file regeneration unless the engineer asks for
+  it.
+- Structural ruleset changes: bump the tracker version and add a CHANGES
+  APPLIED line (§7).
+
+--------------------------------------------------------------------------------
+13. ORPHAN QUESTIONS (out-of-flow)
+--------------------------------------------------------------------------------
+TBD-PENDING (R.54 — deferred to the new-additions phase). The designTracker
+has this mechanism (designTracker §13); the devTracker will mirror it when
+settled.
+
+================================================================================
+END OF AI-RULESET — devTracker v1.0 (draft)
+================================================================================

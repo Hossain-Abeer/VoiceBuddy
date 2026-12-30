@@ -781,3 +781,38 @@ CHANGES
 ================================================================================
 END APPENDIUM A1
 ================================================================================
+
+
+
+
+
+
+
+
+
+
+APPENDIUM A<n> — amends [1.2]
+Appended : 2026-12-30
+Amends   : [1.2] — Model hosting & sandboxing (D.1.1)
+Reason   : DevTracker chapter and deployTracker chapter are learned
+           separately. Docker is installed (system dev, §0.12) but not
+           used during devving — the app runs bare-metal on the OS.
+           Dockerfile, compose, the build and the deploy are
+           deployTracker's work.
+
+CHANGES
+  A<n>.1  [1.2]-D.1.1 — amended
+          Was : "Dev = bare-metal uvicorn on both machines for
+                 iteration ... + Docker installed on BOTH machines
+                 (apt) for building/testing the deployment artefacts
+                 (deploy/Dockerfile, deploy/compose.yaml) whenever
+                 needed."
+          Now : "Dev = bare-metal uvicorn on both machines for
+                 iteration; Docker installed on both machines as a
+                 system dev tool (§0.12) — installed and verified,
+                 not used during devving. The Dockerfile,
+                 compose.yaml, their build and the deploy are
+                 deployTracker's work ([1.2]-D.4.1)."
+  A<n>.2  Unchanged — [1.2]-D.4.1 (build at deploy time on T460s),
+          [0.2]-A3 (docker.io apt; daemon root; abeer in the group),
+          the compose config (B/C parts).
