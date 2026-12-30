@@ -529,3 +529,63 @@ Candidate aspects STILL under consideration (not yet elevated):
 ================================================================================
 END OF gpt-natural_aspects.txt
 ================================================================================
+
+
+
+
+
+
+
+
+
+--------------------------------------------------------------------------------
+ASPECT 8 — RULESET CONSISTENCY
+--------------------------------------------------------------------------------
+  One line
+    A tracker type's AI-ruleset may not contain two rules that contradict
+    each other. Where two rules conflict, the conflict is resolved — one
+    rule is retired, or the wording is amended — before the ruleset is
+    used.
+
+  What it says about the whole
+    The ruleset of a tracker type is internally consistent. A contradiction
+    is not a grey area to be lived with — it is a defect to be fixed.
+    A rule that contradicts a natural aspect is itself invalid; the aspect
+    governs.
+
+  Why it matters (what it enables)
+    - The AI cannot wrongly ignore a rule. Faced with a conflict, the AI
+      resolves it in favour of one rule — arbitrarily, since nothing in
+      the ruleset says which — and the ignored rule silently stops
+      governing.
+    - A rule that can be silently ignored is worse than no rule.
+    - Traceability holds — every rule is checkable, none is shadowed.
+    - Consistency across tracker types — the same non-contradiction
+      discipline for designTracker, devTracker, deployTracker,
+      dollarTracker.
+
+  Per-subsection check
+    - Does this rule contradict any other rule in the same tracker type's
+      ruleset? (must be no — resolve before use)
+    - Does this rule contradict a natural aspect? (must be no — the aspect
+      governs)
+    - If a conflict exists — is one rule retired, or is the wording
+      amended, before the ruleset is used?
+
+  Cross-tracker application
+    designTracker — the PART A ruleset is checked for internal
+                    contradictions before use; a conflict is retired or
+                    amended via appendium.
+    devTracker    — the same.
+    deployTracker — the same.
+    dollarTracker — the same.
+
+  Failure mode to avoid
+    Two rules that say opposite things; the AI silently picking one; a
+    rule that exists on paper but never governs. If a conflict is found —
+    stop and resolve before proceeding.
+
+  Relationship to the other aspects
+    Aspect 8 is a meta-aspect — it governs the ruleset itself, not the
+    system. It ensures that every other aspect's obligation is not
+    shadowed by a conflicting rule.

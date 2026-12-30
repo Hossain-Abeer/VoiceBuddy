@@ -222,3 +222,37 @@ it can only be commented out for a new/updated codeblock which extends or adds a
 - filenames of artifacts/files in devTracker must include [x.y]_<title_here>.<ext>. so it's readily traceable.
 
 - the GPT must guide all actionable steps for each subsec: offering CLI commands, producing code that gets saved as the script of the subsec. if subsec's deliverable isn't a script, instead an artefact like a .md or .txt, produce the content for it. ie, total guidance.
+
+
+
+
+
+[J.1]-A.1.1
+[J.1]-A.2.2 
+[J.1]-A.3.1
+[J.1]-A.4.1
+[J.1]-A.5.5 -> but it could also defer to deployTracker & dollarTracker alike, whichever's appropriate.
+[J.1]-A.6.1 & [J.1]-A.6.3 merged -> mechanics of OrpQ intact, except where it gets noted down in the devTracker. it should have a section of its own. there, it will be referencing itself, remember that each is assigned handles such that the subsec it is relevant to or they are relevant to are included in the handle. for the ones without relevance to subsec, its still traceable as their [n] keeps incrementing
+
+[J.1]-A.7 -> but handle (unique ID like devTracker-[x.y]-A[n]) with very short brief (like a title). this serves as a shorthand, and if details needed, pointing to the writeup.
+
+[J.1]-A.8.1
+[J.1]-A.9.1
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+A.6 -> how about OrpQ's 'selected decision' as string, also gets into devTracker with the handles under the OrpQ selection. but the subsec's writeup gets appended with the adapted "designTracker's OrpQ handles have 5 forms (subsection / part / decision-point / option / unrelatable)". that way, the subsecs of devTracker also remain clutter-free
+A.5 & A.7 confirm. then J.3, then I'll add a few new rules myself (not J.2, forget about J.2 until I say 'we have blended/compiled the new rules with the merged ones - a streamlined AI-ruleset is now ready'.
