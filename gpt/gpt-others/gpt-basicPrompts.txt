@@ -233,3 +233,9 @@ next
 [0.5]
 valid. 
 now proceed to do its .txt writeup, make sure to include everything we've discussed and everything you taught me. also the awareness and mentioned aspects/nuances/discussed here. be thorough
+
+
+
+
+
+valid but wait, since this is a critical moment. will it help you to maximize accuracy if I upload the designTracker, the complete devTracker-AIruleset-valid files, so you generate Part B of devTracker (the actual devving) better, more accurate, efficient?

@@ -266,3 +266,11 @@ A.5 & A.7 confirm. then J.3, then I'll add a few new rules myself (not J.2, forg
 
 
 CLI output could be anything. we have already discussed this, the types of output CLI could be. but what we can be sure of is that, that particular CLI output (tee'd (enumerating, downloading, building/compiling, whatever) or logged (a smoke-test, or a test run of a script, or an extract of the db for analysis/validation, whatever)) could be saved as log/devTracker/devTracker<x.y>-<CLI_out_type>.txt. now whether this  log/devTracker/ is at gpt/ or at the location where other log data are stored in the repo (gitignored of course), suggest. but I would prefer to sync this particular type of log because it serves as a component in multiple actions - tracing, debugging, validation.
+
+
+then, maybe we generate the Part B of devTracker by iteration/step-reveal, like a tree. how:
+1. all Phases (stack layers), then wait for validation. 
+2. if valid, all sections of each Phases (stages), then wait for validation. 
+3. if valid, all subsections of all sections of all Phases. then wait for validation. 
+4. if valid, attach 'fields' and 'other sections'. then if valid, i'll save this locally. 
+note don't include Part A now. Part A & Part B will be merged into one single file as 'VoiceBuddy-gpt-roadmap-devTracker.txt',
