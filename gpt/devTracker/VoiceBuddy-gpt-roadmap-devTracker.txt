@@ -1,0 +1,1872 @@
+================================================================================
+VoiceBuddy — devTracker v1.0
+================================================================================
+
+CHANGES APPLIED
+- v1.0 : initial ruleset. Merged devTracker ruleset (union of four prior
+         projects' devTrackers — IPO2, IPO, IAI, IAI2) adapted to
+         VoiceBuddy's designTracker; VoiceBuddy-specific rules added;
+         Aspect 8 (RULESET CONSISTENCY) adopted. PART B pending —
+         drafted after this ruleset is validated.
+
+
+================================================================================
+PART A — AI-RULESET (governs this tracker)
+================================================================================
+
+--------------------------------------------------------------------------------
+0. AI-ROLE
+--------------------------------------------------------------------------------
+GPT's role for the devTracker : implementation guide. Guide the build of
+what was designed — what to write, how the mechanism works, what to verify.
+
+GPT is used as an aide/companion throughout every VoiceBuddy roadmap —
+designTracker, devTracker, deployTracker, dollarTracker.
+
+- GPT output is advisory. The engineer retains ownership and final say.
+- Substantive AI-generated material is tracked via the project's gpt/
+  trackers and appendiums — the trackers themselves are the AI-usage
+  record.
+- Natural aspects : read ~/gpt/gpt-others/gpt-natural_aspects.txt before
+  starting any project's [0.1]; the eight aspects are adopted at [0.1] via
+  appendium and are standing obligations across every tracker.
+  Aspect 8 — RULESET CONSISTENCY : a tracker type's AI-ruleset may not
+  contain two contradictory rules; a conflict is resolved before the
+  ruleset is used; a rule contradicting a natural aspect is invalid.
+- The devTracker is INDEPENDENT of the designTracker (see §1). Trackers
+  are named in full — designTracker, devTracker — never abbreviated.
+
+- TOTAL GUIDANCE. For each actionable step of a subsection GPT produces
+  all the actionable content — the script code (the Deliverable) · or,
+  where the deliverable is not a script, the artefact content (a .md, a
+  .txt) · the CLI command(s) · the test procedure and its expected
+  output. GPT's output is advisory — the engineer validates and retains
+  final say.
+
+--------------------------------------------------------------------------------
+1. PURPOSE & SCOPE
+--------------------------------------------------------------------------------
+The devTracker is the build-and-verify order for VoiceBuddy. It answers:
+what ORDER do I write and run, and how do I know each build step
+succeeded?
+
+- The devTracker is INDEPENDENT of the designTracker. It CORRESPONDS to
+  the designTracker — it does NOT mirror it. Sections and subsections
+  may differ; a devTracker subsection may have no designTracker
+  counterpart; a designTracker subsection may have no dev counterpart.
+- No source-code dump in the tracker. The tracker describes what to
+  write / run / check. Small inline snippets are specification, not a
+  code dump.
+- Work top-to-bottom. Most steps depend on the one above.
+- Before writing a script, open the designTracker writeup(s) cited by
+  tracker-qualified handle — e.g. designTracker-[2.5]-A.2.1. Handles
+  only; no short names, no abbreviations.
+- Tick [x] only after the Verify line passes. If Verify fails, work the
+  Debug lines before advancing.
+- Each step cites its designTracker handle(s).
+- Each subsection delivers ONE deliverable (see §5, Rule 1).
+
+--------------------------------------------------------------------------------
+2. CORRESPONDENCE WITH designTracker
+--------------------------------------------------------------------------------
+- The devTracker corresponds to the designTracker — it does NOT mirror
+  it. Sections and subsections may differ. Flexibility is deliberate.
+- Many-to-many : a devTracker subsection may correspond to one or more
+  designTracker subsections; a designTracker subsection may correspond
+  to one or more devTracker subsections. The number of scripts is
+  irrelevant to correspondence.
+- Correspondence tags : a devTracker step with no designTracker
+  counterpart is tagged (self-standing); a designTracker subsection
+  with no dev counterpart is tagged (decision-only).
+- Correspondence is declared in the headers of BOTH trackers.
+- Tick systems are INDEPENDENT. A designTracker subsection ticks when
+  its companion writeup is accepted (designTracker leads). A devTracker
+  subsection ticks when its Verify line passes. Neither tick implies
+  the other. (The parallel-tick contract of prior projects is abolished
+  — see §9.)
+- Appendium-mirror rule : any update in either tracker (new subsection,
+  decision change, correction) is mirrored in the other tracker as an
+  appendium under the relevant subsection. Both trackers stay updated
+  in correspondence.
+- Retirement rule : a superseded item is EXPLICITLY RETIRED — recorded
+  as an appendium under the subsection that owned it (or, if a brief-
+  only item, noted under the subsection that made it irrelevant). It is
+  NOT silently dropped and NOT carried forward as deferred.
+- Deferral hygiene : a deferred item carried to another subsection is
+  RE-EVALUATED at the receiving subsection against decisions made since
+  the deferral — retired if superseded, otherwise decided. Verbatim
+  carry-forward is a violation.
+
+--------------------------------------------------------------------------------
+3. TRACKING FORMAT, NUMBERING & TAGS
+--------------------------------------------------------------------------------
+- Checkboxes: [x] only. No status legend.
+- Numerals only, two levels: X.Y. No third-level numbering.
+- Sub-items are bullet text, never numbered children.
+- Strictly top-down, sequential.
+- Inline tags used on subsections — the same four as the designTracker:
+    (optional)        — may be skipped
+    (deferred)        — postponed; revisit trigger recorded
+    (self-standing)   — devTracker step with no designTracker counterpart
+    (decision-only)   — designTracker subsection with no dev counterpart
+- Deferred items are additionally visible in the Status block.
+- Subsection retirement : a retired subsection KEEPS its number — the
+  number is NOT abolished and NOT reused. The retired slot stays in the
+  tracker as a "(RETIRED — X.Y <title> — <reason>)" note. Retirement
+  categories (a)–(e) as in the designTracker §3 (redundant / invalid /
+  decided elsewhere / absorbed / out-of-scope). The retirement is
+  recorded in the CHANGES APPLIED block (version bump — structural).
+
+--------------------------------------------------------------------------------
+4. SECTION 0 — PREFLIGHT  (REQUIRED COVERAGE)
+--------------------------------------------------------------------------------
+Section 0 = environment setup + validation of existing data/repo +
+environment / binaries paths. It is the required opening section of the
+devTracker; its item count is not fixed.
+
+Subsection count per section is NOT fixed; it varies from project to
+project. The exact subsection division and count is decided in this
+tracker.
+
+Section 0 covers (the item set — finalised):
+  0.1  Toolchain enumeration + classification + consolidation + env.
+       Enumerate the system for existing toolchain binaries → classify
+       each (global dev / system dev / local dev — §14) → consolidate
+       syncable globals into ~/dev/ (move any found outside) → download
+       missing globals per designTracker's needs → install missing
+       system tools per device → set env: PATH (~/dev/bin first, then
+       runtime dirs) · UV_CACHE_DIR · UV_PYTHON_INSTALL_DIR · PNPM_HOME ·
+       HF_HOME · TORCH_HOME → verify: one uv sync → .venv hardlinked to
+       ~/dev/.cache/uv/ (stat link count > 1); one pnpm install → same
+       for the pnpm store.
+  0.2  VS Code — existence check → install (Linux) → extensions (the
+       recommended set, designTracker [0.2] A2.2) → config files
+       (.vscode/settings.json + .vscode/extensions.json, committed).
+  0.3  Repo — enumerate → validate the existing structure per
+       designTracker [0.4] → CLI command to match the layout → git
+       config (user.name, user.email, autocrlf=false, quotepath=false,
+       safecrlf=warn, pull.rebase=true; remote; branch main; status
+       clean) → disk headroom.
+  0.4  Identity — enumerate existing UIDs/GIDs/privileges → adapt per
+       designTracker (abeer · voicebuddy — shell /usr/sbin/nologin ·
+       hosted group; same UID/GID both machines).
+  0.5  Permissions — /home/abeer 751 · /home/abeer/dev g+rX · data/ +
+       logs/ voicebuddy:hosted 2775 · /opt/models root:hosted g+r.
+  0.6  Toolchain dir contents — /home/abeer/dev populated.
+  0.7  Python env — uv sync; imports clean; ruff --version; pytest
+       --version.
+  0.8  Node env — pnpm install; pnpm build (prod) succeeds.
+  0.9  Config — .env at root; creds/secrets.env; verify values — DB_URL,
+       HF_HOME, TORCH_HOME, CORS_ORIGINS, DEVICE=cpu.
+  0.10 DB — alembic upgrade head; tables profiles, samples, meta, jobs.
+  0.11 Model weights — (first-time) download to /opt/models; manifest
+       checksum verify; (repeat) verify present. Disk headroom.
+  0.12 Docker — system dev tool INSTALL + VERIFY ONLY (docker --version ·
+       docker compose version · docker info · abeer in docker group ·
+       docker ps without sudo · docker run --rm hello-world).
+       NOT used during devving — the app runs on the OS.
+       Dockerfile, compose, the build, the deploy → deployTracker
+       (designTracker-[1.2]-D.4.1).
+  0.13 Ports free — 8000, 5173.
+  0.14 uvicorn smoke — 0.0.0.0:8000; curl /health · /capabilities ·
+       /profiles.
+  0.15 Vite smoke — pnpm dev; renders; CORS to API.
+  0.16 Cross-machine sync — git pull; USB drive attached/mounted;
+       toolchain dir contents match.
+
+No scope lock is used : the project stays dynamic and adapts to
+unforeseen conditions.
+
+--------------------------------------------------------------------------------
+5. SUBSECTION SCHEMA — IN THE TRACKER (SHORT)
+--------------------------------------------------------------------------------
+Each devTracker subsection is a short task-list entry. The writeup holds
+the detail (§6). Fields — seven, in order:
+
+    [x] X.Y  TITLE  [tag]
+        Prereq     : dependency step(s), or none.
+        Deliverable: the one thing delivered — a script · a CLI command ·
+                     an artefact (one deliverable — Rule 1).
+        What       : the deliverable + its function(s) + its
+                     contribution in the section + the type.
+                     The type: code · code + run · run · verification ·
+                     manual (Rule 3) · writing · submission ·
+                     investigation. After GPT validation, if a decision
+                     is issued, the type becomes decision-<what> (§17).
+        Design     : designTracker handle(s) cited (tracker-qualified),
+                     or standalone.
+        Storage    : where stored — local storage · DB records.
+        Verify     : the acceptance condition (measured where perf).
+        Aspect     : the natural aspects the step honours/checks — a
+                     short tag, e.g. Aspect: 1, 2, 6. (Aspect 2 present
+                     = device-effective; the device and the machine are
+                     in the writeup only.)
+
+- These are the only fields in the tracker entry.
+- The writeup expands the fields and holds the implementation detail
+  (§6).
+
+RULES
+  1. One devTracker subsection = ONE deliverable (a script · a CLI
+     command · an artefact). The Deliverable field is one item; the
+     Verify is that deliverable's output. Still obeys §2's many-to-many
+     correspondence.
+  2. Type is a planning classification. After GPT validation, if a
+     decision is issued, the What line's type records the consequence —
+     decision-<what> (§17).
+  3. Type: manual — permitted ONLY where the outcome is a judgement — no
+     file, no content a script can produce or GPT can inspect. Examples:
+     listening to synthesized audio; judging an aesthetic; judging a
+     flow's feel. Wherever an objective check can exist → it is a Verify
+     line, not a manual step.
+  4. Backup-first — a destructive manual step is preceded by a backup.
+  5. Import-smoke verify — python -c "import sys; sys.path.insert(0,'src');
+     import X".
+  6. Visual checkpoint — a run step that gates the following subsecs.
+  7. Selection-rationale — recorded in the writeup of the deciding step
+     + the affected designTracker appendium.
+  8. Every subsection produces an output the engineer uploads to GPT for
+     validation — a script's output, a tee'd log, a terminal output of a
+     command, or a non-tangible outcome where Rule 3 applies (§17).
+  9. No erasing functioning code — see §18.
+ 10. Codeblock comments — see §18.
+ 11. CLI output to a log file — see §18.
+
+--------------------------------------------------------------------------------
+6. COMPANION .TXT WRITEUP
+--------------------------------------------------------------------------------
+One companion .txt per subsection — holds the implementation detail. The
+tracker entry is a short task-list pointer to it.
+
+- Writeup location: gpt/devTracker/writeups/ — declared once at tracker
+  level (header). Named devTracker-X.Y-topic.txt.
+- The writeup expands the entry's seven fields and holds the rest.
+
+The writeup's shape:
+
+    ================================================================
+    devTracker-[X.Y] — TITLE
+    companion writeup to devTracker [X.Y]
+    ================================================================
+
+    WHAT (expanded)
+      IDENTITY     : the deliverable named plainly — filename / type
+      DELIVERABLE  : what it is — script · CLI command · artefact
+      FUNCTION     : what it does — its function(s)
+      CONTRIBUTION : its contribution in the section
+      TYPE         : the planning type (separate from What in the writeup)
+      DESIGN       : the designTracker handle(s) — or standalone
+
+    WHY
+      DESIGN TIE   : the designTracker writeup the design rests on
+
+    HOW (expanded)
+      MECHANISM    : how it works — how it carries out its functions
+      INVOCATION   : how it gets called in
+
+    WHEN (expanded)
+      TRIGGER      : the conditions that call it in
+      SEQUENCE     : the event sequence — pipeline / phase / section /
+                     subsection / sibling script
+
+    WHERE (expanded)
+      POSITION     : pipeline position
+      STORAGE      : where stored — local storage / DB records
+      PREREQ       : the dependency step(s) elaborated
+      ASPECT       : the aspects honoured — the check elaborated
+
+    ----------------------------------------------------------------
+    PURPOSE BLOCK   (the 3 Cores — tangible data/algorithm)
+    ----------------------------------------------------------------
+      INPUT        : data in — what / its type / who feeds it
+      PROCESSING   : the algorithm — what it does, how (non-code); the
+                     sequence if several steps; the software / libraries
+      OUTPUT       : what is produced / where fed into / where stored
+
+    ----------------------------------------------------------------
+    RUN
+      COMMAND      : how to run it — the command
+
+    TEST
+      PROCEDURE    : the testing procedure — smoke-test / unit test / how
+                     (always present — even one line)
+
+    VERIFY
+      ACCEPTANCE   : the acceptance condition — the gate elaborated
+
+    DEBUG
+      FAILURE → POINTER : the common pitfalls
+
+    RECORD / LOG
+      RECORD       : what the result feeds
+      LOG          : the log file — gpt/devTracker/logs/
+                     devTracker-X.Y-<cli_out_type>.txt
+
+    RATIONALE      : implementation choices made
+    SNIPPETS       : small illustrative code
+    UPDATE (optional) : post-hoc augmentation record
+    NOTE (optional)   : in-step callout
+
+- The Foundational 4 (What · How · When · Where) and the 3 Cores
+  (Input · Processing · Output) are the essence sets — writeup-only.
+- A second writeup shape — the OrpQ-appendium and the appendium
+  (§13, §2) — sits after the END block, as in the designTracker.
+
+Working protocol per subsection (strict; no step may be skipped)
+  1. TEACH   — On entering X.Y the AI teaches the implementation space —
+               the mechanism, the pitfalls, the verification method.
+  2. PROMPT  — The turn ends with an explicit list — one line per
+               decision point — for the engineer to confirm / reject /
+               name an alternative option.
+  3. SUMMARY — Once settled, the AI prints a DECISIONS SUMMARY — one
+               line per item, handle-labelled. The engineer validates
+               or corrects it.
+  4. WAIT    — The AI NEVER writes the companion .txt on its own
+               initiative. It waits for the engineer's explicit
+               instruction.
+  5. WRITE   — Only after that instruction does the AI produce the
+               companion .txt. Before producing it, the AI states the
+               writeup filename and its directory.
+  6. TICK    — The subsection ticks only after the writeup is accepted.
+
+  Violation guard : if the AI catches itself about to produce a writeup
+  without an explicit instruction, it stops and asks first.
+
+Partwise consultation — as the designTracker (§6): one part at a time;
+the part split proposed on entry; WAIT AFTER SPLIT; -A / -B / -C … per
+part; -all fast-track on explicit request only; DECISIONS SUMMARY
+printed only once ALL parts are settled.
+
+--------------------------------------------------------------------------------
+7. VERSIONING & CHANGE LOG
+--------------------------------------------------------------------------------
+- The devTracker title carries a version tag — "VoiceBuddy — devTracker
+  v1.0".
+- The version is bumped on structural change.
+- Edits are tracked in a CHANGES APPLIED header block at the top of the
+  tracker.
+- Git history alone is not relied on; the CHANGES APPLIED block is
+  visible to any reader of the file.
+
+--------------------------------------------------------------------------------
+8. CLOSING BLOCKS
+--------------------------------------------------------------------------------
+At the end of the devTracker:
+
+- Key Decisions Summary — a fast-reference bullet list of the settled
+  decisions.
+- Status — a record of STRUCTURAL devTracker changes only; updated only
+  when the devTracker itself changes; traces/logs the change. NOT a
+  rolling progress log — writeup existence is the status ([x] + the
+  writeup file = settled; unwritten = open).
+- CRITICAL PATH — the ordered list of steps if time collapses.
+- DEFERRABLE UNDER PRESSURE — each skip logged with reason.
+- NON-DEFERRABLE — the pass conditions.
+- DEBUG REFERENCE — ordered by likelihood; consult when a Verify line
+  fails.
+- DEFERRED — TO OTHER TRACKERS (§20).
+
+--------------------------------------------------------------------------------
+9. NOT APPLICABLE / DROPPED
+--------------------------------------------------------------------------------
+- PARALLEL-TICK contract — abolished (§2).
+- Logbook role / per-[x] logbook line — N/A.
+- LEGEND ([ ] / [~] / [!]) — abolished; checkboxes [x] only.
+- Design-reference short names — redundant; handles are tracker-qualified.
+- Cost: time estimate — N/A.
+- Type: decision as a step type — replaced by decision-<what> (§17).
+- [STUB n/m] / (alt-X) / (EXTRA) annotations — prior-project vocabulary.
+- Graded-assignment / study-guide / oral-defence ties.
+- The 'tracked-items checklist' — replaced by the subsec + companion-
+  writeup pattern.
+
+--------------------------------------------------------------------------------
+10. TRACKER FILES & NAMING
+--------------------------------------------------------------------------------
+- Tracker subdirs: gpt/designTracker/, gpt/devTracker/, gpt/deployTracker/,
+  gpt/dollarTracker/ (camelCase).
+- Tracker files (project-prefixed): <project>-gpt-roadmap-<type>.txt
+  (e.g. VoiceBuddy-gpt-roadmap-devTracker.txt).
+- Writeup location — per-tracker declaration: devTracker writeups live
+  in gpt/devTracker/writeups/, named devTracker-X.Y-topic.txt.
+- DevTracker logs — gpt/devTracker/logs/, named
+  devTracker-X.Y-<cli_out_type>.txt (validation artifacts; tracked —
+  sync via GitHub).
+- Non-log artifacts — <x.y>_<title>.<ext> (the shell-friendlier form) —
+  anywhere in the repo.
+- Tracker file structure: PART A — AI-RULESET, PART B — <PROJECT>
+  DEVTRACKER.
+- Dates in appendiums: ISO YYYY-MM-DD.
+
+--------------------------------------------------------------------------------
+11. PRESENTATION & HANDLES
+--------------------------------------------------------------------------------
+Global handle form — tracker-qualified:
+
+  designTracker-[X.Y]-A.1      — a designTracker decision point
+  devTracker-[X.Y]-A.1         — a devTracker decision point
+  devTracker-[X.Y]-A.1.1       — an option under it
+  devTracker-[X.Y]-A[n]        — an appendium handle (n sequential)
+  devTracker-[X.Y]-OrpQ[n]     — an OrpQ handle (§13)
+
+The part letter in the handle is the part the decision lives in — never
+reuse A for a part-B decision.
+- Trackers are named in full — designTracker, devTracker — never
+  abbreviated.
+- Decision list: presented at the end of each part as a MIRROR of the
+  teaching presentation — same order, same handles. Format:
+  `[X.Y]-A.1: <chosen option / confirm / reject / alternative>`.
+- Teaching presentation: EXACTLY TWO lists — (1) the TEACHING list of
+  numbered decision items, each carrying its handle and options nested
+  inline with a mandatory Recommendation; (2) the DECISION PROMPT
+  mirror, printed immediately after that part's items.
+- STRICT TEACHING ITEM SHAPE — as the designTracker §11: the
+  three-column table | Handle | Option | Trade-off |; the inline Context
+  per item; the mandatory Recommendation line.
+- Part-split preamble (mandatory) — identity · anchors · part list ·
+  rationale · explicitly out of scope · aspect note · "Accept / amend?".
+- Mechanical / technical depth on request — briefing first, deep-dive on
+  request.
+- Terminology — re-issue vs amendment : "amend" refers ONLY to changes
+  applied to writeup and tracker files; consultation turns are RE-ISSUED.
+  Decision prompts accept confirm / reject / alternative.
+
+--------------------------------------------------------------------------------
+12. FILE-UPDATE METHOD
+--------------------------------------------------------------------------------
+- Present the change as find & replace instructions, with Find and
+  Replace in TWO SEPARATE fenced code blocks — never one combined block.
+- Or as an amendment instruction citing the section/subsection and the
+  exact insertion/modification — the appendium mechanism (§2).
+- No silent edits. No whole-file regeneration unless the engineer asks.
+- Structural ruleset changes: bump the tracker version and add a CHANGES
+  APPLIED line (§7).
+
+--------------------------------------------------------------------------------
+13. ORPHAN QUESTIONS (out-of-flow)
+--------------------------------------------------------------------------------
+The designTracker has this mechanism (designTracker §13). The devTracker
+mirrors it — with its own OrpQ section and adapted handle forms.
+
+- Out-of-flow questions in the devTracker get an OrpQ handle.
+- Handle forms — adapted for the devTracker (no consultation parts,
+  no decision-points, no options):
+
+  devTracker-[X.Y]-OrpQ[n]       — subsection anchor
+  devTracker-[X.Y]-<HEADER>-OrpQ[n] — writeup-header anchor
+  OrpQ[n] [unrelatable]          — no anchor; the [n] keeps incrementing
+                                     globally
+
+  The [n] is per-anchor local except the unrelatable form.
+- The devTracker's OrpQ section — a section of its own, at the end. Each
+  entry: the handle + the question (a short string) + the selected
+  decision (a short string):
+
+    devTracker-[3.1]-OrpQ[1] — transcode route — settled: sync route,
+      POST /outputs/{output_id}/transcode
+
+- The full OrpQ record (Question · Status · Decision · Produced) → the
+  OrpQ-appendium in the relevant subsection's writeup.
+- The subsection tracker entries stay clutter-free — no OrpQ info.
+- Status lifecycle — as designTracker §13 (open / settled / retired;
+  the editable fields: Status, Decision, Produced only).
+- Multi-anchor — primary anchor; the question text cites the rest.
+
+--------------------------------------------------------------------------------
+14. TOOLCHAIN CLASSIFICATION
+--------------------------------------------------------------------------------
+The dev toolchain is classified into three categories — defined by two
+questions.
+
+THE TEST — two questions, in order
+  1. Can another project use this as-is without editing?
+       no → LOCAL DEV
+  2. yes → does it run as-is after a copy to a new host?
+       yes → GLOBAL DEV · no → SYSTEM DEV
+
+THE THREE CATEGORIES
+
+  | Category   | Definition | Storage | Sync |
+  |------------|------------|---------|------|
+  | Global dev | usable by any project as-is + runs after a copy | ~/dev/ | USB |
+  | System dev | usable by any project as-is, but requires per-device install | system (apt/deb/installer) | none |
+  | Local dev  | only that project uses it; rebuilt from manifests + global cache | repo (gitignored) or /opt/models/ | none |
+
+MEMBERSHIP
+  Global dev : uv · Python 3.12 (uv-managed) · Node 20 · pnpm · ruff ·
+               ffmpeg (static build) · standalone CLIs · uv cache ·
+               pnpm store
+  System dev : VS Code (+ extensions) · Git · Docker + compose · gcc
+  Local dev  : .venv · node_modules · __pycache__ · .pytest_cache ·
+               .ruff_cache · .mypy_cache · .vite · dist · build ·
+               *.egg-info · coverage caches · /opt/models/
+
+FORM-DEPENDENCE — the category follows the chosen install form, not the
+tool identity (ffmpeg static → global dev; ffmpeg apt → system dev).
+
+"NEW HOST" SCOPE — any Linux x86_64 DEV host. Deployment is Docker's
+domain.
+
+/opt/models/ — local dev, per-machine download (unsynced).
+
+--------------------------------------------------------------------------------
+15. THE GATE MECHANISM
+--------------------------------------------------------------------------------
+- Each subsection acts as a gate to the next; hence each section acts as
+  a gate for the next section.
+- A subsection's Verify — the acceptance condition. The subsection's
+  output is uploaded to GPT for validation.
+- On validation → confirm → tick [x]. The next subsection's Prereq names
+  this subsection — the dependency explicit. The next starts only when
+  this is ticked; a failed Verify → the Debug pointer → no tick → the
+  next waits.
+- A dedicated gate step per section — the section's last subsection (a
+  normal run step; not a special construct) whose Verify exercises the
+  whole section end-to-end.
+
+--------------------------------------------------------------------------------
+16. SECTION STANDARDISATION
+--------------------------------------------------------------------------------
+- A section = a milestone that serves / corresponds to a stage of the
+  pipeline. Functionally a milestone; from it a pipeline stage can be
+  assumed.
+- A section's boundary = readiness — its natural end must be readiness
+  for the next — a runnable, end-to-end state. The section ends when its
+  accumulated work can be run and its gate passes.
+- Naming = the stage's function / purpose / essence (a noun phrase — the
+  deliverable of the stage; a section has many subsections — many
+  deliverables — so the name is the stage, not one artefact).
+- Order = build-dependency order.
+- The gate — a dedicated gate step per section; and each subsection acts
+  as a gate to the next (§15).
+- Count not fixed — one to many subsections per section.
+- `Covers:` line — `SECTION N — NAME` + `Covers:` listing the
+  designTracker handles the section touches.
+- A phase = a sub-pipeline collective of multiple stages (a layer —
+  frontend, webapp logic, backend). A stage = a sub-collective of a
+  phase. A devTracker section = a stage; a devTracker subsection = one
+  or more components of that stage.
+
+--------------------------------------------------------------------------------
+17. WORKFLOW — GPT-VALIDATION-GATED STEPS
+--------------------------------------------------------------------------------
+- Every subsection — with or without a script — produces an output the
+  engineer uploads to GPT for validation: a script's output; a tee'd
+  log; a terminal output of a command; a non-tangible outcome where §5
+  Rule 3 applies.
+- On validation — one of:
+    (a) confirm → tick [x]
+    (b) branch → add a new devTracker subsection or section
+    (c) amend → an earlier devTracker subsection
+    (d) amend a designTracker writeup → an appendium (the mirror rule)
+- Branching is decided in discussion at the moment, not pre-declared.
+- The type field records the consequence — decision-<what> — the closed
+  set:
+    decision-config-tuning        — tuning constants/config/params
+    decision-new-subsection       — adding a devTracker subsection
+    decision-new-section          — adding a devTracker section
+    decision-branching            — branching into a new path
+    decision-amend                — amending an earlier devTracker subsection
+    decision-amend-designTracker  — a designTracker appendium
+    decision-retire               — retiring a subsection (kept number)
+- The decision's home — a DECISION block in the deciding writeup + the
+  appendiums the mirror rule requires.
+- One devTracker subsection = ONE deliverable (§5 Rule 1).
+
+--------------------------------------------------------------------------------
+18. CODING RULES
+--------------------------------------------------------------------------------
+- NO ERASING FUNCTIONING CODE. Existing functioning code may not be
+  deleted. When replaced or extended by new/updated code, it is
+  COMMENTED OUT. Non-functioning code may be deleted. "Functioning" = its
+  Verify passed. Legacy/dead code confirmed never used anywhere is still
+  "functioning" under this rule → commented out only.
+- CODEBLOCK COMMENTS. Every codeblock or one-line statement carries a
+  title comment naming the block, the filename(s) it takes input from,
+  and the filename(s) it sends output to. Format:
+    # [x.y] <title> — from: <file(s)> — to: <file(s)>
+- TOTAL GUIDANCE — §0 (AI-ROLE).
+- CLI OUTPUT TO A LOG FILE. Every script is run with its output captured
+  to a file — tee'd, redirected, or a log writer — into
+  gpt/devTracker/logs/devTracker-X.Y-<cli_out_type>.txt (a custom-
+  purposed log — a validation artifact, not an operational log). The
+  file is uploaded to GPT for validation → GPT decides: confirm (tick
+  [x]) · branch · amend (§17). Non-log artifacts follow the
+  <x.y>_<title>.<ext> naming.
+
+--------------------------------------------------------------------------------
+19. DOCKER PLACEMENT
+--------------------------------------------------------------------------------
+- Docker is a system dev tool (§14). Install + verify only in §0.12.
+- The app is devved on the OS — bare-metal uvicorn. Docker is NOT used
+  during devving.
+- Dockerfile, compose.yaml, the build, the deploy → deployTracker
+  (designTracker-[1.2]-D.4.1).
+- designTracker-[1.2]-D.1.1 appendium — retires "for build-testing";
+  keeps "installed on both machines".
+
+--------------------------------------------------------------------------------
+20. DEFERRED — TO OTHER TRACKERS
+--------------------------------------------------------------------------------
+A closing block in the devTracker — a fast-reference checklist of the
+reserved shapes, grouped by target tracker — deployTracker / dollarTracker.
+Each line = the designTracker handle + a short name.
+
+    ================================================================
+    DEFERRED — TO OTHER TRACKERS
+    ================================================================
+      Deferred to deployTracker
+        - designTracker-[1.2]-B.6.1   GPU device reservation
+        - designTracker-[1.2]-B.1.2   reverse proxy / HTTPS
+        - designTracker-[1.2]-D.4.1   docker compose build · up · deploy
+        - designTracker-[3.1]-C.5.1   auth (+ HTTPS)
+        - designTracker-[3.1]-D.2.1   /api/v1 prefix · pagination ·
+                                       rate limiting · DOCS_ENABLED off
+        - …
+
+      Deferred to dollarTracker
+        - designTracker-[4.2]-C.2.1   light theme · density modes ·
+                                       a theme switch
+        - designTracker-[2.6]-D.3.1   bitrate tiers · per-request knobs
+        - designTracker-[2.5]-D.3.1   streaming
+        - designTracker-[4.5]-D.2.1   variation toggle · chunking UI ·
+                                       batch/zip
+        - designTracker-[4.4]-D.2.1   browser recording · consent
+                                       checkbox · sample delete ·
+                                       per-sample playback
+        - designTracker-[2.5]-D.1.1   language additions (obj.4)
+        - …
+
+================================================================================
+END OF AI-RULESET — devTracker v1.0
+================================================================================
+
+
+
+
+
+
+================================================================================
+PART B — VOICEBUDDY DEVTRACKER
+================================================================================
+
+CORRESPONDENCE WITH designTracker
+  - devTracker corresponds to designTracker — not mirrors it; flexible.
+  - Either tracker may lead; both may be progressed in parallel.
+  - Dev step without design counterpart : (self-standing).
+  - Design subsection without dev counterpart : (decision-only).
+  - Appendium rule applies (§2).
+  - Phase structure in Part B is provisional; amendable via appendium.
+
+WRITEUP LOCATION
+  - /home/abeer/DevApps/VoiceBuddy/gpt/devTracker/writeups/
+  - Named devTracker-<X.Y>-<topic>.txt
+
+LOGS
+  - /home/abeer/DevApps/VoiceBuddy/gpt/devTracker/logs/
+  - Named devTracker-<X.Y>-<cli_out_type>.txt
+
+NATURAL ASPECTS  (standing per-subsection obligations)
+  - Reference: ~/gpt/gpt-others/gpt-natural_aspects.txt
+  - Eight aspects:
+      Aspect 1 — Absolute Modularity
+      Aspect 2 — Parallel CPU/GPU Branch Development
+      Aspect 3 — Monetization-Readiness
+      Aspect 4 — Portability / Environment-Agnosticism
+      Aspect 5 — Local-First / Privacy-by-Default
+      Aspect 6 — Reproducibility
+      Aspect 7 — Progressive Capability Activation
+      Aspect 8 — Ruleset Consistency
+
+================================================================================
+PHASES — the stack layers
+================================================================================
+
+  Phase 0 — PREFLIGHT
+    Section 0 — PREFLIGHT          Covers: designTracker-[0.2]·[0.3]·[0.4]·[0.5]·[0.7]
+
+  Phase 1 — BACKEND
+    Section 1 — BACKEND FOUNDATION Covers: designTracker-[0.7]·[2.2]
+    Section 2 — INFERENCE LAYER    Covers: designTracker-[1.1]·[1.3]·[1.2]
+    Section 3 — AUDIO INTAKE       Covers: designTracker-[2.1]
+    Section 4 — CALIBRATION        Covers: designTracker-[2.3]·[2.4]·[2.2]
+    Section 5 — SYNTHESIS & EXPORT Covers: designTracker-[2.5]·[2.6]·[4.6]
+
+  Phase 2 — WEBAPP LOGIC
+    Section 6 — JOB QUEUE          Covers: designTracker-[3.4]
+    Section 7 — HTTP API           Covers: designTracker-[3.1]·[4.5]
+    Section 8 — BRIDGE & STATE     Covers: designTracker-[3.2]·[3.3]
+
+  Phase 3 — FRONTEND
+    Section 9 — FRONTEND FOUNDATION Covers: designTracker-[4.1]·[4.2]·[4.3]
+    Section 10 — CALIBRATION FLOW UI Covers: designTracker-[4.4]·[4.6]
+    Section 11 — SYNTHESIS FLOW UI  Covers: designTracker-[4.5]
+    Section 12 — INTEGRATION GATE   Covers: all
+
+================================================================================
+PHASE 0 — PREFLIGHT
+================================================================================
+
+================================================================================
+SECTION 0 — PREFLIGHT
+================================================================================
+
+[ ] 0.1  TOOLCHAIN ENUMERATION + CLASSIFICATION + CONSOLIDATION + ENV
+    Prereq     : none
+    Deliverable: a CLI command (enumeration → classification → consolidation → env)
+    What       : enumerates system toolchain binaries → classifies (global/system/local dev) → consolidates syncable globals into ~/dev/ → sets env; type: run
+    Design     : designTracker-[0.2]-A1, A4 · designTracker-[0.5]
+    Storage    : shell output; log → gpt/devTracker/logs/devTracker-0.1-enumerate.txt
+    Verify     : uv sync → .venv hardlinked to ~/dev/.cache/uv/ (stat link count > 1); pnpm install → same for the pnpm store
+    Aspect     : 4, 6
+
+[ ] 0.2  VS CODE — EXISTENCE · INSTALL · EXTENSIONS · CONFIG
+    Prereq     : 0.1
+    Deliverable: a CLI command (install + the config files)
+    What       : code --version check → install → extensions (the [0.2] A2.2 set) → .vscode/settings.json + extensions.json committed; type: run
+    Design     : designTracker-[0.2]-A2
+    Storage    : the repo .vscode/ files
+    Verify     : code --version ok; extensions installed; the two files in git
+    Aspect     : 4
+
+[ ] 0.3  REPO — ENUMERATE · VALIDATE · MATCH LAYOUT · GIT CONFIG
+    Prereq     : 0.1
+    Deliverable: a CLI command (validate + git config)
+    What       : enumerates the repo → validates vs designTracker [0.4] → creates missing → git config per [0.6] D11 → disk headroom; type: run
+    Design     : designTracker-[0.4] · designTracker-[0.6]-D11
+    Storage    : the repo; log → logs/devTracker-0.3-repo-check.txt
+    Verify     : all top-level dirs + files present; git status clean; config values set
+    Aspect     : 4, 6
+
+[ ] 0.4  IDENTITY — ENUMERATE · ADAPT
+    Prereq     : 0.1
+    Deliverable: a CLI command (enumerate → create/adapt)
+    What       : enumerates UIDs/GIDs/privileges → creates/adapts abeer · voicebuddy · hosted; same UID/GID both machines; type: run
+    Design     : designTracker-[0.3]-A4 · designTracker-[0.5]-A2
+    Storage    : system (/etc/passwd, /etc/group)
+    Verify     : id voicebuddy → shell /usr/sbin/nologin; getent group hosted; UID/GID match on both machines
+    Aspect     : 4, 5
+
+[ ] 0.5  PERMISSIONS
+    Prereq     : 0.4
+    Deliverable: a CLI command (chmod/chown)
+    What       : sets the modes/ownership per [0.5]; type: run
+    Design     : designTracker-[0.5]
+    Storage    : system permissions
+    Verify     : ls -ld /home/abeer (751) · /home/abeer/dev (g+rX) · data/ + logs/ (voicebuddy:hosted 2775) · /opt/models (root:hosted g+r)
+    Aspect     : 4, 5
+
+[ ] 0.6  TOOLCHAIN DIR CONTENTS
+    Prereq     : 0.1
+    Deliverable: a CLI command (verify listing)
+    What       : verifies /home/abeer/dev is populated — caches, python, node, ffmpeg, bin/; type: verification
+    Design     : designTracker-[0.5]
+    Storage    : ~/dev/
+    Verify     : ls ~/dev shows the sublayout; the binaries resolve via PATH
+    Aspect     : 4, 6
+
+[ ] 0.7  PYTHON ENV — TOOL-LEVEL CHECK
+    Prereq     : 0.1
+    Deliverable: a CLI command
+    What       : uv --version · python --version (3.12) · ruff --version · pytest --version; type: verification
+    Design     : designTracker-[0.2]-A4 · designTracker-[0.7]
+    Storage    : shell output
+    Verify     : the four versions print; python is 3.12
+    Aspect     : 6
+
+[ ] 0.8  NODE ENV — TOOL-LEVEL CHECK
+    Prereq     : 0.1
+    Deliverable: a CLI command
+    What       : node --version (20) · pnpm --version; type: verification
+    Design     : designTracker-[0.2]-A1
+    Storage    : shell output
+    Verify     : node 20 LTS; pnpm version
+    Aspect     : 6
+
+[ ] 0.9  CONFIG — FILES PRESENT + KEY VALUES
+    Prereq     : 0.3
+    Deliverable: a CLI command
+    What       : verifies .env at root + creds/secrets.env + key values (DB_URL, HF_HOME, TORCH_HOME, CORS_ORIGINS, DEVICE=cpu); type: verification
+    Design     : designTracker-[0.7]-A2.1 · designTracker-[0.4]-A2 · designTracker-[0.5]-A1
+    Storage    : .env (repo root) · creds/secrets.env
+    Verify     : both files exist; the five keys present with values
+    Aspect     : 5, 6
+
+[ ] 0.10  DB — TOOL-LEVEL CHECK
+    Prereq     : 0.1
+    Deliverable: a CLI command
+    What       : alembic --version · sqlite3 --version; type: verification
+    Design     : designTracker-[2.2]-A2.2
+    Storage    : shell output
+    Verify     : both version print
+    Aspect     : 6
+
+[ ] 0.11  MODEL WEIGHTS — DIR CHECK
+    Prereq     : 0.1
+    Deliverable: a CLI command
+    What       : /opt/models exists; disk headroom; (the download + checksum → Section 2.1); type: verification
+    Design     : designTracker-[1.1]-C3.4, C4.1
+    Storage    : /opt/models/
+    Verify     : ls -ld /opt/models (root:hosted g+r); df headroom
+    Aspect     : 5, 6
+
+[ ] 0.12  DOCKER — INSTALL + VERIFY ONLY
+    Prereq     : 0.1
+    Deliverable: a CLI command
+    What       : docker --version · docker compose version · docker info · abeer in docker group · docker ps without sudo · docker run --rm hello-world; NOT used during devving; type: run
+    Design     : designTracker-[0.2]-A3 · designTracker-[1.2]-D.1.1 (amended)
+    Storage    : system (apt)
+    Verify     : the five checks pass
+    Aspect     : 4
+
+[ ] 0.13  PORTS FREE
+    Prereq     : none
+    Deliverable: a CLI command
+    What       : 8000 and 5173 free; type: verification
+    Design     : designTracker-[0.5]-E2
+    Storage    : shell output
+    Verify     : ss -ltn → neither port bound
+    Aspect     : 4
+
+[ ] 0.14  UVICORN — TOOL-LEVEL CHECK
+    Prereq     : 0.1
+    Deliverable: a CLI command
+    What       : uvicorn --version · fastapi importable; type: verification
+    Design     : designTracker-[3.1]-A1.1
+    Storage    : shell output
+    Verify     : version prints; fastapi imports
+    Aspect     : 6
+
+[ ] 0.15  VITE — TOOL-LEVEL CHECK
+    Prereq     : 0.1
+    Deliverable: a CLI command
+    What       : vite --version · react importable via node; type: verification
+    Design     : designTracker-[1.2]-D.3.1
+    Storage    : shell output
+    Verify     : version prints
+    Aspect     : 6
+
+[ ] 0.16  CROSS-MACHINE SYNC — CHECK
+    Prereq     : 0.3
+    Deliverable: a CLI command
+    What       : git pull · USB drive attached/mounted · toolchain dir contents match; type: verification
+    Design     : designTracker-[0.5]
+    Storage    : shell output
+    Verify     : git pull succeeds; USB mounted; diff ~/dev across machines → empty
+    Aspect     : 4, 6
+
+[ ] 0.17  SECTION GATE — PREFLIGHT
+    Prereq     : 0.1–0.16
+    Deliverable: a CLI command (the gate run)
+    What       : runs every §0 check in sequence; every Verify passes; type: run (self-standing)
+    Design     : designTracker-[0.2] · [0.3] · [0.4] · [0.5] · [0.7]
+    Storage    : log → logs/devTracker-0.17-gate.txt
+    Verify     : every §0 check passes end-to-end
+    Aspect     : 4, 6
+
+================================================================================
+PHASE 1 — BACKEND
+================================================================================
+
+================================================================================
+SECTION 1 — BACKEND FOUNDATION   Covers: designTracker-[0.7] · [2.2]
+================================================================================
+
+[ ] 1.1  BACKEND PACKAGE SKELETON
+    Prereq     : 0.17
+    Deliverable: the directory tree + __init__.py files
+    What       : backend/app/{main.py, api/, services/, database/, core/} + tests/; type: code
+    Design     : designTracker-[0.4]
+    Storage    : backend/ (repo)
+    Verify     : import-smoke — python -c "import sys; sys.path.insert(0,'src'); import app"
+    Aspect     : 1
+
+[ ] 1.2  PYPROJECT + UV SYNC
+    Prereq     : 1.1
+    Deliverable: backend/pyproject.toml
+    What       : uv project metadata + ruff config; uv sync; type: code + run
+    Design     : designTracker-[0.2]-A4 · designTracker-[0.4]
+    Storage    : backend/pyproject.toml · backend/uv.lock · backend/.venv/
+    Verify     : uv sync succeeds; ruff check clean
+    Aspect     : 6
+
+[ ] 1.3  CONSTANTS
+    Prereq     : 1.2
+    Deliverable: backend/app/core/constants.py
+    What       : UPPER_SNAKE constants — DEFAULT_SAMPLE_RATE, MAX_CLIP_SECONDS, MODEL_INPUT_DIM, EXPORT_FORMATS, N_SAMPLES_FOR_CALIBRATION, APP_NAME, API_VERSION, DEFAULT_VOICE_MODEL_NAME, DEFAULT_API_BASE_URL; type: code
+    Design     : designTracker-[0.7]-A1.2
+    Storage    : backend/app/core/constants.py
+    Verify     : python -c "from app.core import constants; print(constants.N_SAMPLES_FOR_CALIBRATION)"
+    Aspect     : 1, 6
+
+[ ] 1.4  CONFIG
+    Prereq     : 1.3
+    Deliverable: backend/app/core/config.py
+    What       : pydantic-settings Settings class + get_settings() cached; env_file = (".env", "creds/secrets.env"); SecretStr; fail-fast; type: code
+    Design     : designTracker-[0.7]-A2.1, B.1–B.5
+    Storage    : backend/app/core/config.py
+    Verify     : python -c "from app.core.config import get_settings; print(get_settings().PORT)"
+    Aspect     : 1, 5
+
+[ ] 1.5  DB CONNECTION
+    Prereq     : 1.4
+    Deliverable: backend/app/database/connection.py
+    What       : SQLAlchemy engine + session factory from DB_URL; type: code
+    Design     : designTracker-[2.2]-A2.2
+    Storage    : backend/app/database/connection.py
+    Verify     : engine connects; a SELECT 1 returns
+    Aspect     : 1, 4
+
+[ ] 1.6  DB MODELS — PROFILES · SAMPLES · META
+    Prereq     : 1.5
+    Deliverable: backend/app/database/models.py
+    What       : SQLAlchemy models — profiles (profile_id, name, created_at, voice_ref_model, calibrated_at, cloning_approach), samples (sample_id, profile_id, source, duration_s, sample_rate, processed_at, stage?, consent), meta (schema_version); type: code
+    Design     : designTracker-[2.2]-A4.1 · designTracker-[2.3]-C.2.1 · designTracker-[2.4]-A3.1
+    Storage    : backend/app/database/models.py
+    Verify     : import-smoke; metadata.create_all runs
+    Aspect     : 1, 6
+
+[ ] 1.7  ALEMBIC — FIRST MIGRATION
+    Prereq     : 1.6
+    Deliverable: backend/app/database/migrations/ (alembic init + the first version)
+    What       : Alembic env + the first migration creating the three tables; type: code + run
+    Design     : designTracker-[2.2]-A4.1
+    Storage    : backend/app/database/migrations/
+    Verify     : alembic upgrade head → three tables exist (sqlite3 .tables)
+    Aspect     : 6
+
+[ ] 1.8  PROFILE REPOSITORY
+    Prereq     : 1.7
+    Deliverable: backend/app/services/profile_repo.py
+    What       : CRUD on profiles + samples; create/delete the profile dirs under data/profiles/<id>/{raw,samples,voice,outputs}/; type: code
+    Design     : designTracker-[2.2]-A3.1 · designTracker-[2.2]-B.2.1 · designTracker-[2.6]-B.1.1
+    Storage    : backend/app/services/profile_repo.py
+    Verify     : create → row + dirs; delete → row + dirs gone
+    Aspect     : 1, 5
+
+[ ] 1.9  SECTION GATE — BACKEND FOUNDATION
+    Prereq     : 1.1–1.8
+    Deliverable: a CLI command
+    What       : migrations apply; a profile row round-trips; the dirs exist; type: run (self-standing)
+    Design     : designTracker-[0.7] · [2.2]
+    Storage    : log → logs/devTracker-1.9-gate.txt
+    Verify     : all §1 Verify lines pass; end-to-end profile create → delete
+    Aspect     : 1, 6
+
+================================================================================
+SECTION 2 — INFERENCE LAYER   Covers: designTracker-[1.1] · [1.3] · [1.2] (device/fail-fast)
+================================================================================
+
+[ ] 2.1  MODEL MANIFEST + WEIGHTS DOWNLOAD
+    Prereq     : 1.9
+    Deliverable: the model manifest + a download script
+    What       : manifest (source, version, license, checksum) + download to /opt/models; checksum verify; fail-fast if missing; the provisional nominees first (OpenVoice V2, StyleTTS2); type: code + run
+    Design     : designTracker-[1.1]-C3.4, C4.1, C5.1 · [1.1]-B6.2
+    Storage    : /opt/models/<model-name>/ · manifest
+    Verify     : manifest checksum matches; model files present
+    Aspect     : 5, 6
+
+[ ] 2.2  BENCHMARK HARNESS
+    Prereq     : 2.1
+    Deliverable: the benchmark script
+    What       : fixed inputs (3 texts + reference clip), N=5 median, RTF / peak RAM / disk / cold load → CSV; runs on T460s (CPU) + Y530 (GPU); type: code + run
+    Design     : designTracker-[1.1]-B3.1, B4.5, B5.1 · [1.1] A1
+    Storage    : log → logs/devTracker-2.2-benchmark.txt
+    Verify     : CSV with both paths; the winner per B.5.1 (gate → largest peak-RAM footprint)
+    Aspect     : 2, 6
+
+[ ] 2.3  INTERFACE TYPES + ERROR HIERARCHY
+    Prereq     : 1.3
+    Deliverable: backend/app/services/inference/types.py + errors.py
+    What       : dataclasses (SynthesisRequest, SynthesisResult, VoiceReference, CapabilitySet) + InferenceError + 5 subclasses; type: code
+    Design     : designTracker-[1.3]-B2.1, B3.1, C2.1
+    Storage    : backend/app/services/inference/
+    Verify     : import-smoke
+    Aspect     : 1
+
+[ ] 2.4  ABC + REGISTRY + FACTORY
+    Prereq     : 2.3
+    Deliverable: backend/app/services/inference/base.py + registry.py + factory.py
+    What       : ABC InferenceModel (6 operations) + registry + get_inference_service() cached; type: code
+    Design     : designTracker-[1.3]-C1.1
+    Storage    : backend/app/services/inference/
+    Verify     : the ABC instantiates only with all 6; the factory returns a cached service
+    Aspect     : 1
+
+[ ] 2.5  FIRST ADAPTER — THE WINNER
+    Prereq     : 2.2, 2.4
+    Deliverable: the adapter class for the benchmark winner
+    What       : the six operations; BOTH provider paths (CPU + CUDA); save/load_voice_reference; type: code
+    Design     : designTracker-[1.3]-B1.1, C2.1, C4.1 · [1.1]-C1.4 · [1.3] A2
+    Storage    : backend/app/services/inference/adapters/
+    Verify     : CapabilitySet returns; a smoke synthesis on both paths
+    Aspect     : 1, 2, 6
+
+[ ] 2.6  INFERENCE SERVICE FACADE
+    Prereq     : 2.5
+    Deliverable: backend/app/services/inference/service.py
+    What       : role-based routing (TTS, embedding) on capabilities; the calibration composition; type: code
+    Design     : designTracker-[1.3]-C4.1
+    Storage    : backend/app/services/inference/service.py
+    Verify     : the facade routes synthesize → the TTS adapter; capabilities returns the declared set
+    Aspect     : 1
+
+[ ] 2.7  DEVICE SWITCH
+    Prereq     : 2.6
+    Deliverable: the adapter's device-selection code
+    What       : reads DEVICE=cpu|gpu at construction; selects the execution provider; fail-fast if gpu unavailable; type: code
+    Design     : designTracker-[1.3]-C3.1 · designTracker-[0.7]-A1
+    Storage    : the adapter
+    Verify     : DEVICE=cpu works on T460s; DEVICE=gpu works on Y530
+    Aspect     : 2, 4
+
+[ ] 2.8  STARTUP FAIL-FAST
+    Prereq     : 2.7
+    Deliverable: the startup check
+    What       : ModelNotLoadedError on missing/corrupt model; a clear message naming the path + download instruction; type: code
+    Design     : designTracker-[1.1]-C5.1
+    Storage    : the adapter
+    Verify     : a removed model → startup raises ModelNotLoadedError
+    Aspect     : 6
+
+[ ] 2.9  SECTION GATE — INFERENCE LAYER
+    Prereq     : 2.1–2.8
+    Deliverable: a CLI command
+    What       : the facade returns a valid CapabilitySet; a smoke synthesis on both paths; type: run (self-standing)
+    Design     : designTracker-[1.1] · [1.3]
+    Storage    : log → logs/devTracker-2.9-gate.txt
+    Verify     : all §2 Verify lines pass; both paths exercised
+    Aspect     : 1, 2, 6
+
+================================================================================
+SECTION 3 — AUDIO INTAKE   Covers: designTracker-[2.1]
+================================================================================
+
+[ ] 3.1  FFMPEG DECODE → MONO → PCM 16-BIT WAV
+    Prereq     : 1.9
+    Deliverable: backend/app/services/audio/intake.py (decode function)
+    What       : ffmpeg decode → mono → PCM 16-bit WAV (pcm_s16le); type: code
+    Design     : designTracker-[2.1]-B1.1
+    Storage    : backend/app/services/audio/intake.py
+    Verify     : a real clip decodes to a valid WAV
+    Aspect     : 1, 6
+
+[ ] 3.2  EDGE-ONLY SILENCE TRIM
+    Prereq     : 3.1
+    Deliverable: the trim function (silenceremove)
+    What       : edge-only trim; internal pauses kept; type: code
+    Design     : designTracker-[2.1]-B2.1
+    Storage    : same module
+    Verify     : a clip with leading silence → trimmed; internal pauses intact
+    Aspect     : 1
+
+[ ] 3.3  LOUDNESS NORMALISATION
+    Prereq     : 3.1
+    Deliverable: the loudnorm function
+    What       : EBU R128 I=−16 LUFS (a constant); one pass; type: code
+    Design     : designTracker-[2.1]-B3.1
+    Storage    : same module
+    Verify     : LUFS reading matches the target ±1
+    Aspect     : 6
+
+[ ] 3.4  SAMPLE RATE + RAW RETENTION + MANIFEST ENTRY
+    Prereq     : 3.1–3.3
+    Deliverable: the orchestration function (the intake pipeline)
+    What       : targets CapabilitySet.native_sample_rate; raw retained under raw/; preprocessed under samples/; a manifest entry per sample; type: code
+    Design     : designTracker-[2.1]-B4.1, B5.1
+    Storage    : data/profiles/<id>/raw/ · samples/ · the samples table
+    Verify     : raw + preprocessed files exist; the row written
+    Aspect     : 1, 5, 6
+
+[ ] 3.5  ACCEPTANCE VALIDATOR
+    Prereq     : 3.4
+    Deliverable: the validation helper
+    What       : duration 5–30 s; RMS gate; CapabilitySet tightening; rejected → InvalidInputError; type: code
+    Design     : designTracker-[2.1]-A3.1
+    Storage    : backend/app/services/audio/
+    Verify     : a 3-second clip → InvalidInputError; a silent clip → InvalidInputError; a valid clip passes
+    Aspect     : 1, 6
+
+[ ] 3.6  SECTION GATE — AUDIO INTAKE
+    Prereq     : 3.1–3.5
+    Deliverable: a CLI command
+    What       : one real clip through the whole intake; the manifest entry written; type: run (self-standing)
+    Design     : designTracker-[2.1]
+    Storage    : log → logs/devTracker-3.6-gate.txt
+    Verify     : all §3 Verify lines pass
+    Aspect     : 1, 6
+
+================================================================================
+SECTION 4 — CALIBRATION   Covers: designTracker-[2.3] · [2.4] · [2.2] (state)
+================================================================================
+
+[ ] 4.1  CALIBRATION SERVICE
+    Prereq     : 3.6, 2.9
+    Deliverable: backend/app/services/calibration/service.py
+    What       : run(profile_id, progress_cb); mean of per-sample embeddings L2-normalised; the phases (validating → loading model → extracting (i/N) → saving); type: code
+    Design     : designTracker-[2.3]-A1.1, A2.2, A5.1, B3.1
+    Storage    : backend/app/services/calibration/service.py
+    Verify     : a profile with enough samples calibrates; the mean vector returned
+    Aspect     : 1, 6
+
+[ ] 4.2  VALIDATION HELPERS
+    Prereq     : 4.1
+    Deliverable: the count-gate + job-recheck helpers
+    What       : count ≥ N_SAMPLES_FOR_CALIBRATION; the job re-check on start; InvalidInputError; type: code
+    Design     : designTracker-[2.3]-A3.1
+    Storage    : the service module
+    Verify     : too-few-samples → InvalidInputError
+    Aspect     : 1
+
+[ ] 4.3  VOICE-REFERENCE PERSISTENCE
+    Prereq     : 4.1
+    Deliverable: the save function (atomic write)
+    What       : save_voice_reference via the facade; write to a temp file in the voice dir → rename; type: code
+    Design     : designTracker-[2.3]-C1.1, C4.1 · designTracker-[2.2]-C1.1
+    Storage    : data/profiles/<id>/voice/
+    Verify     : the voice/ subtree populated; a second run atomically replaces
+    Aspect     : 1, 5, 6
+
+[ ] 4.4  MIGRATION — CALIBRATED_AT + CLONING_APPROACH
+    Prereq     : 1.7
+    Deliverable: the Alembic migration
+    What       : adds calibrated_at + cloning_approach to profiles; type: code
+    Design     : designTracker-[2.3]-C2.1 · designTracker-[2.4]-A3.1
+    Storage    : backend/app/database/migrations/
+    Verify     : alembic upgrade head → the two columns exist
+    Aspect     : 6
+
+[ ] 4.5  STATE TRANSITION
+    Prereq     : 4.3, 4.4
+    Deliverable: the state-update function
+    What       : state → calibrated; voice_ref_model = model_name + model_version; calibrated_at; type: code
+    Design     : designTracker-[2.3]-C2.1
+    Storage    : the profiles row
+    Verify     : the row shows calibrated + voice_ref_model + calibrated_at
+    Aspect     : 1, 6
+
+[ ] 4.6  SECTION GATE — CALIBRATION
+    Prereq     : 4.1–4.5
+    Deliverable: a CLI command
+    What       : a profile with enough samples calibrates; the voice/ subtree populated; the state flips; type: run (self-standing)
+    Design     : designTracker-[2.3] · [2.4] · [2.2]
+    Storage    : log → logs/devTracker-4.6-gate.txt
+    Verify     : all §4 Verify lines pass
+    Aspect     : 1, 6
+
+================================================================================
+SECTION 5 — SYNTHESIS & EXPORT   Covers: designTracker-[2.5] · [2.6] · [4.6] (language validation)
+================================================================================
+
+[ ] 5.1  SYNTHESIS SERVICE
+    Prereq     : 4.6, 2.9
+    Deliverable: backend/app/services/synthesis/service.py
+    What       : text gate (non-empty, max-length, language ∈ CapabilitySet.languages) · state gate (uncalibrated/stale → 409-class) · the facade call · phases; type: code
+    Design     : designTracker-[2.5]-A1.1, A3.1, A4.1 · [2.5]-D1.1
+    Storage    : backend/app/services/synthesis/service.py
+    Verify     : a calibrated profile synthesises; an uncalibrated → the gate error
+    Aspect     : 1, 6
+
+[ ] 5.2  VALIDATION GATE
+    Prereq     : 5.1
+    Deliverable: the gate function
+    What       : RMS > MIN_OUTPUT_RMS; sample_rate == native; duration within the text-length-derived window; failure → InferenceRuntimeError; type: code
+    Design     : designTracker-[2.5]-C3.1, C4.1
+    Storage    : the service module
+    Verify     : a gate-checked synthesis returns a valid SynthesisResult
+    Aspect     : 1, 6
+
+[ ] 5.3  ENCODER — MP3 + OGG/VORBIS
+    Prereq     : 5.1
+    Deliverable: backend/app/services/synthesis/encoder.py
+    What       : ffmpeg for MP3 + OGG/Vorbis; -map_metadata -1; MP3_BITRATE_KBPS + OGG_QUALITY constants; type: code
+    Design     : designTracker-[2.6]-A1.1, A2.1, A4.1, A5.1, D4.1
+    Storage    : backend/app/services/synthesis/encoder.py
+    Verify     : both formats encode; same input → same bytes
+    Aspect     : 1, 6
+
+[ ] 5.4  CANONICAL WAV MASTER + CACHED TRANSCODE
+    Prereq     : 5.3
+    Deliverable: the master + transcode functions
+    What       : the job always writes <output_id>.wav (internal); a non-WAV request is a cached transcode; type: code
+    Design     : designTracker-[2.6]-C2.1
+    Storage    : data/profiles/<id>/outputs/
+    Verify     : the WAV master exists; the transcode cached
+    Aspect     : 1, 6
+
+[ ] 5.5  EXPORTRESULT + OUTPUTS LISTING
+    Prereq     : 5.4
+    Deliverable: the record + the listing function
+    What       : ExportResult (output_id, path, format, sample_rate, duration_s, size_bytes); listing ordered by mtime; type: code
+    Design     : designTracker-[2.6]-C1.1 · [4.5]-C.3.1
+    Storage    : backend/app/services/synthesis/
+    Verify     : a listing returns rows; mtime order
+    Aspect     : 1
+
+[ ] 5.6  SECTION GATE — SYNTHESIS & EXPORT
+    Prereq     : 5.1–5.5
+    Deliverable: a CLI command
+    What       : a synthesis run → the WAV master + the requested transcode; a re-export transcode works; type: run (self-standing)
+    Design     : designTracker-[2.5] · [2.6]
+    Storage    : log → logs/devTracker-5.6-gate.txt
+    Verify     : all §5 Verify lines pass
+    Aspect     : 1, 6
+
+================================================================================
+PHASE 2 — WEBAPP LOGIC
+================================================================================
+
+================================================================================
+SECTION 6 — JOB QUEUE   Covers: designTracker-[3.4]
+================================================================================
+
+[ ] 6.1  JOBS TABLE MIGRATION
+    Prereq     : 4.4
+    Deliverable: the Alembic migration for `jobs`
+    What       : job_id, kind, profile_id, status, phase, progress, error?, result?, created_at, started_at, finished_at; type: code
+    Design     : designTracker-[3.4]-A1.1, A2.1, A3.1
+    Storage    : backend/app/database/migrations/
+    Verify     : alembic upgrade head → the jobs table exists
+    Aspect     : 6
+
+[ ] 6.2  QUEUE MODULE — ENQUEUE
+    Prereq     : 6.1
+    Deliverable: backend/app/services/queue/queue.py
+    What       : enqueue(kind, profile_id, payload) -> job_id (UUID v4); writes the record; type: code
+    Design     : designTracker-[3.4]-B1.1, B7.1
+    Storage    : backend/app/services/queue/
+    Verify     : enqueue returns a job_id; the row exists
+    Aspect     : 1
+
+[ ] 6.3  DISPATCHER
+    Prereq     : 6.2
+    Deliverable: backend/app/services/queue/dispatcher.py
+    What       : ThreadPoolExecutor(max_workers=1); picks a queued record → running; type: code
+    Design     : designTracker-[3.4]-B2.1
+    Storage    : backend/app/services/queue/
+    Verify     : two enqueued jobs run serially
+    Aspect     : 1, 2
+
+[ ] 6.4  DUPLICATE REJECTION
+    Prereq     : 6.2
+    Deliverable: the duplicate check (in enqueue)
+    What       : per-profile per-kind — a second calibration while queued/running → conflict; type: code
+    Design     : designTracker-[3.4]-B3.1
+    Storage    : the queue module
+    Verify     : a second calibrate while one is queued → the conflict error
+    Aspect     : 1
+
+[ ] 6.5  PROGRESS CLOSURE
+    Prereq     : 6.3
+    Deliverable: the progress_cb closure
+    What       : the dispatcher builds progress_cb(phase, percent) writing the record; passes it to the service; type: code
+    Design     : designTracker-[3.4]-C1.1, C2.1
+    Storage    : the dispatcher
+    Verify     : a running job's record shows phase + progress updating
+    Aspect     : 1
+
+[ ] 6.6  CANCEL_FOR_PROFILE
+    Prereq     : 6.3
+    Deliverable: the cancel function
+    What       : queued → cancelled (dispatcher skips); running → cancelled + a flag the service checks at the per-sample boundary; type: code
+    Design     : designTracker-[3.4]-B4.1
+    Storage    : the queue module
+    Verify     : a queued job cancelled; a running job's record → cancelled
+    Aspect     : 1
+
+[ ] 6.7  STARTUP SWEEP
+    Prereq     : 6.1
+    Deliverable: the startup-sweep function
+    What       : queued/running records → failed "interrupted"; temp dir cleaned; runs at startup; type: code
+    Design     : designTracker-[3.4]-B5.1
+    Storage    : backend/app/services/queue/
+    Verify     : a leftover running row → after startup becomes failed "interrupted"
+    Aspect     : 1, 6
+
+[ ] 6.8  TEMP DIR LIFECYCLE
+    Prereq     : 6.3
+    Deliverable: the temp-dir create/remove code
+    What       : data/tmp/job_<id>/ created at start, removed at end (success or failure); type: code
+    Design     : designTracker-[3.4]-B6.1
+    Storage    : data/tmp/job_<id>/
+    Verify     : a job leaves no temp dir
+    Aspect     : 1, 5
+
+[ ] 6.9  SECTION GATE — JOB QUEUE
+    Prereq     : 6.1–6.8
+    Deliverable: a CLI command (the startup-sweep test)
+    What       : restart mid-job → the orphaned record fails "interrupted"; type: run (self-standing)
+    Design     : designTracker-[3.4]
+    Storage    : log → logs/devTracker-6.9-gate.txt
+    Verify     : the sweep test passes
+    Aspect     : 1, 6
+
+================================================================================
+SECTION 7 — HTTP API   Covers: designTracker-[3.1] · [4.5] (the transcode route)
+================================================================================
+
+[ ] 7.1  FASTAPI APP + MAIN
+    Prereq     : 6.9
+    Deliverable: backend/app/main.py
+    What       : the FastAPI app; routers included; type: code
+    Design     : designTracker-[3.1]-A.3.1, A.4.1
+    Storage    : backend/app/main.py
+    Verify     : uvicorn starts; /docs serves
+    Aspect     : 1
+
+[ ] 7.2  PROFILES ROUTER
+    Prereq     : 7.1, 1.8
+    Deliverable: backend/app/api/profiles.py
+    What       : POST /profiles · GET /profiles · GET /profiles/{id} (incl. samples_required) · DELETE /profiles/{id}; type: code
+    Design     : designTracker-[3.1]-A.1.1 · designTracker-[3.3]-B.3.1
+    Storage    : backend/app/api/profiles.py
+    Verify     : curl CRUD round-trips; samples_required present
+    Aspect     : 1
+
+[ ] 7.3  SAMPLES ROUTER
+    Prereq     : 7.1, 3.5
+    Deliverable: backend/app/api/samples.py
+    What       : POST /profiles/{id}/samples (multipart + size cap) · GET the list; type: code
+    Design     : designTracker-[3.1]-A.1.1, C.2.1
+    Storage    : backend/app/api/samples.py
+    Verify     : a curl upload succeeds; an oversize → 413
+    Aspect     : 1, 5
+
+[ ] 7.4  CALIBRATION ROUTER
+    Prereq     : 7.1, 6.2
+    Deliverable: backend/app/api/calibration.py
+    What       : POST /profiles/{id}/calibrate → job id; type: code
+    Design     : designTracker-[2.3]-B.1.1 · [3.1]-A.1.1
+    Storage    : backend/app/api/calibration.py
+    Verify     : curl → 200 with job_id
+    Aspect     : 1
+
+[ ] 7.5  SYNTHESIS ROUTER
+    Prereq     : 7.1, 6.2
+    Deliverable: backend/app/api/synthesis.py
+    What       : POST /synthesize {profile_id, text, format?, seed?} → job id; type: code
+    Design     : designTracker-[2.5]-B.1.1 · [3.1]-A.1.1
+    Storage    : backend/app/api/synthesis.py
+    Verify     : curl → 200 with job_id
+    Aspect     : 1
+
+[ ] 7.6  OUTPUTS ROUTER
+    Prereq     : 7.1, 5.5
+    Deliverable: backend/app/api/outputs.py
+    What       : GET /outputs/{output_id} (the file) · GET /profiles/{id}/outputs · POST /outputs/{output_id}/transcode ([3.1] A2); type: code
+    Design     : designTracker-[3.1]-A.1.1 · designTracker-[4.5]-B.5.1
+    Storage    : backend/app/api/outputs.py
+    Verify     : curl GET the file; curl POST transcode → the new ExportResult
+    Aspect     : 1
+
+[ ] 7.7  JOBS ROUTER
+    Prereq     : 7.1, 6.1
+    Deliverable: backend/app/api/jobs.py
+    What       : GET /jobs/{job_id}; type: code
+    Design     : designTracker-[3.1]-A.1.1 · [3.4]-C.3.1
+    Storage    : backend/app/api/jobs.py
+    Verify     : curl → the full record
+    Aspect     : 1
+
+[ ] 7.8  CAPABILITIES + HEALTH ROUTERS
+    Prereq     : 7.1
+    Deliverable: backend/app/api/capabilities.py + health.py
+    What       : GET /capabilities · GET /health {status, model_loaded, db_ok, version}; type: code
+    Design     : designTracker-[3.1]-A.1.1, C.3.1
+    Storage    : backend/app/api/
+    Verify     : curl both → 200
+    Aspect     : 1, 6
+
+[ ] 7.9  ERROR MAP + EXCEPTION HANDLER
+    Prereq     : 7.1
+    Deliverable: backend/app/api/errors.py
+    What       : the InferenceError → HTTP map; the uniform body {code, message, detail?}; the closed code set; type: code
+    Design     : designTracker-[3.1]-B.2.1, B.3.1
+    Storage    : backend/app/api/errors.py
+    Verify     : a forced InvalidInputError → 400 invalid_input
+    Aspect     : 1, 6
+
+[ ] 7.10  CORS
+    Prereq     : 7.1
+    Deliverable: the CORSMiddleware setup
+    What       : allow_origins from CORS_ORIGINS; dev localhost:5173; prod empty; type: code
+    Design     : designTracker-[3.1]-C.1.1
+    Storage    : backend/app/main.py
+    Verify     : a Vite-origin preflight passes in dev
+    Aspect     : 4
+
+[ ] 7.11  STATIC MOUNT
+    Prereq     : 7.1
+    Deliverable: the StaticFiles mount code
+    What       : frontend/dist at / AFTER all routers + the SPA fallback; type: code
+    Design     : designTracker-[3.1]-A.4.1
+    Storage    : backend/app/main.py
+    Verify     : a deep link → index.html; an API route → JSON
+    Aspect     : 4
+
+[ ] 7.12  DOCS FLAG
+    Prereq     : 7.1
+    Deliverable: the DOCS_ENABLED config
+    What       : /docs + /openapi.json enabled; the flag in config; type: code
+    Design     : designTracker-[3.1]-C.4.1
+    Storage    : the config module
+    Verify     : /docs serves; DOCS_ENABLED=false → 404
+    Aspect     : 1
+
+[ ] 7.13  SECTION GATE — HTTP API
+    Prereq     : 7.1–7.12
+    Deliverable: a CLI command (the curl smokes)
+    What       : /health · /capabilities · /profiles; a 413 test; a 409 test; type: run (self-standing)
+    Design     : designTracker-[3.1]
+    Storage    : log → logs/devTracker-7.13-gate.txt
+    Verify     : all §7 Verify lines pass
+    Aspect     : 1, 6
+
+================================================================================
+SECTION 8 — BRIDGE & STATE   Covers: designTracker-[3.2] · [3.3]
+================================================================================
+
+[ ] 8.1  FRONTEND SCAFFOLD
+    Prereq     : 7.13
+    Deliverable: frontend/package.json + tsconfig.json + vite.config.ts + index.html + main.tsx + core/ web/ dirs
+    What       : the Vite + React + TS scaffold; envDir → repo root; type: code
+    Design     : designTracker-[0.4] · designTracker-[1.2]-D.3.1
+    Storage    : frontend/
+    Verify     : pnpm install; pnpm dev serves
+    Aspect     : 1, 4
+
+[ ] 8.2  CLIENT WRAPPER
+    Prereq     : 8.1
+    Deliverable: frontend/core/api/client.ts + errors.ts
+    What       : request<T>() — fetch → on !ok → typed ApiError; NetworkError; mode-aware base URL; type: code
+    Design     : designTracker-[3.2]-A.3.1, A.2.1
+    Storage    : frontend/core/api/
+    Verify     : a call to /health returns a typed result; a forced error → ApiError
+    Aspect     : 1, 4
+
+[ ] 8.3  WIRE TYPES
+    Prereq     : 8.1
+    Deliverable: frontend/core/models/types.ts
+    What       : TS types mirroring the wire models; type: code
+    Design     : designTracker-[3.2]-A.4.1
+    Storage    : frontend/core/models/
+    Verify     : tsc clean
+    Aspect     : 1
+
+[ ] 8.4  PER-RESOURCE CLIENT MODULES
+    Prereq     : 8.2, 8.3
+    Deliverable: frontend/core/api/{profiles,samples,calibration,synthesis,outputs,jobs,capabilities,health}.ts
+    What       : one typed function per route; type: code
+    Design     : designTracker-[3.2]-A.1.1, A.4.1
+    Storage    : frontend/core/api/
+    Verify     : import-smoke; each function calls its route
+    Aspect     : 1
+
+[ ] 8.5  SUBSCRIBEJOB
+    Prereq     : 8.4
+    Deliverable: frontend/core/api/jobs.ts — the subscribe function
+    What       : 1s polling while queued/running; immediate first poll; stop at terminal; unsubscribe; type: code
+    Design     : designTracker-[3.2]-B.1.1, B.2.1, B.3.1
+    Storage    : frontend/core/api/jobs.ts
+    Verify     : a real job → onUpdate fires with phase + progress
+    Aspect     : 1, 6
+
+[ ] 8.6  OUTPUTURL BUILDER
+    Prereq     : 8.2
+    Deliverable: frontend/core/api/outputs.ts — outputUrl
+    What       : the URL builder — base + path; type: code
+    Design     : designTracker-[3.2]-A.6.1
+    Storage    : frontend/core/api/outputs.ts
+    Verify     : the URL resolves in the browser
+    Aspect     : 1, 4
+
+[ ] 8.7  ZUSTAND STORE
+    Prereq     : 8.4
+    Deliverable: frontend/core/state/store.ts + slices
+    What       : the one store, the slices (profiles / jobs / capabilities / active); the per-slice status shape; type: code
+    Design     : designTracker-[3.3]-A.1.1, A.2.1, A.5.1
+    Storage    : frontend/core/state/
+    Verify     : the store returns the status shape; slices read
+    Aspect     : 1
+
+[ ] 8.8  STORE ACTIONS + INVALIDATION
+    Prereq     : 8.7, 8.5
+    Deliverable: the store actions + the invalidation rules
+    What       : startCalibration / startSynthesis / the invalidation per event; type: code
+    Design     : designTracker-[3.3]-B.2.1, C.2.1
+    Storage    : frontend/core/state/
+    Verify     : a trigger action → job_id → the jobs map updated
+    Aspect     : 1
+
+[ ] 8.9  SECTION GATE — BRIDGE & STATE
+    Prereq     : 8.1–8.8
+    Deliverable: a CLI command (pnpm dev + a live call)
+    What       : pnpm dev renders; a live call to the API; CORS works; type: run (self-standing)
+    Design     : designTracker-[3.2] · [3.3]
+    Storage    : log → logs/devTracker-8.9-gate.txt
+    Verify     : the app renders; a call succeeds from the browser
+    Aspect     : 1, 4
+
+================================================================================
+PHASE 3 — FRONTEND
+================================================================================
+
+================================================================================
+SECTION 9 — FRONTEND FOUNDATION   Covers: designTracker-[4.1] · [4.2] · [4.3]
+================================================================================
+
+[ ] 9.1  ROUTER + PAGE SKELETONS
+    Prereq     : 8.9
+    Deliverable: frontend/web/routes/ — the three page skeletons
+    What       : React Router; / · /profiles/:id · /status; type: code
+    Design     : designTracker-[4.1]-A.1.1, A.2.1, A.3.1
+    Storage    : frontend/web/
+    Verify     : the three routes render; a deep link works
+    Aspect     : 1
+
+[ ] 9.2  APP SHELL + HEADER
+    Prereq     : 9.1
+    Deliverable: frontend/web/components/Shell.tsx + Header.tsx
+    What       : header + main; name · Profiles link · health badge · job indicator; type: code
+    Design     : designTracker-[4.1]-B.1.1, B.2.1
+    Storage    : frontend/web/components/
+    Verify     : the header renders the four elements; the health badge reads the store
+    Aspect     : 1
+
+[ ] 9.3  WORKSPACE TABS + HEADER
+    Prereq     : 9.1
+    Deliverable: the Workspace page's tab bar + header
+    What       : the three tabs (Samples · Synthesize · Outputs); the header shows name + state + "3 of 5"; the default tab rule; type: code
+    Design     : designTracker-[4.1]-B.3.1, A.4.1
+    Storage    : frontend/web/pages/
+    Verify     : tabs switch; the header shows the count
+    Aspect     : 1
+
+[ ] 9.4  VIEWSTATE WRAPPER
+    Prereq     : 9.1
+    Deliverable: frontend/web/components/ViewState.tsx
+    What       : loading / error / empty / ready — reads the slice status; the error banner shows message + code; type: code
+    Design     : designTracker-[4.1]-B.4.1
+    Storage    : frontend/web/components/
+    Verify     : each state renders correctly on a forced store state
+    Aspect     : 1
+
+[ ] 9.5  TOKENS.CSS
+    Prereq     : 8.1
+    Deliverable: frontend/web/styles/tokens.css
+    What       : the palette roles (dark, muted), the scales, radii, shadows, the focus ring; the contrast floors; type: code
+    Design     : designTracker-[4.2]-A.2.1, A.3.1, A.4.1, A.5.1, A.6.1, A.8.1
+    Storage    : frontend/web/styles/
+    Verify     : the tokens import; contrast checks at hex-pick time
+    Aspect     : 1, 6
+
+[ ] 9.6  FOUR PRIMITIVES + STATE TRANSITIONS
+    Prereq     : 9.5
+    Deliverable: frontend/web/components/ui/{Button,Input,Card,Badge}.tsx
+    What       : the four primitives; hover/focus/active/disabled transitions; focus ring instant; type: code
+    Design     : designTracker-[4.2]-B.3.1, B.4.1, B.5.1
+    Storage    : frontend/web/components/ui/
+    Verify     : each primitive renders; the states behave
+    Aspect     : 1
+
+[ ] 9.7  MOTION TOKENS + KEYFRAMES + REDUCED-MOTION
+    Prereq     : 9.5
+    Deliverable: the motion block in tokens.css
+    What       : the durations/easings; the two @keyframes (pulse, spinner); the global prefers-reduced-motion override; type: code
+    Design     : designTracker-[4.3]-A.2.1, A.3.1, A.4.1, A.5.1, B.1.1, B.4.1
+    Storage    : frontend/web/styles/
+    Verify     : the pulse animates on a forced running job; reduced-motion collapses
+    Aspect     : 1, 6
+
+[ ] 9.8  SECTION GATE — FRONTEND FOUNDATION
+    Prereq     : 9.1–9.7
+    Deliverable: a CLI command (pnpm dev + a visual check)
+    What       : the shell renders; the three pages; the tokens applied; type: run (self-standing)
+    Design     : designTracker-[4.1] · [4.2] · [4.3]
+    Storage    : log → logs/devTracker-9.8-gate.txt
+    Verify     : all §9 Verify lines pass
+    Aspect     : 1, 6
+
+================================================================================
+SECTION 10 — CALIBRATION FLOW UI   Covers: designTracker-[4.4] · [4.6] (the keyed script)
+================================================================================
+
+[ ] 10.1  SCRIPT_STAGES CONSTANT
+    Prereq     : 9.8
+    Deliverable: the keyed SCRIPT_STAGES in frontend/core/constants.ts
+    What       : Record<string, { key, heading, hint, text }[]> — one entry ({ en: [...] }); type: code
+    Design     : designTracker-[4.4]-A.5.1 · designTracker-[4.6]-A.3.1
+    Storage    : frontend/core/constants.ts
+    Verify     : the constant imports; the five stages present
+    Aspect     : 1, 7
+
+[ ] 10.2  SCRIPT CARD
+    Prereq     : 10.1
+    Deliverable: frontend/web/components/ScriptCard.tsx
+    What       : collapsible, expanded by default; the five stages as headings + purpose hints; the copy affordance; type: code
+    Design     : designTracker-[4.4]-A.2.1, A.3.1, A.4.1
+    Storage    : frontend/web/components/
+    Verify     : the card renders; the copy works
+    Aspect     : 1
+
+[ ] 10.3  PRINT-TO-PDF
+    Prereq     : 10.2
+    Deliverable: the print button + the @media print block
+    What       : window.print(); the print block hides the shell/tabs/other cards, flips to light, lays out the script cleanly; type: code
+    Design     : designTracker-[4.4]-A.6.1
+    Storage    : frontend/web/styles/
+    Verify     : the print preview shows the script only, light
+    Aspect     : 1, 4
+
+[ ] 10.4  UPLOAD FORM
+    Prereq     : 10.2
+    Deliverable: frontend/web/components/UploadForm.tsx
+    What       : the Input file variant (accept="audio/*"); the optional stage select; the size-check error slot; the loading button; type: code
+    Design     : designTracker-[4.4]-B.1.1, B.2.1, B.3.1, B.4.1, B.5.1
+    Storage    : frontend/web/components/
+    Verify     : the form renders; the size check fires; the upload works
+    Aspect     : 1, 5
+
+[ ] 10.5  SAMPLE LIST + EMPTY STATE
+    Prereq     : 10.4
+    Deliverable: frontend/web/components/SampleList.tsx
+    What       : rows (filename, duration, sample_rate, stage, timestamp); the ViewState empty state; type: code
+    Design     : designTracker-[4.4]-B.6.1, B.7.1, B.8.1
+    Storage    : frontend/web/components/
+    Verify     : rows render; the empty state shows
+    Aspect     : 1
+
+[ ] 10.6  CALIBRATION BLOCK
+    Prereq     : 10.5
+    Deliverable: frontend/web/components/CalibrationBlock.tsx
+    What       : the badge, the hint, the button rules, the progress block, the terminal banner, the stale reason; type: code
+    Design     : designTracker-[4.4]-C.1.1, C.2.1, C.3.1, C.4.1, C.5.1, C.6.1
+    Storage    : frontend/web/components/
+    Verify     : the block renders; the button rules hold; the progress updates
+    Aspect     : 1
+
+[ ] 10.7  PRINT-TO-PDF TEST
+    Prereq     : 10.3
+    Deliverable: a CLI command (the print test)
+    What       : the print preview screenshot; the @media print block hides the shell; type: run (self-standing)
+    Design     : designTracker-[4.4]-A.6.1
+    Storage    : log → logs/devTracker-10.7-print-test.txt
+    Verify     : the print preview shows the script only, light
+    Aspect     : 1
+
+[ ] 10.8  SECTION GATE — CALIBRATION FLOW UI
+    Prereq     : 10.1–10.7
+    Deliverable: a CLI command (pnpm dev + a visual check)
+    What       : the Samples tab renders; the whole flow works; type: run (self-standing)
+    Design     : designTracker-[4.4] · [4.6]
+    Storage    : log → logs/devTracker-10.8-gate.txt
+    Verify     : all §10 Verify lines pass
+    Aspect     : 1, 6
+
+================================================================================
+SECTION 11 — SYNTHESIS FLOW UI   Covers: designTracker-[4.5]
+================================================================================
+
+[ ] 11.1  SYNTHESIZE TAB FORM
+    Prereq     : 9.8, 8.8
+    Deliverable: frontend/web/components/SynthesizeForm.tsx
+    What       : textarea + counter (danger when over); the format radio pair (MP3 default, OGG); the button rules; type: code
+    Design     : designTracker-[4.5]-A.1.1, A.2.1, A.3.1, A.5.1, A.6.1
+    Storage    : frontend/web/components/
+    Verify     : the form renders; the button rules hold; the counter works
+    Aspect     : 1
+
+[ ] 11.2  PROGRESS BLOCK
+    Prereq     : 11.1
+    Deliverable: frontend/web/components/SynthesisProgress.tsx
+    What       : the phase name + the spinner; no percentage; type: code
+    Design     : designTracker-[4.5]-B.1.1
+    Storage    : frontend/web/components/
+    Verify     : the phase updates as the job runs
+    Aspect     : 1
+
+[ ] 11.3  RESULT PANEL
+    Prereq     : 11.1
+    Deliverable: frontend/web/components/ResultPanel.tsx
+    What       : the player + the download + the format label + the transcode; on failed → the error banner; type: code
+    Design     : designTracker-[4.5]-B.2.1
+    Storage    : frontend/web/components/
+    Verify     : the result panel shows after a completed job; the banner after a failed one
+    Aspect     : 1
+
+[ ] 11.4  PLAYER
+    Prereq     : 11.3
+    Deliverable: the native <audio controls> element
+    What       : src = outputUrl(output_id); type: code
+    Design     : designTracker-[4.5]-B.3.1 · [3.2]-A.6.1
+    Storage    : frontend/web/components/
+    Verify     : the audio plays
+    Aspect     : 1, 5
+
+[ ] 11.5  DOWNLOAD
+    Prereq     : 11.3
+    Deliverable: the download button
+    What       : fetch → blob → object URL → anchor; filename from ExportResult; type: code
+    Design     : designTracker-[4.5]-B.4.1
+    Storage    : frontend/web/components/
+    Verify     : the download works in both modes
+    Aspect     : 1, 5
+
+[ ] 11.6  TRANSCODE AFFORDANCE
+    Prereq     : 11.3
+    Deliverable: the transcode button
+    What       : calls the transcode route; shows the new format; type: code
+    Design     : designTracker-[4.5]-B.5.1
+    Storage    : frontend/web/components/
+    Verify     : the transcode succeeds; the new file appears
+    Aspect     : 1
+
+[ ] 11.7  OUTPUTS TAB
+    Prereq     : 11.3
+    Deliverable: frontend/web/components/OutputsTab.tsx
+    What       : the rows (format badge + duration + size); the play toggle (one at a time); the download; the transcode; the ViewState empty state; type: code
+    Design     : designTracker-[4.5]-C.1.1, C.2.1, C.3.1, C.4.1
+    Storage    : frontend/web/components/
+    Verify     : the rows render; the play toggle works; the empty state shows
+    Aspect     : 1
+
+[ ] 11.8  SECTION GATE — SYNTHESIS FLOW UI
+    Prereq     : 11.1–11.7
+    Deliverable: a CLI command (pnpm dev + a visual check)
+    What       : the Synthesize + Outputs tabs render; the whole flow works; type: run (self-standing)
+    Design     : designTracker-[4.5]
+    Storage    : log → logs/devTracker-11.8-gate.txt
+    Verify     : all §11 Verify lines pass
+    Aspect     : 1, 6
+
+================================================================================
+SECTION 12 — INTEGRATION GATE   Covers: all
+================================================================================
+
+[ ] 12.1  WHOLE-APP END-TO-END
+    Prereq     : 11.8
+    Deliverable: a CLI command
+    What       : create profile → upload → calibrate → synthesize → download → transcode; type: run (self-standing)
+    Design     : all designTracker phases
+    Storage    : log → logs/devTracker-12.1-integration-gate.txt
+    Verify     : the whole flow passes end-to-end
+    Aspect     : 1, 2, 6
+
+================================================================================
+ORPHAN QUESTIONS
+================================================================================
+(none open at the moment — the section stays for future OrpQs)
+
+================================================================================
+DEFERRED — TO OTHER TRACKERS
+================================================================================
+  Deferred to deployTracker
+    - designTracker-[1.2]-B.6.1   GPU device reservation (compose profile)
+    - designTracker-[1.2]-B.1.2   reverse proxy / HTTPS
+    - designTracker-[1.2]-D.4.1   docker compose build · up · deploy
+    - designTracker-[3.1]-C.5.1   auth (+ HTTPS)
+    - designTracker-[3.1]-D.2.1   /api/v1 prefix · pagination · rate limiting ·
+                                   DOCS_ENABLED off
+    - designTracker-[3.1]-A.4.1   the static dist in prod (built at deploy)
+
+  Deferred to dollarTracker
+    - designTracker-[4.2]-C.2.1   light theme · density modes · a theme switch
+    - designTracker-[2.6]-D.3.1   bitrate tiers · per-request bitrate knobs
+    - designTracker-[2.5]-D.3.1   streaming
+    - designTracker-[2.5]-D.2.1   chunking UI
+    - designTracker-[4.5]-D.2.1   variation toggle · batch/zip
+    - designTracker-[4.4]-D.2.1   browser recording · consent checkbox ·
+                                   sample delete · per-sample playback ·
+                                   fine-tune coverage view · drag-and-drop ·
+                                   upload percentage · one-click PDF
+    - designTracker-[2.5]-D.1.1   language additions (obj.4)
+    - designTracker-[3.4]-D.2.1   jobs-list endpoint · SSE · concurrency > 1
+    - designTracker-[4.2]-C.2.1   component-library migration
+
+================================================================================
+CRITICAL PATH
+================================================================================
+  0.1 → 0.2 → 0.3 → 0.4 → 0.5 → 0.6 → 0.9 → 0.12 → 0.13 → 0.17
+  → 1.1 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 1.7 → 1.8 → 1.9
+  → 2.1 → 2.2 → 2.3 → 2.4 → 2.5 → 2.6 → 2.9
+  → 3.1 → 3.2 → 3.3 → 3.4 → 3.5 → 3.6
+  → 4.1 → 4.3 → 4.5 → 4.6
+  → 5.1 → 5.2 → 5.3 → 5.4 → 5.6
+  → 6.1 → 6.2 → 6.3 → 6.5 → 6.9
+  → 7.1 → 7.2 → 7.3 → 7.4 → 7.5 → 7.6 → 7.7 → 7.9 → 7.13
+  → 8.1 → 8.2 → 8.4 → 8.5 → 8.7 → 8.8 → 8.9
+  → 9.1 → 9.2 → 9.3 → 9.5 → 9.6 → 9.8
+  → 10.1 → 10.2 → 10.4 → 10.5 → 10.6 → 10.8
+  → 11.1 → 11.3 → 11.4 → 11.5 → 11.7 → 11.8
+  → 12.1
+
+================================================================================
+DEFERRABLE UNDER PRESSURE  (each skip logged with reason)
+================================================================================
+  - 2.7 · 2.8 (device switch · fail-fast — only the CPU path for now)
+  - 3.2 · 3.3 (trim · loudnorm — the sample still works)
+  - 5.5 (ExportResult listing — the panel still shows the file)
+  - 6.4 · 6.6 (duplicate rejection · cancel — edge guards)
+  - 7.12 (DOCS_ENABLED flag)
+  - 8.3 · 8.6 (wire types · outputUrl builder — minimal)
+  - 9.4 (ViewState wrapper — bare rendering for now)
+  - 9.7 (motion tokens — the app works without)
+  - 10.3 · 10.7 (print-to-PDF)
+  - 11.2 (progress block — spinner only)
+  - 11.6 (transcode affordance)
+  - 12.1 (integration gate)
+
+================================================================================
+NON-DEFERRABLE  (the pass conditions)
+================================================================================
+  - 0.17 (preflight gate)
+  - 1.9 · 2.9 · 3.6 · 4.6 · 5.6 · 6.9 · 7.13 · 8.9 · 9.8 · 10.8 · 11.8 (the section gates)
+  - 2.1 · 2.2 · 2.5 (weights + benchmark + the winner adapter)
+  - 3.1 · 3.4 · 3.5 (decode + intake + the validator)
+  - 4.1 · 4.3 · 4.5 (calibration service + persistence + state)
+  - 5.1 · 5.2 · 5.3 · 5.4 (synthesis + gate + encoder + master)
+  - 6.1 · 6.2 · 6.3 · 6.5 · 6.7 (the queue core + the sweep)
+  - 7.1 → 7.9 · 7.13 (the API + the error map + the gate)
+  - 8.1 → 8.5 · 8.7 → 8.9 (the client + store)
+  - 9.1 · 9.2 · 9.3 · 9.5 · 9.6 · 9.8 (the shell + tokens + primitives)
+  - 10.1 → 10.6 · 10.8 (the calibration UI)
+  - 11.1 · 11.3 · 11.4 · 11.5 · 11.7 · 11.8 (the synthesis UI)
+
+================================================================================
+DEBUG REFERENCE   (ordered by likelihood)
+================================================================================
+  1. A §0 check fails — verify classification via §14; re-run 0.1
+  2. uv sync / pnpm install fails — check the lockfile; the cache dir env
+  3. Model missing → ModelNotLoadedError — run 2.1; check /opt/models
+  4. The benchmark picks a wrong model — re-check B.3.1 inputs; re-run 2.2
+  5. Audio intake produces a silent clip — check the RMS gate (3.5)
+  6. Calibration fails — the count gate; the samples exist
+  7. The voice reference doesn't load — model mismatch → VoiceReferenceError
+  8. The validation gate fails — check MIN_OUTPUT_RMS; the duration window
+  9. The transcode 404 — the route not mounted (7.6)
+  10. The job record never leaves queued — the dispatcher (6.3)
+  11. The startup sweep didn't run — the startup hook (6.7)
+  12. A 500 with no body — the exception handler (7.9)
+  13. The SPA deep link 404s — the mount order (7.11)
+  14. A CORS failure in dev — CORS_ORIGINS (7.10)
+  15. The store is stale after a mutation — the invalidation rule (8.8)
+  16. The print preview is dark — the @media print block (10.3)
+  17. The audio element 404s — outputUrl (8.6) · the file (5.4)
+  18. The transcode affordance 500s — the route (7.6) · ffmpeg (5.3)
+
+================================================================================
+KEY DECISIONS SUMMARY  (fast reference)
+================================================================================
+  - 13 sections — 12 + the integration gate
+  - 108 subsections
+  - 3 categories of toolchain (global/system/local dev)
+  - 7 fields per tracker entry
+  - one deliverable per subsection
+  - the gate per section — the last subsection
+  - Section 0 = preflight; Sections 1–11 = build; 12 = integration
+
+================================================================================
+STATUS
+================================================================================
+- v1.0 : initial PART B — the phases, sections, subsections, fields, and
+         the closing blocks. All subsections [ ] (unbuilt).
