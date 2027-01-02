@@ -1,5 +1,5 @@
 ================================================================================
-VoiceBuddy — devTracker v1.0
+VoiceBuddy — devTracker v1.1
 ================================================================================
 
 CHANGES APPLIED
@@ -8,6 +8,10 @@ CHANGES APPLIED
          VoiceBuddy's designTracker; VoiceBuddy-specific rules added;
          Aspect 8 (RULESET CONSISTENCY) adopted. PART B pending —
          drafted after this ruleset is validated.
+- v1.1 : §6 working protocol replaced — ACTION-FIRST (BRIEF →
+         WALKTHROUGH → WAIT → VALIDATE → RECORD); the designTracker
+         consultation protocol retired for the devTracker (§11 items
+         decision-only); §5 Rule 12 added.
 
 
 ================================================================================
@@ -312,30 +316,48 @@ The writeup's shape:
 - A second writeup shape — the OrpQ-appendium and the appendium
   (§13, §2) — sits after the END block, as in the designTracker.
 
-Working protocol per subsection (strict; no step may be skipped)
-  1. TEACH   — On entering X.Y the AI teaches the implementation space —
-               the mechanism, the pitfalls, the verification method.
-  2. PROMPT  — The turn ends with an explicit list — one line per
-               decision point — for the engineer to confirm / reject /
-               name an alternative option.
-  3. SUMMARY — Once settled, the AI prints a DECISIONS SUMMARY — one
-               line per item, handle-labelled. The engineer validates
-               or corrects it.
-  4. WAIT    — The AI NEVER writes the companion .txt on its own
-               initiative. It waits for the engineer's explicit
-               instruction.
-  5. WRITE   — Only after that instruction does the AI produce the
-               companion .txt. Before producing it, the AI states the
-               writeup filename and its directory.
-  6. TICK    — The subsection ticks only after the writeup is accepted.
+Working protocol per subsection — ACTION-FIRST
+(the devTracker is a build guide, not a decision consultation;
+ discussion is secondary, a decision is rare)
 
-  Violation guard : if the AI catches itself about to produce a writeup
-  without an explicit instruction, it stops and asks first.
+  The default response to a bare [X.Y] prompt:
 
-Partwise consultation — as the designTracker (§6): one part at a time;
-the part split proposed on entry; WAIT AFTER SPLIT; -A / -B / -C … per
-part; -all fast-track on explicit request only; DECISIONS SUMMARY
-printed only once ALL parts are settled.
+  1. BRIEF       — a short teaching brief — what it is, what it does,
+                   how it works (helping the engineer learn). State the
+                   Prereq (which steps must be done). State the Aspect.
+  2. WALKTHROUGH — the step-by-step actions to get it done:
+                   · the files to create — each in its own code block,
+                     the filename + path stated above it;
+                   · the CLI commands to run — each in its own code
+                     block;
+                   · code and CLI SEPARATE — the engineer does one at a
+                     time: create the file(s), then run the command(s);
+                   · every CLI command tees its output to
+                     gpt/devTracker/logs/devTracker-X.Y-<cli_out_type>.txt;
+                   · when files must be enumerated, the AI states which
+                     filenames + paths it needs.
+  3. WAIT        — the AI waits for the engineer to run the steps and
+                   upload the log(s) / outputs.
+  4. VALIDATE    — the AI validates the uploaded result:
+                     pass → tick [x];
+                     fail → the Debug pointer → fix → re-run;
+                     branch / amend → §17.
+  5. RECORD      — the companion writeup (on the engineer's explicit
+                   instruction); then the next subsection.
+
+  GENUINE DECISION PATH — rare. When a decision genuinely arises (a
+  config value, a choice the designTracker did not settle), the
+  designTracker consultation shape applies momentarily — options, the
+  | Handle | Option | Trade-off | table, a Recommendation, a DECISION
+  PROMPT → on settle, back to the action path.
+
+  RETIRED for the devTracker — the designTracker consultation protocol:
+  part-splits · the part-split preamble · WAIT AFTER SPLIT · -A / -B /
+  -C · -all fast-track · the per-part DECISION PROMPT · the DECISIONS
+  SUMMARY · the STRICT TEACHING ITEM SHAPE as the default presentation.
+
+  Violation guard : the AI does not write the companion writeup without
+  the engineer's explicit instruction.
 
 --------------------------------------------------------------------------------
 7. VERSIONING & CHANGE LOG
@@ -416,7 +438,14 @@ reuse A for a part-B decision.
 - Decision list: presented at the end of each part as a MIRROR of the
   teaching presentation — same order, same handles. Format:
   `[X.Y]-A.1: <chosen option / confirm / reject / alternative>`.
-- Teaching presentation: EXACTLY TWO lists — (1) the TEACHING list of
+- Teaching presentation: 
+  (Applies ONLY to a genuine decision point — the rare moment a decision
+  arises (§6). The devTracker's default response is the action-first
+  protocol — BRIEF + WALKTHROUGH + WAIT → VALIDATE. The items below —
+  the decision list, the teaching presentation, the strict item shape,
+  the per-part decision prompt, the part-split preamble — are NOT the
+  devTracker's default.)
+  EXACTLY TWO lists — (1) the TEACHING list of
   numbered decision items, each carrying its handle and options nested
   inline with a mandatory Recommendation; (2) the DECISION PROMPT
   mirror, printed immediately after that part's items.
@@ -605,6 +634,11 @@ domain.
 - designTracker-[1.2]-D.1.1 appendium — retires "for build-testing";
   keeps "installed on both machines".
 
+
+12. ACTION-FIRST — a bare [X.Y] prompt is answered with BRIEF +
+     WALKTHROUGH + WAIT → VALIDATE (§6). Consultation only for a
+     genuine decision.
+
 --------------------------------------------------------------------------------
 20. DEFERRED — TO OTHER TRACKERS
 --------------------------------------------------------------------------------
@@ -637,8 +671,9 @@ Each line = the designTracker handle + a short name.
         - designTracker-[2.5]-D.1.1   language additions (obj.4)
         - …
 
+
 ================================================================================
-END OF AI-RULESET — devTracker v1.0
+END OF AI-RULESET — devTracker v1.1
 ================================================================================
 
 
