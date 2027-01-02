@@ -746,16 +746,36 @@ PHASE 0 — PREFLIGHT
 SECTION 0 — PREFLIGHT
 ================================================================================
 
-[ ] 0.1  TOOLCHAIN ENUMERATION + CLASSIFICATION + CONSOLIDATION + ENV
+[ ] 0.1  IDENTITY — ENUMERATE · ADAPT
     Prereq     : none
+    Deliverable: a CLI command (enumerate → create/adapt)
+    What       : enumerates UIDs/GIDs/privileges → creates/adapts abeer · voicebuddy (shell /usr/sbin/nologin) · hosted group; fixed UID/GID; record the chosen numbers; type: run
+    Design     : designTracker-[0.3]-A4 · designTracker-[0.5]-A2
+    Storage    : system (/etc/passwd, /etc/group); log → gpt/devTracker/logs/devTracker-0.1-identity.txt
+    Verify     : id voicebuddy → shell /usr/sbin/nologin; getent group hosted; the UID/GID recorded in the log
+    Aspect     : 4, 5
+    NOTE       : Y530 half now; T460s half deferred (Linux drive swap pending) — replicate the same numbers.
+
+[ ] 0.2  PERMISSIONS + DIRS
+    Prereq     : 0.1
+    Deliverable: a CLI command (mkdir/chmod/chown)
+    What       : creates/verifies — /home/abeer 751 · ~/dev abeer:hosted g+rX (create if absent) · /opt/models root:hosted g+r (create if absent); sets the modes; type: run
+    Design     : designTracker-[0.5]
+    Storage    : system permissions
+    Verify     : ls -ld — the three dirs' modes + ownership correct
+    Aspect     : 4, 5
+    NOTE       : data/ + logs/ (voicebuddy:hosted 2775) → after 0.5 (the repo).
+
+[ ] 0.3  TOOLCHAIN ENUMERATION + CLASSIFICATION + CONSOLIDATION + ENV
+    Prereq     : 0.1, 0.2
     Deliverable: a CLI command (enumeration → classification → consolidation → env)
-    What       : enumerates system toolchain binaries → classifies (global/system/local dev) → consolidates syncable globals into ~/dev/ → sets env; type: run
+    What       : enumerates system toolchain binaries → classifies (global/system/local dev — §14) → consolidates syncable globals into ~/dev/ → sets env: PATH (~/dev/bin first) · UV_CACHE_DIR · UV_PYTHON_INSTALL_DIR · PNPM_HOME · HF_HOME · TORCH_HOME; type: run
     Design     : designTracker-[0.2]-A1, A4 · designTracker-[0.5]
-    Storage    : shell output; log → gpt/devTracker/logs/devTracker-0.1-enumerate.txt
+    Storage    : shell output; log → gpt/devTracker/logs/devTracker-0.3-enumerate.txt
     Verify     : uv sync → .venv hardlinked to ~/dev/.cache/uv/ (stat link count > 1); pnpm install → same for the pnpm store
     Aspect     : 4, 6
 
-[ ] 0.2  VS CODE — EXISTENCE · INSTALL · EXTENSIONS · CONFIG
+[ ] 0.4  VS CODE — EXISTENCE · INSTALL · EXTENSIONS · CONFIG
     Prereq     : 0.1
     Deliverable: a CLI command (install + the config files)
     What       : code --version check → install → extensions (the [0.2] A2.2 set) → .vscode/settings.json + extensions.json committed; type: run
@@ -764,35 +784,18 @@ SECTION 0 — PREFLIGHT
     Verify     : code --version ok; extensions installed; the two files in git
     Aspect     : 4
 
-[ ] 0.3  REPO — ENUMERATE · VALIDATE · MATCH LAYOUT · GIT CONFIG
-    Prereq     : 0.1
+[ ] 0.5  REPO — ENUMERATE · VALIDATE · MATCH LAYOUT · GIT CONFIG
+    Prereq     : 0.1, 0.2
     Deliverable: a CLI command (validate + git config)
-    What       : enumerates the repo → validates vs designTracker [0.4] → creates missing → git config per [0.6] D11 → disk headroom; type: run
+    What       : enumerates the repo → validates vs designTracker [0.4] → creates missing → git config per [0.6] D11 → chown voicebuddy:hosted data/ logs/ 2775 → disk headroom; type: run
     Design     : designTracker-[0.4] · designTracker-[0.6]-D11
-    Storage    : the repo; log → logs/devTracker-0.3-repo-check.txt
-    Verify     : all top-level dirs + files present; git status clean; config values set
+    Storage    : the repo; log → logs/devTracker-0.5-repo-check.txt
+    Verify     : all top-level dirs + files present; git status clean; config values set; data/ + logs/ owned voicebuddy:hosted 2775
     Aspect     : 4, 6
-
-[ ] 0.4  IDENTITY — ENUMERATE · ADAPT
-    Prereq     : 0.1
-    Deliverable: a CLI command (enumerate → create/adapt)
-    What       : enumerates UIDs/GIDs/privileges → creates/adapts abeer · voicebuddy · hosted; same UID/GID both machines; type: run
-    Design     : designTracker-[0.3]-A4 · designTracker-[0.5]-A2
-    Storage    : system (/etc/passwd, /etc/group)
-    Verify     : id voicebuddy → shell /usr/sbin/nologin; getent group hosted; UID/GID match on both machines
-    Aspect     : 4, 5
-
-[ ] 0.5  PERMISSIONS
-    Prereq     : 0.4
-    Deliverable: a CLI command (chmod/chown)
-    What       : sets the modes/ownership per [0.5]; type: run
-    Design     : designTracker-[0.5]
-    Storage    : system permissions
-    Verify     : ls -ld /home/abeer (751) · /home/abeer/dev (g+rX) · data/ + logs/ (voicebuddy:hosted 2775) · /opt/models (root:hosted g+r)
-    Aspect     : 4, 5
+    NOTE       : Y530 half now; T460s half deferred.
 
 [ ] 0.6  TOOLCHAIN DIR CONTENTS
-    Prereq     : 0.1
+    Prereq     : 0.3
     Deliverable: a CLI command (verify listing)
     What       : verifies /home/abeer/dev is populated — caches, python, node, ffmpeg, bin/; type: verification
     Design     : designTracker-[0.5]
@@ -801,7 +804,7 @@ SECTION 0 — PREFLIGHT
     Aspect     : 4, 6
 
 [ ] 0.7  PYTHON ENV — TOOL-LEVEL CHECK
-    Prereq     : 0.1
+    Prereq     : 0.3
     Deliverable: a CLI command
     What       : uv --version · python --version (3.12) · ruff --version · pytest --version; type: verification
     Design     : designTracker-[0.2]-A4 · designTracker-[0.7]
@@ -810,7 +813,7 @@ SECTION 0 — PREFLIGHT
     Aspect     : 6
 
 [ ] 0.8  NODE ENV — TOOL-LEVEL CHECK
-    Prereq     : 0.1
+    Prereq     : 0.3
     Deliverable: a CLI command
     What       : node --version (20) · pnpm --version; type: verification
     Design     : designTracker-[0.2]-A1
@@ -819,7 +822,7 @@ SECTION 0 — PREFLIGHT
     Aspect     : 6
 
 [ ] 0.9  CONFIG — FILES PRESENT + KEY VALUES
-    Prereq     : 0.3
+    Prereq     : 0.5
     Deliverable: a CLI command
     What       : verifies .env at root + creds/secrets.env + key values (DB_URL, HF_HOME, TORCH_HOME, CORS_ORIGINS, DEVICE=cpu); type: verification
     Design     : designTracker-[0.7]-A2.1 · designTracker-[0.4]-A2 · designTracker-[0.5]-A1
@@ -828,7 +831,7 @@ SECTION 0 — PREFLIGHT
     Aspect     : 5, 6
 
 [ ] 0.10  DB — TOOL-LEVEL CHECK
-    Prereq     : 0.1
+    Prereq     : 0.3
     Deliverable: a CLI command
     What       : alembic --version · sqlite3 --version; type: verification
     Design     : designTracker-[2.2]-A2.2
@@ -837,7 +840,7 @@ SECTION 0 — PREFLIGHT
     Aspect     : 6
 
 [ ] 0.11  MODEL WEIGHTS — DIR CHECK
-    Prereq     : 0.1
+    Prereq     : 0.2
     Deliverable: a CLI command
     What       : /opt/models exists; disk headroom; (the download + checksum → Section 2.1); type: verification
     Design     : designTracker-[1.1]-C3.4, C4.1
@@ -846,7 +849,7 @@ SECTION 0 — PREFLIGHT
     Aspect     : 5, 6
 
 [ ] 0.12  DOCKER — INSTALL + VERIFY ONLY
-    Prereq     : 0.1
+    Prereq     : 0.1, 0.3
     Deliverable: a CLI command
     What       : docker --version · docker compose version · docker info · abeer in docker group · docker ps without sudo · docker run --rm hello-world; NOT used during devving; type: run
     Design     : designTracker-[0.2]-A3 · designTracker-[1.2]-D.1.1 (amended)
@@ -864,7 +867,7 @@ SECTION 0 — PREFLIGHT
     Aspect     : 4
 
 [ ] 0.14  UVICORN — TOOL-LEVEL CHECK
-    Prereq     : 0.1
+    Prereq     : 0.3
     Deliverable: a CLI command
     What       : uvicorn --version · fastapi importable; type: verification
     Design     : designTracker-[3.1]-A1.1
@@ -873,7 +876,7 @@ SECTION 0 — PREFLIGHT
     Aspect     : 6
 
 [ ] 0.15  VITE — TOOL-LEVEL CHECK
-    Prereq     : 0.1
+    Prereq     : 0.3
     Deliverable: a CLI command
     What       : vite --version · react importable via node; type: verification
     Design     : designTracker-[1.2]-D.3.1
@@ -882,13 +885,14 @@ SECTION 0 — PREFLIGHT
     Aspect     : 6
 
 [ ] 0.16  CROSS-MACHINE SYNC — CHECK
-    Prereq     : 0.3
+    Prereq     : 0.5
     Deliverable: a CLI command
     What       : git pull · USB drive attached/mounted · toolchain dir contents match; type: verification
     Design     : designTracker-[0.5]
     Storage    : shell output
     Verify     : git pull succeeds; USB mounted; diff ~/dev across machines → empty
     Aspect     : 4, 6
+    NOTE       : DEFERRED — T460s Linux drive swap pending.
 
 [ ] 0.17  SECTION GATE — PREFLIGHT
     Prereq     : 0.1–0.16
@@ -896,7 +900,7 @@ SECTION 0 — PREFLIGHT
     What       : runs every §0 check in sequence; every Verify passes; type: run (self-standing)
     Design     : designTracker-[0.2] · [0.3] · [0.4] · [0.5] · [0.7]
     Storage    : log → logs/devTracker-0.17-gate.txt
-    Verify     : every §0 check passes end-to-end
+    Verify     : every §0 check passes end-to-end — PARTIAL while 0.16 is deferred
     Aspect     : 4, 6
 
 ================================================================================
@@ -1870,7 +1874,7 @@ NON-DEFERRABLE  (the pass conditions)
 ================================================================================
 DEBUG REFERENCE   (ordered by likelihood)
 ================================================================================
-  1. A §0 check fails — verify classification via §14; re-run 0.1
+  1. A §0 check fails — verify classification via §14; re-run 0.3
   2. uv sync / pnpm install fails — check the lockfile; the cache dir env
   3. Model missing → ModelNotLoadedError — run 2.1; check /opt/models
   4. The benchmark picks a wrong model — re-check B.3.1 inputs; re-run 2.2
