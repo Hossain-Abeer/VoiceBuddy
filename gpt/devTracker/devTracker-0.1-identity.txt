@@ -1,0 +1,156 @@
+================================================================================
+devTracker-[0.1] — IDENTITY — ENUMERATE · ADAPT
+companion writeup to devTracker [0.1]
+================================================================================
+
+WHAT (expanded)
+  IDENTITY     : the identity set — the login user `abeer` · the service
+                 user `voicebuddy` · the shared group `hosted` · the
+                 pinned numeric UID/GID.
+  DELIVERABLE  : a CLI command (enumerate → create/adapt → verify) —
+                 two blocks: the enumeration, then the create + verify.
+  FUNCTION     : enumerates existing UIDs/GIDs/privileges → creates or
+                 adapts the three identities with pinned numbers →
+                 records the numbers for the other machine.
+  CONTRIBUTION : the identity foundation for §0 — everything after it
+                 that touches ownership depends on it: the permissions
+                 (0.2) set `~/dev` to abeer:hosted; the repo (0.5)
+                 sets data/ + logs/ to voicebuddy:hosted 2775; the
+                 toolchain (0.3) is consolidated into abeer:hosted.
+  TYPE         : run (a CLI command)
+  DESIGN       : designTracker-[0.3]-A4 · designTracker-[0.5]-A2 ·
+                 designTracker-[0.5]-E1 · designTracker-[0.5]-E3 ·
+                 designTracker-[0.3]-E15, E16, E21
+
+WHY
+  DESIGN TIE   : designTracker-[0.5] settled the identity set — `abeer`
+                 the login user (E3), `voicebuddy` the per-project
+                 service user (E15), `hosted` the group spanning UIDs
+                 (E16, E1) — and designTracker-[0.5] A2 pinned the
+                 requirement: the same UID/GID on BOTH machines. The
+                 reason is USB-sync ownership continuity: files store
+                 NUMERIC UID/GID, not names — a USB-synced file written
+                 by UID 1500 on Y530 shows as `voicebuddy` only where
+                 UID 1500 is `voicebuddy`; on a machine where 1500 is
+                 not mapped, it shows as `unknown` and the
+                 voicebuddy:hosted 2775 group bits stop working.
+
+HOW (expanded)
+  MECHANISM    : `/etc/passwd` + `/etc/group` — the identity database.
+                 · groupadd -g 1500 hosted         — the group, GID
+                   pinned.
+                 · useradd -r -u 1500 -g hosted -s /usr/sbin/nologin
+                   -d /nonexistent voicebuddy      — the service
+                   account: pinned UID, primary group hosted, no login
+                   shell, no home.
+                 · usermod -aG hosted abeer        — the login user
+                   gets the group as a supplemental group.
+  INVOCATION   : run once as root (the enumeration runs as root; the
+                 create needs root — this session is the root login).
+
+WHEN (expanded)
+  TRIGGER      : the first devTracker step — Prereq: none. Section 0's
+                 first item — identity before anything that uses
+                 ownership.
+  SEQUENCE     : §0 — 0.1 → 0.2 (permissions) → 0.3 (toolchain) →
+                 0.4 (VS Code) → 0.5 (repo) … The ownership steps
+                 (0.2, 0.5) name 0.1 as their Prereq.
+
+WHERE (expanded)
+  POSITION     : §0 item 0.1 — the identity layer of the preflight.
+  STORAGE      : system — /etc/passwd, /etc/group. The log —
+                 /tmp/devTracker-0.1-enumerate.txt +
+                 /tmp/devTracker-0.1-identity.txt (the repo does not
+                 exist yet → §10's /tmp rule; both move into
+                 gpt/devTracker/logs/ at 0.5).
+  PREREQ       : none.
+  ASPECT       : 4 (portability — the pinned numbers are the same on
+                 both machines) · 5 (local-first — the ownership
+                 boundary).
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK   (the 3 Cores — tangible data/algorithm)
+--------------------------------------------------------------------------------
+  INPUT        : the system identity state — existing UIDs, GIDs,
+                 privileges (enumerated).
+  PROCESSING   : enumerate → decide the numbers → create/adapt the
+                 three identities → verify → record the numbers.
+  OUTPUT       : `voicebuddy` uid 1500 gid 1500, shell
+                 /usr/sbin/nologin, home /nonexistent · `hosted` gid
+                 1500 with member abeer · `abeer` uid 1000, the hosted
+                 group in its supplemental list · the numbers recorded
+                 in the log for T460s replication.
+
+--------------------------------------------------------------------------------
+RUN
+  COMMAND      : two blocks — the enumeration, then the create + verify
+                 (both printed at [0.1]; both tee'd to /tmp).
+
+TEST
+  PROCEDURE    : the verify block — getent passwd voicebuddy · getent
+                 group hosted · id abeer · id voicebuddy — the printed
+                 numbers are the record.
+
+VERIFY
+  ACCEPTANCE   : voicebuddy uid 1500 / shell /usr/sbin/nologin ·
+                 hosted gid 1500 with abeer · abeer's groups include
+                 1500 · the numbers recorded.
+
+DEBUG
+  FAILURE → POINTER :
+    · `groupadd: GID 1500 already exists` → a group with 1500 exists
+      already → pick the next free number → re-enumerate (1500 free
+      check) → record the new number.
+    · `useradd: UID 1500 already exists` → same → next free.
+    · `usermod: user 'abeer' does not exist` → the login user is not
+      `abeer` → check the enumeration → adapt the name.
+    · abeer's session does not show the hosted group → the group is
+      in /etc/group but the running shell has not picked it up →
+      re-login or `newgrp hosted`.
+    · forgot abeer's password → `passwd abeer` as root — reset, do
+      NOT userdel (userdel -r would delete /home/abeer).
+
+RECORD / LOG
+  RECORD       : the enumeration result (what existed) + the created
+                 numbers (for T460s replication). The log files are the
+                 record.
+  LOG          : /tmp/devTracker-0.1-enumerate.txt ·
+                 /tmp/devTracker-0.1-identity.txt — both moved into
+                 gpt/devTracker/logs/ at 0.5.
+
+RATIONALE      : why pinned numbers, not auto-assigned. useradd without
+                 -u picks the next free UID on THAT machine — the two
+                 machines could pick different numbers, and the
+                 USB-synced files would mis-resolve ownership. So the
+                 numbers are chosen explicitly (1500/1500 — free on
+                 this machine) and recorded for T460s.
+
+SNIPPETS       : the two blocks — in the tracker writeup (§RUN).
+
+UPDATE (optional)
+  — the initial plan assumed the `abeer` user might need creating
+    (root login, state unknown). The enumeration showed `abeer` exists
+    (uid 1000). The create block therefore does NOT create abeer — it
+    only adds it to `hosted`. (the enumerate-first principle paid off.)
+
+NOTE (optional)
+  — the `useradd -r` warning: "voicebuddy's uid 1500 is greater than
+    SYS_UID_MAX 999" — BENIGN. `-r` (system account) expects UID < 1000;
+    1500 is above. The account was created as intended — `-r` still
+    gave system-account semantics (no password aging, no home creation).
+    The warning is in the log — no action.
+  — /home vs /root: `/` is the filesystem root; `/home` holds normal
+    users' homes (/home/abeer); `/root` is the root user's own home —
+    a sibling of /home, not inside it. (the path confusion — /home is
+    not at /root.)
+  — T460s — deferred. The Linux drive swap is pending (college work on
+    the Windows drive). Repeat the create block on T460s with the SAME
+    numbers (1500/1500) when the drive is in place — the log carries
+    them. The Verify "match on both machines" passes only then.
+  — enumeration is ONCE — Section 0 (Rule 13 — ENUMERATE-ONCE). §0's
+    items begin by enumerating; the result is uploaded; the create
+    follows from it. No per-subsection re-enumeration.
+
+================================================================================
+END OF devTracker-[0.1] — IDENTITY
+================================================================================
