@@ -1,0 +1,155 @@
+================================================================================
+devTracker-[0.2] — PERMISSIONS + DIRS
+companion writeup to devTracker [0.2]
+================================================================================
+
+WHAT (expanded)
+  IDENTITY     : the ownership + modes of three directories — /home/abeer
+                 · /home/abeer/dev · /opt/models — the first permission
+                 layer of the preflight.
+  DELIVERABLE  : a CLI command (enumerate → set modes → verify) — two
+                 blocks: the enumeration, then the set + verify.
+  FUNCTION     : sets /home/abeer to 751 (group traverse) · creates
+                 ~/dev as abeer:hosted g+rX (the toolchain dir) ·
+                 creates /opt/models as root:hosted 750 (the shared,
+                 unsynced model cache).
+  CONTRIBUTION : the ownership foundation for the later steps — the
+                 toolchain consolidation (0.3) writes into
+                 abeer:hosted ~/dev; the repo (0.5) sets data/ + logs/
+                 to voicebuddy:hosted 2775; the model weights (2.1)
+                 land in root:hosted /opt/models.
+  TYPE         : run (a CLI command)
+  DESIGN       : designTracker-[0.5] · designTracker-[0.5]-C1 ·
+                 designTracker-[0.5] A2 (identity set both machines)
+
+WHY
+  DESIGN TIE   : designTracker-[0.5] settled the permission model —
+                 /home/abeer 751 (group traverse — so voicebuddy can
+                 reach the repo) · /home/abeer/dev abeer:hosted g+rX ·
+                 /opt/models root:hosted g+r (read-only for services).
+                 designTracker-[0.5]-C1 settled /opt/models as the
+                 shared, unsynced model cache. The 751 traverse is the
+                 smallest permission lift: voicebuddy can WALK THROUGH
+                 /home/abeer to reach the repo — but cannot list it.
+
+HOW (expanded)
+  MECHANISM    : chmod / chown / mkdir — the POSIX permission bits +
+                 ownership.
+                 · chmod 751 /home/abeer       — owner rwx, group r-x,
+                   other x. The `other x` is the group-traverse
+                   voicebuddy (via `hosted`) uses to reach
+                   /home/abeer/DevApps/… without listing /home/abeer.
+                 · mkdir -p /home/abeer/dev · chown abeer:hosted ·
+                   chmod g+rX                  — the toolchain dir:
+                   abeer owns it; `hosted` (voicebuddy) can read/
+                   traverse the caches.
+                 · mkdir -p /opt/models · chown root:hosted ·
+                   chmod 750                   — root-owned; `hosted`
+                   reads (the model files); no write by a service.
+  INVOCATION   : run as root — the directory creations + chowns need
+                 root (the root login).
+
+WHEN (expanded)
+  TRIGGER      : Prereq: 0.1 — the identity set must exist before the
+                 dirs can be chowned to it.
+  SEQUENCE     : §0 — 0.1 → 0.2 → 0.3 … The three dirs created here
+                 become the landing spots for 0.3 (~/dev), 0.6 (~/dev
+                 contents), 0.11 (/opt/models), 2.1 (the weights
+                 download).
+
+WHERE (expanded)
+  POSITION     : §0 item 0.2 — the permission layer of the preflight.
+  STORAGE      : the filesystem — the three dirs' modes + ownership.
+                 Logs — /tmp/devTracker-0.2-enumerate.txt +
+                 /tmp/devTracker-0.2-permissions.txt (the repo does
+                 not exist yet → §10's /tmp rule; both move into
+                 gpt/devTracker/logs/ at 0.5).
+  PREREQ       : 0.1.
+  ASPECT       : 4 (portability — the same modes on both machines) ·
+                 5 (local-first — the ownership boundary).
+
+--------------------------------------------------------------------------------
+PURPOSE BLOCK   (the 3 Cores — tangible data/algorithm)
+--------------------------------------------------------------------------------
+  INPUT        : the existing dir state — /home/abeer 700 · ~/dev
+                 absent · /opt/models absent · /opt 755 · umask 022.
+  PROCESSING   : set the modes + ownership on the three dirs; create
+                 the two that were absent.
+  OUTPUT       : /home/abeer drwxr-x--x (751) abeer:abeer ·
+                 /home/abeer/dev drwxr-xr-x (755) abeer:hosted ·
+                 /opt/models drwxr-x--- (750) root:hosted.
+
+--------------------------------------------------------------------------------
+RUN
+  COMMAND      : two blocks — the enumeration, then the set + verify
+                 (both printed at [0.2]; both tee'd to /tmp).
+
+TEST
+  PROCEDURE    : the verify block — ls -ld on the three dirs — the
+                 printed modes/ownership are the record.
+
+VERIFY
+  ACCEPTANCE   : /home/abeer 751 abeer:abeer · /home/abeer/dev 755
+                 abeer:hosted · /opt/models 750 root:hosted.
+
+DEBUG
+  FAILURE → POINTER :
+    · /home/abeer is already 751 → the chmod is a no-op, fine.
+    · `chown: invalid group: abeer:hosted` → the hosted group does
+      not exist → 0.1 was not done / was not done correctly → re-run
+      0.1 → then 0.2.
+    · `mkdir: cannot create /opt/models` → permission → run as root.
+    · `/opt/models` exists already, owned differently → set the
+      ownership/mode per the block — no re-create.
+    · /home/abeer's mode changes but voicebuddy still cannot reach the
+      repo → check the traverse: `sudo -u voicebuddy ls /home/abeer`
+      should list — no — `sudo -u voicebuddy ls /home/abeer/DevApps`
+      should reach (the repo path is 0.5).
+
+RECORD / LOG
+  RECORD       : the enumeration result (what existed — /home/abeer
+                 700, ~/dev + /opt/models absent) + the final modes.
+  LOG          : /tmp/devTracker-0.2-enumerate.txt ·
+                 /tmp/devTracker-0.2-permissions.txt — both moved into
+                 gpt/devTracker/logs/ at 0.5.
+
+RATIONALE      : why 751, not 750 or 755. 750 = group r-x — but the
+                 voicebuddy service user traverses via the `hosted`
+                 group, NOT via the owner group `abeer` — so it needs
+                 `other x`. 751 gives: owner rwx · group (abeer) r-x ·
+                 other x (traverse only — no list). The smallest
+                 permission lift that lets voicebuddy walk through to
+                 reach the repo. 755 would let any user list
+                 /home/abeer — needless exposure.
+                 why 750 on /opt/models. root owns it; `hosted` reads
+                 — the model files — and no service can write the
+                 cache. (the weights download at 2.1 — a deliberate
+                 step — runs as root/abeer, not as a service.)
+
+SNIPPETS       : the two blocks — in the tracker writeup (§RUN).
+
+UPDATE (optional)
+  — the initial [0.2] text said "/opt/models root:hosted g+r". The
+    enumeration showed `/opt/models` absent + `/opt` 755 root:root →
+    the block creates /opt/models and sets root:hosted 750. "g+r" on a
+    directory = group read = mode 750 (owner rwx, group r-x, no
+    other) — the intent is honoured.
+
+NOTE (optional)
+  — 751 decoded: drwxr-x--x — owner rwx (abeer can do all) · group r-x
+    (the `abeer` group can read/list) · other x (anyone — incl.
+    voicebuddy via hosted — can traverse; no list).
+  — the `hosted` group does NOT mean "equal rights". It grants shared
+    path access only (designTracker-[0.3]-E16 — group membership is
+    the coarse handle; the bits do the rest).
+  — data/ + logs/ (`voicebuddy:hosted 2775`) are NOT in this step —
+    those are repo subdirs → 0.5. The ownership rule lives with the
+    repo layout.
+  — ~/dev is now created but EMPTY — the contents are 0.3's work
+    (consolidate) + 0.6's check (populated).
+  — T460s — deferred. Repeat the create block on T460s when its Linux
+    drive is in place — same modes/ownership.
+
+================================================================================
+END OF devTracker-[0.2] — PERMISSIONS + DIRS
+================================================================================
